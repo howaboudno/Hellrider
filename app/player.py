@@ -59,9 +59,9 @@ class Player:
         self.on_change = on_change or (lambda: None)
         self.on_ready = lambda: None
         self.on_misplaced = lambda: None      # it is heard on another device than it was told
-        self.heard_on = ""                    # the wrong device, when loading the page anew did not help
+        self.heard_on = ""                    # the wrong device, when a fresh player did not help
         self._astray = 0.0                    # since when
-        self._moved_for = ""                  # the output the page was loaded anew for
+        self._moved_for = ""                  # the output a fresh player was started for
         self._program = program or _program
         self.status = "off"                   # off | starting | ready | failed
         self.error = ""
@@ -340,7 +340,8 @@ class Player:
     def heard(self, device: str) -> None:
         """The mixer, about twice a second while it sounds: where Windows really
         plays it. The page can believe it changed device while the sound
-        stayed; a page loaded anew starts on the right one."""
+        stayed, and loading the page anew does not help then (measured); a
+        fresh player starts on the right one."""
         want = self.output.lower()
         if not want or want in device.lower():
             self._astray = 0.0
@@ -355,9 +356,9 @@ class Player:
         self._astray = now
         if self._moved_for != self.output:
             self._moved_for = self.output
-            log.warning("told to play on %s, heard on %s - loading the page anew", self.output, device)
+            log.warning("told to play on %s, heard on %s - a fresh player", self.output, device)
             self.on_misplaced()
-            self.reload()
+            self.kick()
         elif self.heard_on != device:
             log.warning("still heard on %s instead of %s", device, self.output)
             self.heard_on = device
