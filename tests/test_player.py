@@ -20,6 +20,7 @@ if "code" in plan: sys.exit(plan["code"])
 import os; print("browser", os.getpid(), flush=True); print("loaded", flush=True)
 st = {"player": {"trackState": -1, "volume": 80, "muted": False, "videoProgress": 0, "queue": {"items": [], "repeatMode": 0}}, "video": None, "playlistId": None,
       "signedIn": plan.get("signedIn", False), "output": {"wanted": "", "state": "default", "error": ""}}
+time.sleep(plan.get("late", 0))
 if not plan.get("deaf"): say({"ready": True}); say({"state": st})
 for line in sys.stdin:
     line = line.strip(); log.write(line + "\n"); log.flush()
@@ -193,3 +194,57 @@ def test_the_mixer_gives_it_a_device(desk, tmp_path, monkeypatch):
     assert M.Mixer(player=p2).rules()[M.PLAYER]["output"] == "{m}" and p2.output == "Music (GoXLR)"
     x.set_rule(M.PLAYER, remove=True)
     assert p.output == "Game" and M.PLAYER not in x.rules()
+
+
+# ---------------------------------------------------------------- getting up again
+
+def orders(desk):
+    return [json.loads(x[5:]) for x in desk.heard() if x.startswith("page ")]
+
+
+def test_plays_on_after_a_crash(desk):
+    m = desk.music()
+    m.play(playlist_id="PLx", video_id="s7")
+    assert until(lambda: m.snapshot()["player"]["playing"])
+    m.state["player"]["videoProgress"] = 42.0
+    m.player.kick()
+    assert until(lambda: m.notice, 5)
+    assert until(lambda: any(o["cmd"] == "seekTo" for o in orders(desk)))
+    last = orders(desk)
+    assert [o["data"] for o in last if o["cmd"] == "changeVideo"] == [{"videoId": "s7", "playlistId": "PLx"}] * 2
+    assert 42 <= [o["data"] for o in last if o["cmd"] == "seekTo"][-1] <= 47
+    assert until(lambda: m.notice == "") and m.snapshot()["player"]["playing"]
+
+
+def test_paused_music_stays_paused_after_a_crash(desk):
+    m = desk.music()
+    m.play(video_id="s7")
+    assert until(lambda: m.snapshot()["player"]["playing"])
+    m.command("pause")
+    assert until(lambda: m.snapshot()["player"]["state"] == 0)
+    n = len(orders(desk))
+    m.player.kick()
+    assert until(lambda: not m.connected) and until(lambda: m.connected)
+    time.sleep(0.4)
+    assert "changeVideo" not in [o["cmd"] for o in orders(desk)[n:]]
+
+
+def test_a_play_while_it_starts_waits_for_it(desk):
+    desk.plan(late=1.0)
+    p = desk.player(start=False)
+    m = P.HostedMusic(p)
+    p.start()
+    assert m.command("setVolume", 5)                          # not worth waiting for: says so at once
+    t0 = time.time()
+    assert m.play(video_id="s1") is None and time.time() - t0 > 0.4
+    assert until(lambda: m.snapshot()["player"]["playing"])
+
+
+def test_music_that_stands_still_gets_a_push_then_a_fresh_player(desk, monkeypatch):
+    monkeypatch.setattr(P, "STALL_S", 0.6)
+    m = desk.music()
+    first = m.player._proc
+    m.play(video_id="s1")                                   # the stand-in's clock never moves
+    assert until(lambda: [o["cmd"] for o in orders(desk)][-2:] == ["pause", "play"])
+    assert until(lambda: m.player._proc not in (None, first))
+    assert until(lambda: "internet" in m.notice, 15)

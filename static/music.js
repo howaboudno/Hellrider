@@ -280,7 +280,7 @@ function buildPlayer(box) {
   const sendVol = v => { const mon = state.engine && state.engine.settings.music && state.engine.settings.music.monitor; if (mon) api("/api/settings", "PUT", { music: { monitor_db: v } }); else mcmd("setVolume", v); };
   const pushVol = (v, final) => {
     volPending = v;
-    const wait = final ? 0 : Math.max(0, 900 - (Date.now() - volLast));
+    const wait = final ? 0 : Math.max(0, (music.data && music.data.source === "builtin" ? 60 : 900) - (Date.now() - volLast));
     if (volTimer) { if (!final) return; clearTimeout(volTimer); }
     volTimer = setTimeout(() => { volTimer = null; volLast = Date.now(); const x = volPending; volPending = null; if (x !== null) sendVol(x); }, wait);
   };
@@ -336,6 +336,11 @@ function renderMusic() {
   else if (!d.connected && d.source === "builtin") { notes.push(d.error || "YouTube Music is starting…"); bad = !!d.error; }
   else if (!d.connected) { notes.push(d.error || "YouTube Music Desktop is not running."); bad = true; }
   else if (!d.authed) { notes.push(d.error || "Not authorised — pair again in Settings → Music."); bad = true; }
+  if (live && d.notice) { notes.push(d.notice); bad = true; }
+  if (live && d.source === "builtin") {
+    if (d.output && (d.output.state === "missing" || d.output.state === "error")) { notes.push(`The music cannot play on “${d.output.wanted}” (${d.output.error}): Discord may hear nothing`); bad = true; }
+    else if (!d.signed_in) notes.push("Not signed in to YouTube Music: adverts play, and your playlists are missing (Settings → Music)");
+  }
   const bot = d && d.bot;
   if (live && bot) {
     if (bot.status === "joined" && bot.joined) {

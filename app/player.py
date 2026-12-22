@@ -39,6 +39,10 @@ SILENT_S = 25.0                       # it reports every 5 s at least; this long
 ANSWER_S = 8.0
 BACKOFF = (1, 3, 8, 20, 60)
 NO_WEBVIEW2 = 2
+PATIENT = ("play", "playPause", "changeVideo")     # worth waiting for while the player starts...
+PATIENCE_S = 15.0                                  # ...this long
+STALL_S = 15.0                        # "playing" with the clock standing still for so long = stuck
+AWAY_S = 45.0                         # after this long away, the music is not picked up by itself any more
 
 
 def _program() -> list[str] | None:
@@ -161,6 +165,8 @@ class Player:
             pass
         code = p.wait()
         self._proc = None
+        if self._on and self.status == "ready":
+            self._set("starting")
         for w in list(self._waiting.values()):
             w[0].set()
         return code
@@ -284,6 +290,18 @@ class Player:
             if self.status == "ready":
                 self._post(0, "output", self.output)
 
+    def wait_ready(self, seconds: float) -> bool:
+        end = time.monotonic() + seconds
+        while self.status == "starting" and time.monotonic() < end and not self._stop.wait(0.05):
+            pass
+        return self.status == "ready"
+
+    def kick(self) -> None:
+        """End the program; _keep starts a fresh one."""
+        p = self._proc
+        if p is not None:
+            self._kill(p)
+
     def show(self) -> None:
         self._line("show")
 
@@ -330,6 +348,9 @@ class HostedMusic(ytmusic.YTMusic):
         self.player = player
         self.signed_in = False
         self.output = {"wanted": "", "state": "default", "error": ""}
+        self._lost: dict | None = None         # what played when the player fell over
+        self._lost_at = 0.0
+        self.notice = ""                       # said in the player strip
         super().__init__("builtin", lambda t: None, on_change, resume_file)
         self.connected = False
         player.on_state = self._news
@@ -337,7 +358,84 @@ class HostedMusic(ytmusic.YTMusic):
         self.playlists_at = time.time()
 
     def _begin(self) -> None:
-        """No polling and no live connection: the page tells."""
+        """No polling and no live connection: the page tells. Only an eye on
+        music that says it plays and does not."""
+        threading.Thread(target=self._mind, name="player-mind", daemon=True).start()
+
+    # ------------------------------------------------------------ falling over and getting up
+
+    def _keep_place(self) -> None:
+        """The player went away: remember the song, the place in it, and whether it played."""
+        with self.lock:
+            st, at = self.state, self._state_at
+        pl, vid = st.get("player") or {}, (st.get("video") or {}).get("id")
+        if not vid:
+            return
+        playing = pl.get("trackState") in (1, 2)
+        gone = min(5.0, time.monotonic() - at) if pl.get("trackState") == 1 else 0.0
+        self._lost = {"videoId": vid, "playlistId": st.get("playlistId"), "playing": playing,
+                      "at": 0.0 if pl.get("adPlaying") else float(pl.get("videoProgress") or 0) + gone}
+        self._lost_at = time.monotonic()
+
+    def _pick_up(self) -> None:
+        """The player is back: play on where it was."""
+        lost, self._lost = self._lost, None
+        if not lost or not lost["playing"] or time.monotonic() - self._lost_at > AWAY_S:
+            self._say("")
+            return
+        with self.lock:
+            generation = self._generation
+        log.info("playing on: %s at %.0f s", lost["videoId"], lost["at"])
+        data = {"videoId": lost["videoId"]}
+        if lost["playlistId"]:
+            data["playlistId"] = lost["playlistId"]
+        if self.player_order("changeVideo", data) is None and lost["at"] > 3:
+            end = time.monotonic() + 15
+            while time.monotonic() < end and not self._moot(generation):
+                pl = self._player_now() or {}
+                if pl.get("trackState") == 1 and not pl.get("adPlaying") and self.current().get("id") == lost["videoId"]:
+                    self.player_order("seekTo", int(lost["at"]))
+                    break
+                self._stop.wait(0.2)
+        self._say("")
+
+    def _say(self, notice: str) -> None:
+        if notice != self.notice:
+            self.notice = notice
+            self._touch()
+            self._on_change()
+
+    def _mind(self) -> None:
+        """Music that says it plays while its clock stands still: a push first,
+        a fresh player next, and then a word about it."""
+        since, last, tries, stuck = time.monotonic(), (None, 0), 0, None
+        while not self._stop.wait(min(1.0, STALL_S / 5)):
+            with self.lock:
+                pl = self.state.get("player") or {}
+                here = ((self.state.get("video") or {}).get("id"), int(pl.get("videoProgress") or 0))
+            if not self.connected or pl.get("trackState") not in (1, 2) or pl.get("adPlaying") or here != last:
+                moves = here[0] == last[0] and here[1] > last[1]
+                if tries and here[0] and (moves or here[0] != stuck):
+                    tries = 0
+                    self._say("")
+                since, last = time.monotonic(), here
+                continue
+            if time.monotonic() - since < STALL_S:
+                continue
+            since, tries, stuck = time.monotonic(), tries + 1, here[0]
+            log.warning("the music stands still at %s s of %s (try %d)", here[1], here[0], tries)
+            if tries == 2:
+                self._say("The music got stuck. Starting the player again…")
+                self.player.kick()
+            else:
+                if tries > 2:
+                    self._say("This song does not load. Is the internet working?")
+                with self.lock:
+                    generation = self._generation
+                self.player_order("pause")
+                self._stop.wait(0.3)
+                if not self._moot(generation):
+                    self.player_order("play")
 
     def _news(self, st: dict) -> None:
         self.signed_in = bool(st.get("signedIn"))
@@ -347,18 +445,38 @@ class HostedMusic(ytmusic.YTMusic):
         self._touch()
 
     def _moved(self) -> None:
-        self.connected = self.player.status == "ready"
+        was, self.connected = self.connected, self.player.status == "ready"
         self.error = "" if self.connected else self.player.error
         if not self.connected:
+            if was and self.player.status == "starting":
+                self._keep_place()
+                if self._lost and self._lost["playing"]:
+                    self._say("The player stopped. Starting it again…")
             with self.lock:
                 self.state = {}
+        elif not was:
+            threading.Thread(target=self._pick_up, name="player-pick-up", daemon=True).start()
         self._touch()
         self._on_change()
 
     def _more_key(self) -> tuple:
-        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"))
+        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.notice)
+
+    def command(self, command: str, data=None) -> str | None:
+        """An order from the user. A play while the player still starts (a deck
+        key right after the PC did) waits for it instead of failing."""
+        if self.player.status == "starting" and command in PATIENT:
+            self._lost = None                         # this is what they want now
+            self.player.wait_ready(PATIENCE_S)
+        elif command == "pause" and self._lost:
+            self._lost = None                         # and this: not picking it up again
+            return None
+        return super().command(command, data)
 
     def _send(self, command: str, data=None) -> str | None:
+        return self.player_order(command, data)
+
+    def player_order(self, command: str, data=None) -> str | None:
         try:
             self.player.ask(command, data)
             return None
@@ -389,7 +507,7 @@ class HostedMusic(ytmusic.YTMusic):
         s = super().snapshot()
         if self.signed_in and not any(p["id"] == "LM" for p in s["playlists"]):
             s["playlists"].insert(0, {"id": "LM", "title": "Liked music", "thumb": None})
-        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output)
+        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, notice=self.notice)
         return s
 
 
