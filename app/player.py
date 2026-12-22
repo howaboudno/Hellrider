@@ -238,8 +238,11 @@ class Player:
             elif m.get("ready"):
                 log.info("YouTube Music is ready")
                 self._broken = 0
+                told = self.output                  # before anybody hears "ready" and plays:
+                if told:                            # a sound that has started stays where it is
+                    self._post(0, "output", told)
                 self._set("ready")
-                if self.output:
+                if self.output != told:             # changed this very moment
                     self._post(0, "output", self.output)
                 self.on_ready()
             elif "hello" in m and self.status == "ready":
