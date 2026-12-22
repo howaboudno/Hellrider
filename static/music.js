@@ -336,6 +336,7 @@ function renderMusic() {
   else if (!d.connected && d.source === "builtin") { notes.push(d.error || "YouTube Music is starting…"); bad = !!d.error; }
   else if (!d.connected) { notes.push(d.error || "YouTube Music Desktop is not running."); bad = true; }
   else if (!d.authed) { notes.push(d.error || "Not authorised — pair again in Settings → Music."); bad = true; }
+  if (live && d.refused) { notes.push(`YouTube Music does not play this song: ${d.refused}`); bad = true; }
   const bot = d && d.bot;
   if (live && bot) {
     if (bot.status === "joined" && bot.joined) {

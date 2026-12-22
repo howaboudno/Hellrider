@@ -330,6 +330,7 @@ class HostedMusic(ytmusic.YTMusic):
         self.player = player
         self.signed_in = False
         self.output = {"wanted": "", "state": "default", "error": ""}
+        self.refused = ""                      # why YouTube will not play this song
         super().__init__("builtin", lambda t: None, on_change, resume_file)
         self.connected = False
         player.on_state = self._news
@@ -342,6 +343,7 @@ class HostedMusic(ytmusic.YTMusic):
     def _news(self, st: dict) -> None:
         self.signed_in = bool(st.get("signedIn"))
         self.output = st.get("output") or self.output
+        self.refused = str(st.get("trouble") or "")
         self.connected = self.player.status == "ready"
         self._apply(st)
         self._touch()
@@ -356,7 +358,7 @@ class HostedMusic(ytmusic.YTMusic):
         self._on_change()
 
     def _more_key(self) -> tuple:
-        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"))
+        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.refused)
 
     def _send(self, command: str, data=None) -> str | None:
         try:
@@ -389,7 +391,7 @@ class HostedMusic(ytmusic.YTMusic):
         s = super().snapshot()
         if self.signed_in and not any(p["id"] == "LM" for p in s["playlists"]):
             s["playlists"].insert(0, {"id": "LM", "title": "Liked music", "thumb": None})
-        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output)
+        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, refused=self.refused)
         return s
 
 
