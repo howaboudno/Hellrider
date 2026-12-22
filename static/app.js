@@ -1962,13 +1962,14 @@ function deviceLabel(dev, devices) {
 }
 function appRoute(sn) {
   const box = el("div", "mx-route"), hint = el("div", "set-note warn hidden");
-  const sides = [["output", "playback", "Plays to"], ["input", "recording", "Listens to"]].map(([what, kind, label]) => {
+  const own = sn.exe === "hellrider-music", home = own ? "Where the music bot listens" : "Windows’ default";      // app/player.py
+  const sides = [["output", "playback", "Plays to"], ["input", "recording", "Listens to"]].slice(0, own ? 1 : 2).map(([what, kind, label]) => {
     const wrap = el("label", "mx-dir"), s = document.createElement("select");
     s.setAttribute("aria-label", `${sn.name}: ${label.toLowerCase()}`);
     s.onchange = async () => {
       const v = s.value, text = s.selectedOptions[0].textContent; s.blur(); side.sent = Date.now();
       const r = await api("/api/mixer/session", "PUT", { pid: sn.pid, [what]: v });
-      if (r && r.ok) toast(`${sn.name}: ${label.toLowerCase()} ${v ? text : "Windows’ default"}`, "", 2500); else side.sent = 0;
+      if (r && r.ok) toast(`${sn.name}: ${label.toLowerCase()} ${v ? text : home}`, "", 2500); else side.sent = 0;
     };
     wrap.append(el("span", "", label), s); box.appendChild(wrap);
     const side = { what, kind, s, sig: "", sent: 0 };
@@ -1981,7 +1982,7 @@ function appRoute(sn) {
     for (const side of sides) {
       const { s, what, kind } = side, mine = devices.filter(x => x.kind === kind), want = now[what] || "";
       const chosen = mine.find(x => x.id === want), def = mine.find(x => x.default);
-      const opts = [["", `Default${def ? ` (${deviceLabel(def, devices)})` : ""}`],
+      const opts = [["", own ? home : `Default${def ? ` (${deviceLabel(def, devices)})` : ""}`],
         ...mine.map(x => [x.id, deviceLabel(x, devices)]).sort((a, b) => a[1].localeCompare(b[1]))];
       if (want && !chosen) opts.push([want, "A device that’s not connected"]);
       if (document.activeElement !== s && Date.now() - side.sent > 1500) {

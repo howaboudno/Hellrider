@@ -545,7 +545,7 @@ function drawHome(box) {
     acts.appendChild(add);
     head.append(el("h3", "", "Followed playlists"), acts); box.appendChild(head);
     if (lib.error) box.appendChild(el("div", "set-note warn", lib.error));
-    box.appendChild(followed.length ? grid(followed, "followed playlist") : el("div", "set-note", lib.signed_in ? "You have no playlists by other people in your YouTube Music library." : "YouTube Music Desktop does not pass on playlists by other people. Sign in once to show the ones in your library, or add one by its link."));
+    box.appendChild(followed.length ? grid(followed, "followed playlist") : el("div", "set-note", lib.signed_in ? "You have no playlists by other people in your YouTube Music library." : (d.source === "builtin" ? "" : "YouTube Music Desktop does not pass on playlists by other people. ") + "Sign in once to show the ones in your library, or add one by its link."));
   }
   const head = el("div", "mu-head"); head.append(el("h3", "", "Recently played")); box.appendChild(head);
   const recent = mpage.recent.map(x => ({ type: "song", title: x.title, subtitle: x.artist, thumb: x.thumb, videoId: x.id }));

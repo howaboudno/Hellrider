@@ -83,7 +83,7 @@ def test_discord_and_music_when_offline(app):
     # voice channel by itself (it used to, on every PC boot)
     assert st == 200 and r["bot"]["status"] == "off" and r["bot"]["parked"] is True
     st, r = call(app, "POST", "/api/music/cmd", {"command": "playPause"})
-    assert st == 409 and "not paired" in r["error"]
+    assert st == 409 and "still starting" in r["error"]
     st, r = call(app, "POST", "/api/music/cmd", {"command": "rm -rf"})
     assert st == 400
     assert call(app, "GET", "/api/music/search?q=")[1] == {"results": [], "error": ""}

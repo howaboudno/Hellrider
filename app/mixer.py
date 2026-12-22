@@ -76,7 +76,6 @@ class Mixer:
         self._load()
         if player is not None:
             player.choose((self._rules.get(PLAYER) or {}).get("output_name") or "")
-            self._player_home = player.output if not name else ""
         self._thread = threading.Thread(target=self._run, name="mixer", daemon=True)
         self._thread.start()
 

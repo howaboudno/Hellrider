@@ -1,0 +1,155 @@
+"""Hellrider's own YouTube Music player on a Windows machine with a sound
+device, for GitHub (see .github/workflows/player.yml). In two parts:
+
+  try_player.py fake   the real window program on the stand-in site: does the
+                       sound come out on the device asked for, does the music
+                       tap hear it, does the Mixer know it, does it come back
+                       after its browser is killed?
+  try_player.py real   the real music.youtube.com, signed out: is everything
+                       player.js leans on still there?
+"""
+
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT))
+HOME = Path(tempfile.mkdtemp(prefix="hellrider-player-"))
+
+from app import paths  # noqa: E402
+
+paths.use_data_dir(HOME)
+paths.ensure_dirs()
+failed = []
+
+
+def tell(what, ok, more=""):
+    print(f"{'  ok  ' if ok else ' FAIL '} {what} {more}", flush=True)
+    if not ok:
+        failed.append(what)
+
+
+def until(f, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        got = f()
+        if got:
+            return got
+        time.sleep(0.1)
+    return f()
+
+
+def fake():
+    os.environ["HELLRIDER_PLAYER_SITE"] = str(ROOT / "tests" / "fake_ytm")
+    import numpy as np
+
+    from app.engine.music import MusicTap, list_loopback_devices
+    from app.mixer import Mixer, PLAYER
+    from app.player import HostedMusic, Player
+
+    devices = [d["name"] for d in list_loopback_devices()]
+    print("sound devices:", devices, flush=True)
+    tell("there is a sound device", bool(devices))
+    if not devices:
+        return
+    first, last = devices[0], devices[-1]
+    player = Player(HOME)
+    player.set_home(first)
+    music = HostedMusic(player)
+    mixer = Mixer(player=player)
+    mixer.watch(True)
+    t0 = time.time()
+    player.start()
+    tell("the player gets ready", until(lambda: player.status == "ready", 40), f"{time.time() - t0:.1f} s {player.error}")
+    err = music.play(playlist_id="PLown")
+    tell("plays a playlist", err is None and until(lambda: music.snapshot()["player"]["playing"], 10), str(err or ""))
+    tell("on the device asked for", until(lambda: music.output.get("state") == "ok", 10), str(music.output))
+
+    def in_mixer():
+        return next((s for s in mixer.sessions if s["exe"] == PLAYER and s["active"]), None)
+
+    row = until(in_mixer, 10)
+    tell("the Mixer shows it by name, on that device", bool(row) and row["name"] == "YouTube Music" and row["device"] == first, str(row))
+
+    def heard(name):
+        """What the bot would send: level and pitch on that channel."""
+        tap = MusicTap(256, {"device": name})
+        tap.stereo_on = True
+        if not tap.start():
+            return 0.0, 0.0, tap.error
+        time.sleep(1.5)
+        x = tap._st[:, 0].copy()
+        tap.stop()
+        spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+        return float(np.sqrt(np.mean(x ** 2))), float(np.argmax(spec) * 48000 / len(x)), ""
+
+    rms, hz, why = heard(first)
+    tell("the bot's music tap hears the right tone", rms > 0.01 and abs(hz - 440) < 15, f"level {rms:.3f}, {hz:.0f} Hz {why}")
+    if row:
+        mixer.set_volume(row["pid"], 40)
+        tell("the Mixer's volume works", until(lambda: (in_mixer() or {}).get("volume") == 40, 5))
+        mixer.set_volume(row["pid"], 100)
+    if last != first:
+        target = until(lambda: next((d for d in mixer.devices if d["name"] == last and d["kind"] == "playback"), None), 10)
+        if row and target:
+            mixer.set_app_device(row["pid"], "output", target["id"])
+            tell("moves to another device from the Mixer", until(lambda: (in_mixer() or {}).get("device") == last, 10), str(music.output))
+            mixer.set_rule(PLAYER, remove=True)
+            tell("and back", until(lambda: (in_mixer() or {}).get("device") == first, 10), str(music.output))
+    else:
+        print("   -   only one sound device here: moving between two was not tried", flush=True)
+
+    import psutil
+    old = player._browser
+    psutil.Process(old).kill()
+    t0 = time.time()
+    tell("comes back when its browser is killed", until(lambda: player.status == "ready" and player._browser not in (0, old), 40), f"{time.time() - t0:.1f} s")
+    err = music.play(playlist_id="PLown")
+    row = until(in_mixer, 10)
+    tell("and plays on the same device again", err is None and bool(row) and row["device"] == first, str(err or row))
+    pids = player.pids()
+    print("processes:", len(pids), "memory:", sum(psutil.Process(p).memory_info().rss for p in pids if psutil.pid_exists(p)) // 2**20, "MB", flush=True)
+    mixer.stop()
+    music.stop()
+    tell("leaves nothing behind", until(lambda: not any(psutil.pid_exists(p) for p in pids), 10))
+
+
+def real():
+    from app.player import HostedMusic, Player
+    player = Player(HOME)
+    music = HostedMusic(player)
+    t0 = time.time()
+    player.start()
+    tell("the real site gets ready", until(lambda: player.status == "ready", 60), f"{time.time() - t0:.1f} s {player.error}")
+    parts = player.check()["parts"]
+    for k, v in parts.items():
+        if k in ("Signed in", "Sound devices are visible"):
+            print("   -  ", k, v, flush=True)
+        else:
+            tell(k, v)
+
+    def state():
+        s = music.snapshot()
+        return s["player"]["state"], s["player"]["progress"], s["player"]["ad"], (s["track"] or {}).get("title"), len(s["queue"]["items"])
+
+    for what, order in (("a song", ("changeVideo", {"videoId": "dQw4w9WgXcQ"})), ("the next one", ("next", None)),
+                        ("a playlist", ("changeVideo", {"playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs"})),
+                        ("another from the queue", ("playQueueIndex", 2))):
+        before = (music.snapshot()["track"] or {}).get("id")
+        err = music.command(*order)
+        ok = err is None and until(lambda: (music.snapshot()["track"] or {}).get("id") not in (None, before)
+                                   and (music.snapshot()["player"]["playing"] or music.snapshot()["player"]["ad"]), 20)
+        tell(f"plays {what}", ok, f"{err or ''} {state()}")
+        time.sleep(3)
+        print("       3 s later:", state(), flush=True)
+    music.stop()
+
+
+{"fake": fake, "real": real}[sys.argv[1]]()
+log = paths.LOGS / "window.log"
+if failed:
+    print(log.read_text(encoding="utf-8", errors="replace")[-3000:] if log.exists() else "no window.log")
+    sys.exit("failed: " + ", ".join(failed))

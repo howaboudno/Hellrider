@@ -1,0 +1,33 @@
+name: Try the music player
+
+# The player with real sound devices, and against the real YouTube Music site.
+# By itself, so that a change on YouTube's side never stops a build: it is the
+# early warning. Also once a week, for the same reason.
+on:
+  push:
+    branches: ["step-*", "main"]
+    paths: ["app/**", "tests/fake_ytm/**", "tests/setup/try_player.py", ".github/workflows/player.yml"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  player:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [fake, real]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: tools/setup/requirements-lock.txt }
+      - run: pip install -r tools/setup/requirements-lock.txt
+      - name: A virtual sound cable
+        uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a
+      - run: python tests/setup/try_player.py ${{ matrix.site }}
+        env: { PYTHONUTF8: "1" }

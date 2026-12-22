@@ -144,6 +144,8 @@ class Player:
                "--log", str(paths.LOGS / "window.log")]
         if os.environ.get("HELLRIDER_PLAYER_DEBUG"):
             cmd += ["--debug-port", os.environ["HELLRIDER_PLAYER_DEBUG"]]
+        if os.environ.get("HELLRIDER_PLAYER_SITE"):          # tests: a folder instead of the real site
+            cmd += ["--simulate", os.environ["HELLRIDER_PLAYER_SITE"]]
         try:
             p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
                                  close_fds=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

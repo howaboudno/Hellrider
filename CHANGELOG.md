@@ -3,6 +3,21 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.0.0 — 2026-12-22 — Hellrider plays YouTube Music itself
+
+- **No YouTube Music Desktop needed.** Hellrider opens music.youtube.com in a
+  window of its own that you never see, and works its buttons: play, skip,
+  queue, likes, shuffle, repeat, volume. Nothing to pair. A button press
+  shows at once, where the other app allowed one look per five seconds.
+- **The one sign-in does it all**: your playlists, the ones you follow, likes
+  and adding to playlists. The separate Google Cloud project is only needed
+  when YouTube Music Desktop plays.
+- It plays on the channel the music bot listens on (Game) by itself. The
+  Mixer shows it as YouTube Music and can put it on another device.
+- **Settings > Music > YouTube Music is played by** switches back to YouTube
+  Music Desktop. **Check the player** tests every part and names what is
+  broken, for when YouTube changes its site.
+
 ## v3.8.0 — 2026-12-22 — Sign in to YouTube Music
 
 - **Followed playlists by themselves.** Sign in to YouTube Music once

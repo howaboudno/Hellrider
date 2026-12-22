@@ -1,0 +1,195 @@
+"""app/player.py with a stand-in for the window program: starting, falling
+over, hanging, and standing in for YouTube Music Desktop."""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app import player as P  # noqa: E402
+
+FAKE = r"""
+import json, pathlib, sys, threading, time
+plan = json.loads(pathlib.Path(sys.argv[1]).read_text()); log = open(sys.argv[2], "a")
+def say(o): sys.stdout.write("page " + json.dumps(o) + "\n"); sys.stdout.flush()
+if "code" in plan: sys.exit(plan["code"])
+import os; print("browser", os.getpid(), flush=True); print("loaded", flush=True)
+st = {"player": {"trackState": -1, "volume": 80, "muted": False, "videoProgress": 0, "queue": {"items": [], "repeatMode": 0}}, "video": None, "playlistId": None,
+      "signedIn": plan.get("signedIn", False), "output": {"wanted": "", "state": "default", "error": ""}}
+if not plan.get("deaf"): say({"ready": True}); say({"state": st})
+for line in sys.stdin:
+    line = line.strip(); log.write(line + "\n"); log.flush()
+    if line == "quit": sys.exit(0)
+    if not line.startswith("page "): continue
+    m = json.loads(line[5:]); c = m["cmd"]; r = {"reply": m["id"], "ok": True}
+    if c == "changeVideo": st["video"] = {"id": m["data"].get("videoId") or "s1", "title": "T", "likeStatus": 1}; st["player"]["trackState"] = plan.get("after", 1); st["playlistId"] = m["data"].get("playlistId")
+    elif c == "pause": st["player"]["trackState"] = 0; plan.pop("after", None)
+    elif c == "play": st["player"]["trackState"] = 1
+    elif c == "setVolume": st["player"]["volume"] = m["data"]
+    elif c == "output": st["output"] = {"wanted": m["data"], "state": "ok", "error": ""}
+    elif c == "next": r = {"reply": m["id"], "ok": False, "error": "No next song"}
+    elif c == "liked": r["value"] = {i: i == "a" for i in m["data"]["ids"]}
+    elif c == "playlistCreate": r["value"] = {"id": "PLnew"}
+    elif c == "previous": sys.exit(9)
+    elif c == "shuffle": time.sleep(60)
+    say(r); say({"state": st})
+"""
+
+
+def until(f, seconds=10.0):
+    end = time.time() + seconds
+    while time.time() < end:
+        if f():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@pytest.fixture
+def desk(tmp_path, monkeypatch):
+    monkeypatch.setattr(P, "BACKOFF", (0.1, 0.1, 0.1))
+    (tmp_path / "fake.py").write_text(FAKE)
+    plan, log = tmp_path / "plan.json", tmp_path / "log.txt"
+    plan.write_text("{}")
+    made = []
+
+    class Desk:
+        def plan(self, **p):
+            plan.write_text(json.dumps(p))
+
+        def player(self, start=True):
+            p = P.Player(tmp_path, program=lambda: [sys.executable, str(tmp_path / "fake.py"), str(plan), str(log)])
+            made.append(p)
+            if start:
+                p.start()
+                assert until(lambda: p.status == "ready")
+            return p
+
+        def music(self, **k):
+            p = self.player(start=False)
+            m = P.HostedMusic(p, **k)
+            p.start()
+            assert until(lambda: m.connected and m.state)
+            return m
+
+        def heard(self):
+            return log.read_text().splitlines() if log.exists() else []
+
+    yield Desk()
+    for p in made:
+        p.stop()
+
+
+def test_starts_answers_and_quits(desk):
+    p = desk.player()
+    assert p.ask("play") is None
+    with pytest.raises(RuntimeError, match="No next song"):
+        p.ask("next")
+    with pytest.raises(RuntimeError, match="did not answer"):
+        p.ask("shuffle", timeout=0.3)
+    proc = p._proc
+    p.stop()
+    assert proc.poll() is not None and p.status == "off"
+    with pytest.raises(RuntimeError):
+        p.ask("play")
+    assert proc.pid not in p.pids()
+
+
+def test_comes_back_after_a_crash_and_plays_on_the_same_device(desk):
+    p = desk.player()
+    p.set_home("Game")
+    p.choose("Music (GoXLR)")
+    assert p.output == "Music (GoXLR)" and p._proc.pid in p.pids()
+    old = p._proc
+    with pytest.raises(RuntimeError):
+        p.ask("previous")                                   # it dies on this one
+    assert until(lambda: p.status == "ready" and p._proc is not old)
+    assert p.restarts == 1 and until(lambda: sum('"Music (GoXLR)"' in x for x in desk.heard()) == 2)
+    p.choose("")
+    assert p.output == "Game"
+
+
+def test_a_page_that_hangs_is_started_again(desk, monkeypatch):
+    monkeypatch.setattr(P, "SILENT_S", 0.5)
+    p = desk.player()
+    old = p._proc
+    assert until(lambda: p._proc not in (None, old), 15)
+
+
+def test_no_webview2_says_what_to_do(desk):
+    desk.plan(code=2)
+    p = desk.player(start=False)
+    p.start()
+    assert until(lambda: p.status == "failed") and "WebView2" in p.error and "Desktop" in p.error
+
+
+def test_stands_in_for_the_desktop_app(desk, tmp_path):
+    m = desk.music(resume_file=str(tmp_path / "resume.json"))
+    s = m.snapshot()
+    assert s["source"] == "builtin" and s["paired"] and s["authed"] and s["connected"] and s["track"] is None
+    assert m.play("PLx") is None and until(lambda: m.snapshot()["player"]["playing"])
+    assert m.snapshot()["playlistId"] == "PLx" and m.command("next") == "No next song"
+    m.pin_volume = 100                                      # monitor mode: put back by itself
+    m.command("setVolume", 40)
+    assert until(lambda: m.snapshot()["player"]["volume"] == 100)
+    v = m.version
+    m.player.stop()
+    assert not m.connected and m.version > v and m.snapshot()["track"] is None
+    assert m.command("play") and "starting" in m.command("play")
+
+
+def test_a_play_that_does_not_take_gets_its_second_push(desk, monkeypatch):
+    from app import ytmusic
+    monkeypatch.setattr(ytmusic, "PLAY_PATIENCE", 0.6)
+    desk.plan(after=2)
+    m = desk.music()
+    assert m.play(video_id="s1") is None
+    assert until(lambda: m.snapshot()["player"]["playing"])
+    assert [json.loads(x[5:])["cmd"] for x in desk.heard()][-2:] == ["pause", "play"]
+
+
+def test_likes_and_playlists_need_only_the_sign_in(desk):
+    class Google:
+        def snapshot(self):
+            return {"configured": False, "connected": False, "error": ""}
+
+        def configure(self, a, b):
+            return "asked Google"
+
+        def rate(self, *a):
+            raise RuntimeError("google")
+
+    desk.plan(signedIn=True)
+    m = desk.music()
+    a = m.account = P.PageAccount(m, Google())
+    assert a.snapshot()["connected"] and m.snapshot()["account"]["by"] == "page"
+    assert a.liked(["a", "b"]) == {"a": True, "b": False} and a.create("x") == "PLnew"
+    a.add("PLnew", "a"); a.rate("a", True)
+    assert a.configure("", "") == "asked Google"
+    assert m.snapshot()["playlists"][0]["id"] == "LM"
+    m.signed_in = False
+    assert not a.snapshot()["connected"]
+    with pytest.raises(RuntimeError, match="google"):
+        a.rate("a", True)
+
+
+def test_the_mixer_gives_it_a_device(desk, tmp_path, monkeypatch):
+    from app import mixer as M
+    monkeypatch.setattr(M.Mixer, "_run", lambda self: None)
+    monkeypatch.setattr(M.paths, "DATA", tmp_path)
+    p = desk.player(start=False)
+    p.set_home("Game")
+    x = M.Mixer(player=p)
+    x.devices = [{"id": "{m}", "name": "Music (GoXLR)", "kind": "playback"}]
+    app = {"pid": 5, "exe": M.PLAYER, "name": "YouTube Music", "routable": True}
+    assert M.PLAYER == P.NAME
+    x._set_route(app, "output", "{m}", remember=True)
+    assert p.output == "Music (GoXLR)" and app["output"] == "{m}"
+    p2 = desk.player(start=False)
+    assert M.Mixer(player=p2).rules()[M.PLAYER]["output"] == "{m}" and p2.output == "Music (GoXLR)"
+    x.set_rule(M.PLAYER, remove=True)
+    assert p.output == "Game" and M.PLAYER not in x.rules()

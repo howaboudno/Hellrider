@@ -731,11 +731,15 @@ class PlayerForm : Form
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited
                      || e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) core.Reload();
         };
+        // for the tests: a folder that stands in for the site, under the site's own name
+        string stand;
+        if (Program.Options.TryGetValue("simulate", out stand))
+            core.SetVirtualHostNameToFolderMapping("music.youtube.com", stand, CoreWebView2HostResourceAccessKind.Allow);
         Say("browser " + core.BrowserProcessId);
         var listen = new Thread(Listen);
         listen.IsBackground = true;
         listen.Start();
-        core.Navigate(Home);
+        core.Navigate(stand == null ? Home : Home + "index.html");
     }
 
     void Listen()
