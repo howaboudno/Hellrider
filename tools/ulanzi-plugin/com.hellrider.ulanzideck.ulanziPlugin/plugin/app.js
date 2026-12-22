@@ -175,7 +175,8 @@ function trouble(mu) {
   }
   if (mu.refused) return { key: "won't play", line: mu.refused };
   const out = mu.output || {};
-  if (out.state === "missing" || out.state === "error") return { key: "no device", line: "No sound device: " + (out.wanted || "?") };
+  const plays = mu.player && mu.player.playing;             // on Windows' default device then: the song is the news
+  if (!plays && (out.state === "missing" || out.state === "error")) return { key: "no device", line: "No sound device: " + (out.wanted || "?") };
   if (mu.source === "builtin" && mu.signed_in === false && !mu.track) return { key: "sign in", line: "Sign in to YouTube Music in Hellrider" };
   return null;
 }
