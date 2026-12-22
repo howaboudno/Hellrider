@@ -701,9 +701,11 @@ class Engine:
         for snd in sc["sounds"]:
             self.play_sound(snd)
         if sc.get("playlist") and self.ytm is not None:
-            err = self.ytm.play(playlist_id=sc["playlist"])
-            if err:
-                self.notify({"type": "warning", "message": f"Scene music: {err}"})
+            def start(pid=sc["playlist"]):          # not here: it can wait for a player that still starts
+                err = self.ytm.play(playlist_id=pid)
+                if err:
+                    self.notify({"type": "warning", "message": f"Scene music: {err}"})
+            threading.Thread(target=start, name="scene-music", daemon=True).start()
         self._event("scene", sc.get("name", sid))
         log.info("scene: %s", sid)
         return True
