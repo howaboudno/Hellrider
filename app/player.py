@@ -68,6 +68,7 @@ class Player:
         self.home = ""                        # the channel the bot listens on; "" = Windows' default
         self.chosen = ""                      # another device, picked in the Mixer
         self.restarts = 0
+        self._meant = False                   # the program is ended on purpose
         self._proc: subprocess.Popen | None = None
         self._browser = 0
         self._pids: tuple[float, frozenset] = (0.0, frozenset())
@@ -137,8 +138,11 @@ class Player:
                 self._set("failed", "Windows' WebView2 is missing or broken, so Hellrider cannot play YouTube Music itself. "
                                     "Settings > Music can switch back to YouTube Music Desktop.")
                 falls = len(BACKOFF)
-            falls = 0 if time.monotonic() - t0 > 300 else falls + 1
-            pause = BACKOFF[min(falls, len(BACKOFF)) - 1] if falls else BACKOFF[0]
+            if self._meant:                       # for another device: no fall, so no waiting longer each time
+                self._meant, pause = False, 0
+            else:
+                falls = 0 if time.monotonic() - t0 > 300 else falls + 1
+                pause = BACKOFF[min(falls, len(BACKOFF)) - 1] if falls else BACKOFF[0]
             self.restarts += 1
             log.warning("the player ended (%s) - again in %d s", code, pause)
             if self.status != "failed":
@@ -264,8 +268,11 @@ class Player:
             elif m.get("ready"):
                 log.info("YouTube Music is ready")
                 self._broken = 0
+                told = self.output                  # before anybody hears "ready" and plays:
+                if told:                            # a sound that has started stays where it is
+                    self._post(0, "output", told)
                 self._set("ready")
-                if self.output:
+                if self.output != told:             # changed this very moment
                     self._post(0, "output", self.output)
                 self.on_ready()
             elif "hello" in m and self.status == "ready":
@@ -358,6 +365,7 @@ class Player:
             self._moved_for = self.output
             log.warning("told to play on %s, heard on %s - a fresh player", self.output, device)
             self.on_misplaced()
+            self._meant = True
             self.kick()
         elif self.heard_on != device:
             log.warning("still heard on %s instead of %s", device, self.output)
