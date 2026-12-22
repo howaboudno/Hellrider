@@ -51,6 +51,8 @@ app/
     soundboard.py  clip import (trim, loudness), library, VoicePool playback
     scenes.py      scenes store
   ytmusic.py       YouTube Music Desktop companion-server client (pairing, state poll, commands)
+  player.py        Hellrider's own YouTube Music player: a hidden window on music.youtube.com (shell/player.js)
+  ytlibrary.py     the user's library, read with the same sign-in (shell/library.js)
   ytsearch.py      YouTube Music catalogue search (ytmusicapi) + recently played
   ytaccount.py     the user's Google account: likes and playlists (YouTube Data API)
   discordbot.py    Discord music bot (discord.py, stereo Opus from the tap's FIFO)
@@ -372,6 +374,18 @@ Hellrider's own `monitor_db` / `monitor_mute`.
 headphone output (the loopback would carry the voice monitor to Discord).
 
 ## 8. Integrations
+
+**Hellrider's own player** (`player.py`, `shell/player.js`,
+`HellriderWindow.exe --player`) — music.youtube.com in a hidden WebView2
+window. `Player` keeps that program alive and passes orders (`{id, cmd,
+data}`) and news over its stdin and stdout; `HostedMusic` is a `YTMusic` whose
+state comes from the page, so everything built on `ytmusic.py` works with
+either. The page itself chooses the sound device (`setSinkId`): Windows'
+per-program device is per .exe, and every WebView2 program shares one. The
+mixer recognises its sound by process id. A crash, a silent page or a clock
+that stands still starts it again, and the song goes on where it was.
+Tested on a stand-in for the site (`tests/fake_ytm`), and on GitHub with a
+virtual sound cable and the real site (`tests/setup/try_player.py`).
 
 **YouTube Music Desktop** (`ytmusic.py`) — the app's companion server at
 `http://127.0.0.1:9863/api/v1`, plain urllib. Pairing:

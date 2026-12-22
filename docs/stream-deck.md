@@ -41,8 +41,10 @@ From the PC itself use `127.0.0.1`; from another device use the PC's LAN IP
 the QR). All triggers are idempotent — hammering a button five times is
 safe (D51).
 
-Music (YouTube Music Desktop): `/trigger/music/toggle`, `/trigger/music/next`,
-`/trigger/music/previous`, `/trigger/music/play`, `/trigger/music/pause`.
+Music: `/trigger/music/toggle`, `/trigger/music/next`,
+`/trigger/music/previous`, `/trigger/music/play`, `/trigger/music/pause`,
+`/trigger/music/like`, `/trigger/music/shuffle`, `/trigger/music/repeat`,
+`/trigger/music/mute` (pressed again: off; repeat goes off, queue, song).
 
 Playlists: `/trigger/playlist/<playlist id>` plays one of your YouTube Music
 library playlists (the ids are in the trigger map). Hit again while that
@@ -76,7 +78,8 @@ that *holds* a voice instead of toggling it: UlanziDeck's own Website and
 Hotkey actions fire once per press, while a plugin is told about the press
 and the release separately.
 
-Install it (once, and again after an update):
+Install it (once, and again after an update) with Hellrider's **Settings >
+System > Ulanzi deck**, or from a source folder:
 
 ```
 .venv\Scripts\python tools\install_ulanzi_plugin.py
@@ -96,7 +99,7 @@ plugin folder only at startup. **Hellrider** appears in the action list:
 | **MORPH** | long, slow crossfades | MORPH is on |
 | **PREVIEW** | hear yourself without sending it to Discord | preview is on |
 | **Noise gate** | the gate that cuts the room between sentences | the gate is on |
-| **Music** | play / pause, next or previous — and it can print the track on the key | music is playing |
+| **Music** | play / pause, next, previous, like, shuffle, repeat or mute — and it can print the track on the key. Says in a word what is wrong: starting, sign in, no device | music is playing, or its switch is on |
 | **Playlist** | play one of your YouTube Music playlists (shuffled if you like); pressed again while it plays: next song, pause / resume, or start over — your pick. Shows the playlist's name | that playlist is playing |
 | **Now playing** | the cover, the track, the artist, what is next in the queue and how far through you are — made for the long key | always, it is a little display |
 | **Session** | run the Start or End D&D session routine | a routine is running |

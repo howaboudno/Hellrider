@@ -125,9 +125,13 @@ a character; switch to `live` in Settings when you want monitoring during play.
 
 ## 8b. YouTube Music through Hellrider (optional)
 
-Background music from the YouTube Music Desktop app can go to Discord
-through Hellrider, ducked under your voice, controlled from the soundboard
-panel - no more Go Live. Three one-time steps:
+Hellrider plays YouTube Music itself, on the channel its music bot listens
+on, and ducks Discord's copy under your voice. One step: **Settings > Music >
+Sign in to YouTube Music**, with the Google account you use there. Without
+it the music plays too, with advertisements and without your playlists.
+
+Settings > Music > *YouTube Music is played by* can hand the playing back to
+the YouTube Music Desktop app. That takes three one-time steps:
 
 1. **YouTube Music → Settings → Integrations**: turn on **Companion Server**
    and **Enable companion authorization**. In Hellrider press **Connect to

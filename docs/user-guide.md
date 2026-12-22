@@ -214,7 +214,7 @@ Every scene also gets a Stream Deck URL and can be a global hotkey.
 
 ### The player
 
-Floats at the bottom of every tab while YouTube Music Desktop is connected:
+Floats at the bottom of every tab while YouTube Music is there:
 whole on the Music tab, small on the others. The arrow at its right end
 changes that until you change tab. Cover and title (tap: the Music tab),
 then:
@@ -266,8 +266,11 @@ and in *Up next* remove from the queue.
 
 ### Your Google account
 
+When Hellrider plays the music itself, the YouTube Music sign-in is enough
+for all of this, and there is nothing to do here.
+
 YouTube Music Desktop lets Hellrider like the song that is playing, and
-nothing more. To like any song, add songs to playlists and see inside your
+nothing more. With that one, to like any song, add songs to playlists and see inside your
 private playlists, sign in once: **gear → Music → Likes and playlists** has
 the steps. It uses Google's official YouTube interface with a client of your
 own; Hellrider never sees your password, and **Sign out** (or

@@ -107,6 +107,7 @@ start its playlist. 404 unknown.
 | `POST /api/music/pair` | — | start pairing; the code appears in `ytm.pairing` (503 if the client is not running) |
 | `POST /api/music/forget` | — | drop the token |
 | `POST /api/music/cmd` | `{command, data?}` | one of `playPause play pause next previous setVolume mute unmute seekTo shuffle repeatMode playQueueIndex toggleLike toggleDislike volumeUp volumeDown` (400 otherwise; 409 with YouTube Music's message) |
+| `POST /api/music/player/check` · `show` · `restart` | — | Hellrider's own player: test its parts, show its window, start it again (409 when YouTube Music Desktop plays) |
 | `POST /api/music/play` | `{playlistId?, videoId?}` | play a playlist and/or a song |
 | `POST /api/music/play-item` | `{videoId?, playlistId?, browseId?, radio?}` | play a search result: a song, a playlist, an album (`browseId` → its audio playlist), or a radio from a song |
 | `GET /api/music/search` | `q, type=songs\|albums\|artists\|playlists\|videos, limit≤40` | `{results: [{type, title, subtitle, thumb, videoId, playlistId, browseId, duration}], error}` |
@@ -282,7 +283,7 @@ with labels for every current voice, sound and scene.
 /trigger/preview/on | off | toggle         PREVIEW
 /trigger/morph/on | off | toggle          MORPH
 /trigger/gate/on | off | toggle           the noise gate
-/trigger/music/play | pause | toggle | next | previous
+/trigger/music/play | pause | toggle | next | previous | like | shuffle | repeat | mute
 /trigger/bot/on | off | join | leave | toggle    the Discord music bot
 /trigger/volume/{target}?delta=±1 | ?to=-6     ride a level (also &seq= &n= &pt=, for the log)
 /trigger/engine/restart                   reopen the three devices

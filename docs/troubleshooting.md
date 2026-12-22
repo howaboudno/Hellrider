@@ -167,7 +167,16 @@ v2.15's safety net stays: a play that has not started after 3 seconds gets a
 pause and a play (`did not take ... - pause, then play` in
 `logs\hellrider.log`).
 
-## Music: "Not connected" / "no longer authorised"
+## Music: Hellrider's own player
+
+Settings > Music > **Check the player** goes through its parts one by one; a
+✗ names what YouTube changed or what is missing. **Start it again** gives it
+a fresh start, **Show its window** shows the page itself. If a change by
+YouTube breaks it, set *YouTube Music is played by* to the YouTube Music
+Desktop app until an update repairs it. Its log lines are in
+`logs\hellrider.log` (`player`) and `logs\window.log`.
+
+## Music: "Not connected" / "no longer authorised" (YouTube Music Desktop)
 
 YouTube Music Desktop must be running with Companion Server on (its
 Settings → Integrations). "No longer authorised" means the app forgot

@@ -61,6 +61,7 @@ Per-voice crossfades, intensity, colours etc. are in `presets_user.json`.
 | `monitor_db` | `0.0` | −40 … +6 | the *You hear* level in monitor mode |
 | `monitor_mute` | `false` | | mute for me only |
 | `token` | `null` | | the companion-server token; set by pairing, cleared by *Disconnect*; never accepted from `PUT /api/settings` |
+| `player` | `"builtin"` | `builtin` `desktop` | who plays YouTube Music: Hellrider itself, or the YouTube Music Desktop app. Needs a restart |
 
 
 Until v3.6 there were also `enabled`, `route` (`mic` / `bot`) and `gain_db`: the
@@ -95,7 +96,7 @@ Utility. Needs a restart. See goxlr-native.md.
 | key | default | notes |
 |---|---|---|
 | `goxlr` | `true` | start `goxlr-daemon.exe` if it is not running |
-| `ytmusic` | `true` | start YouTube Music Desktop hidden |
+| `ytmusic` | `true` | start YouTube Music Desktop hidden (only when it plays the music) |
 | `close_goxlr_ui` | `true` | close the Utility's own viewer window when it appears |
 | `goxlr_path` | `null` | override the auto-detected `goxlr-daemon.exe` |
 | `ytmusic_path` | `null` | override the auto-detected `youtube-music-desktop-app.exe` (or `Update.exe`) |

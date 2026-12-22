@@ -10,8 +10,8 @@ Classic DSP only: no AI, no cloud, no accounts, no telemetry. Runs on the
 PC and on a phone over the LAN.
 
 Built for Windows 11 with a GoXLR Mini (`Chat Mic` in, a GoXLR channel as
-headphones), VB-Audio Virtual Cable out to Discord, YouTube Music Desktop
-and the GoXLR Utility. Python 3.13, 48 kHz mono float32 inside, ~20–60 ms
+headphones), VB-Audio Virtual Cable out to Discord, YouTube Music.
+No other GoXLR or music program needed. Python 3.13, 48 kHz mono float32 inside, ~20–60 ms
 of added latency depending on the profile.
 
 ## Install
