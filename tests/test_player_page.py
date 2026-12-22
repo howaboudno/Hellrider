@@ -44,8 +44,10 @@ def test_plays_and_every_button(cdp, app_url):  # noqa: F811
       const ready = said.filter(x => x.ready).length, empty = now().video;
       await go('setVolume', 0);
       await go('changeVideo', { playlistId: 'VLPLown' });
+      for (let i = 0; i < 100 && now().player.trackState === 2; i++) await new Promise(r => setTimeout(r, 50));   // still loading
       const a = now(); await go('pause'); const paused = now().player.trackState;
-      await go('play'); const playing = now().player.trackState;
+      await go('play'); for (let i = 0; i < 100 && now().player.trackState === 2; i++) await new Promise(r => setTimeout(r, 50));
+      const playing = now().player.trackState;
       await go('next'); const second = now().video.title; await go('previous'); const first = now().video.title;
       await go('queueAdd', { videoId: 's4', index: 1 }); const added = titles();
       await go('queueRemove', 1); const removed = titles();
