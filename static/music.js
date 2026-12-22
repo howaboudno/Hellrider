@@ -338,7 +338,7 @@ function renderMusic() {
   else if (!d.authed) { notes.push(d.error || "Not authorised — pair again in Settings → Music."); bad = true; }
   if (live && d.notice) { notes.push(d.notice); bad = true; }
   if (live && d.source === "builtin") {
-    if (d.output && (d.output.state === "missing" || d.output.state === "error")) { notes.push(`The music cannot play on “${d.output.wanted}” (${d.output.error}): Discord may hear nothing`); bad = true; }
+    if (d.output && (d.output.state === "missing" || d.output.state === "error") && d.bot && d.bot.configured) { notes.push(`The music cannot play on “${d.output.wanted}” (${d.output.error}): Discord may hear nothing`); bad = true; }
     else if (!d.signed_in) notes.push("Not signed in to YouTube Music: adverts play, and your playlists are missing (Settings → Music)");
   }
   if (live && d.refused) { notes.push(`YouTube Music does not play this song: ${d.refused}`); bad = true; }

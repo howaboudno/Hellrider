@@ -112,6 +112,10 @@ class App:
             time.sleep(0.1)
         return None
 
+    def log(self):
+        f = next(iter(self.data.rglob("hellrider.log")), None)
+        return "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]) if f else "no log"
+
     def plays(self, song, seconds=10.0):
         return self.until(lambda y: y["player"]["playing"] and y["track"]["id"] == song, seconds)
 
@@ -224,7 +228,7 @@ def test_the_rest_goes_on_when_the_player_crashes(app):
 
 def test_check_and_the_bot_side(app):
     r = app.ask("/api/music/player/check", {})[1]
-    assert r["ok"] and r["status"] == "ready" and r["parts"]["The player answers"]
+    assert r["ok"] and r["status"] == "ready" and r["parts"]["The player answers"], f"{r}\n{app.log()}"
     m = app.ask("/api/music")[1]
     assert m["bot"]["status"] == "off" and m["tap"]["state"] in ("off", "missing")
     app.ask("/api/settings", {"music": {"device": "Music"}}, "PUT")
