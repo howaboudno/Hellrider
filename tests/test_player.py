@@ -17,7 +17,11 @@ import json, pathlib, sys, threading, time
 plan = json.loads(pathlib.Path(sys.argv[1]).read_text()); log = open(sys.argv[2], "a")
 def say(o): sys.stdout.write("page " + json.dumps(o) + "\n"); sys.stdout.flush()
 if "code" in plan: sys.exit(plan["code"])
-import os; print("browser", os.getpid(), flush=True); print("loaded", flush=True)
+import os
+if plan.get("broken"):
+    for _ in range(plan["broken"]): print("failed ConnectionAborted", flush=True); time.sleep(0.05)
+    time.sleep(30)
+print("browser", os.getpid(), flush=True); print("loaded", flush=True)
 st = {"player": {"trackState": -1, "volume": 80, "muted": False, "videoProgress": 0, "queue": {"items": [], "repeatMode": 0}}, "video": None, "playlistId": None,
       "signedIn": plan.get("signedIn", False), "output": {"wanted": "", "state": "default", "error": ""}}
 time.sleep(plan.get("late", 0))
@@ -25,6 +29,8 @@ if not plan.get("deaf"): say({"ready": True}); say({"state": st})
 for line in sys.stdin:
     line = line.strip(); log.write(line + "\n"); log.flush()
     if line == "quit": sys.exit(0)
+    if line == "reload" and plan.get("reloads"):
+        st["video"] = None; st["player"]["trackState"] = -1; say({"hello": "/"}); time.sleep(0.3); say({"ready": True}); say({"state": st})
     if not line.startswith("page "): continue
     m = json.loads(line[5:]); c = m["cmd"]; r = {"reply": m["id"], "ok": True}
     if c == "changeVideo": st["video"] = {"id": m["data"].get("videoId") or "s1", "title": "T", "likeStatus": 1}; st["player"]["trackState"] = plan.get("after", 1); st["playlistId"] = m["data"].get("playlistId")
@@ -119,6 +125,15 @@ def test_a_page_that_hangs_is_started_again(desk, monkeypatch):
     p = desk.player()
     old = p._proc
     assert until(lambda: p._proc not in (None, old), 15)
+
+
+def test_a_browser_that_cannot_load_anything_is_replaced(desk, monkeypatch):
+    desk.plan(broken=3)
+    p = desk.player(start=False)
+    p.start()
+    assert until(lambda: p._broken >= 3)
+    desk.plan()
+    assert until(lambda: p.status == "ready", 8) and p.restarts == 1 and p.error == ""
 
 
 def test_no_webview2_says_what_to_do(desk):
@@ -264,3 +279,30 @@ def test_play_pressed_during_the_hiccup_plays_the_same_song(desk):
     assert m.command("playPause") is None
     assert until(lambda: m.connected and m.snapshot()["player"]["playing"])
     assert [o["data"] for o in orders(desk) if o["cmd"] == "changeVideo"] == [{"videoId": "s7"}] * 2
+
+
+def test_sound_that_stays_behind_on_the_old_device(desk):
+    desk.plan(reloads=True)
+    m = desk.music()
+    p = m.player
+    p.set_home("Game")
+    m.play(video_id="s7")
+    assert until(lambda: m.snapshot()["player"]["playing"])
+    for _ in range(3):
+        p.heard("Game (TC-HELICON GoXLR Mini)")
+    assert "reload" not in desk.heard()
+    p.choose("Music (GoXLR)")
+    end = time.time() + 6
+    while "reload" not in desk.heard() and time.time() < end:
+        p.heard("Game (TC-HELICON GoXLR Mini)")             # Windows says: still there
+        time.sleep(0.1)
+    assert until(lambda: "Moving" in m.notice)
+    assert until(lambda: m.notice == "" and m.snapshot()["player"]["playing"])
+    assert [o["data"] for o in orders(desk) if o["cmd"] == "changeVideo"] == [{"videoId": "s7"}] * 2
+    end = time.time() + 6                                   # once is enough: then it says so
+    while not p.heard_on and time.time() < end:
+        p.heard("Game (TC-HELICON GoXLR Mini)")
+        time.sleep(0.1)
+    assert desk.heard().count("reload") == 1 and "comes out of Game" in m.snapshot()["output"]["error"]
+    p.heard("Music (GoXLR)")
+    assert m.snapshot()["output"]["state"] == "ok"

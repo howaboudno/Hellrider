@@ -55,12 +55,15 @@ def fake():
     tell("there is a sound device", bool(devices))
     if not devices:
         return
-    first, last = devices[0], devices[-1]
     player = Player(HOME)
-    player.set_home(first)
     music = HostedMusic(player)
     mixer = Mixer(player=player)
     mixer.watch(True)
+    outs = until(lambda: [d for d in mixer.devices if d["kind"] == "playback"], 10)
+    outs.sort(key=lambda d: d["default"])
+    first, last = outs[0]["name"], outs[-1]["name"]         # first: not the one Windows would choose
+    print("asked for:", first, "- Windows' default:", last, flush=True)
+    player.set_home(first)
     t0 = time.time()
     player.start()
     tell("the player gets ready", until(lambda: player.status == "ready", 40), f"{time.time() - t0:.1f} s {player.error}")
@@ -107,19 +110,13 @@ def fake():
     if last != first:
         target = until(lambda: next((d for d in mixer.devices if d["name"] == last and d["kind"] == "playback"), None), 10)
         if row and target:
-            # both ends of this cable share one line: only one may be open at a
-            # time, so the first has to fall silent before the other can start
-            def move(name, order):
-                music.command("pause")
-                until(lambda: not in_mixer(), 15)
-                order()
-                until(lambda: music.output.get("wanted") == name, 5)
-                time.sleep(1)
-                music.command("play")
-                return until(lambda: (in_mixer() or {}).get("device") == name, 10)
-            tell("moves to another device from the Mixer", move(last, lambda: mixer.set_app_device(row["pid"], "output", target["id"])), str(music.output))
-            print("       sessions:", [(s["exe"], s["device"], s["active"], s["peak"]) for s in mixer.sessions], flush=True)
-            tell("and back", move(first, lambda: mixer.set_rule(PLAYER, remove=True)), str(music.output))
+            at = lambda: ((in_mixer() or {}).get("device"), (music.current() or {}).get("id"), music.snapshot()["player"]["progress"])
+            before = at()
+            mixer.set_app_device(row["pid"], "output", target["id"])
+            tell("moves to another device while it plays", until(lambda: at()[0] == last, 25), f"{before} -> {at()} {music.snapshot()['output']}")
+            tell("with the same song, not from the start", until(lambda: at()[1] == before[1] and at()[2] > 3, 10), str(at()))
+            mixer.set_rule(PLAYER, remove=True)
+            tell("and back", until(lambda: at()[0] == first, 25), f"{at()} {music.snapshot()['output']}")
     else:
         print("   -   only one sound device here: moving between two was not tried", flush=True)
 

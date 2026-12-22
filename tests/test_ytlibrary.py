@@ -51,7 +51,7 @@ def test_sign_in_read_and_sign_out(desk):
     assert not lib._run("read") and not lib.signed_in       # never opened unasked before a sign-in
     assert lib.sign_in() is None
     end = time.time() + 10
-    while not lib.signed_in and time.time() < end:
+    while (not lib.signed_in or lib.busy) and time.time() < end:      # busy: it still writes it down
         time.sleep(0.05)
     assert [r["title"] for r in lib.rows()] == ["Mine", "Swamp"]
     assert not (desk.folder / "ytm_library.new.tmp").exists()
