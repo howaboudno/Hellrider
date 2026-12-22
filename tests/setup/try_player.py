@@ -87,16 +87,19 @@ def fake():
         spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
         return float(np.sqrt(np.mean(x ** 2))), float(np.argmax(spec) * 48000 / len(x)), ""
 
+    # The bot's tap listens to what Windows plays on a channel. The virtual
+    # cable here gives a tap nothing, whoever plays (measured with a plain
+    # tone), so what comes out of the cable's far end counts instead.
     import sounddevice as sd
-    for i, d in enumerate(sd.query_devices()):                  # the other end of the cable, as a second opinion
-        if d["max_input_channels"] and d["name"].startswith("CABLE Output"):
-            try:
-                y = sd.rec(24000, samplerate=int(d["default_samplerate"]), channels=1, device=i, dtype="float32", blocking=True)
-                print(f"       cable's far end ({sd.query_hostapis(d['hostapi'])['name']}): peak {np.abs(y).max():.4f}", flush=True)
-            except Exception as e:
-                print("       cable's far end:", e, flush=True)
+    far = next((i for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] and d["name"].startswith("CABLE Output")
+                and "WDM" in sd.query_hostapis(d["hostapi"])["name"]), None)
     rms, hz, why = heard(first)
-    tell("the bot's music tap hears the right tone", rms > 0.01 and abs(hz - 440) < 15, f"level {rms:.3f}, {hz:.0f} Hz {why}")
+    if rms < 0.01 and far is not None:
+        rate = int(sd.query_devices(far)["default_samplerate"])
+        x = sd.rec(rate, samplerate=rate, channels=1, device=far, dtype="float32", blocking=True)[:, 0]
+        rms, hz = float(np.sqrt(np.mean(x ** 2))), float(np.argmax(np.abs(np.fft.rfft(x * np.hanning(len(x))))) * rate / len(x))
+        print("   -   the tap hears nothing of this driver; listening at the cable's far end instead", flush=True)
+    tell("the right tone comes out", rms > 0.01 and abs(hz - 440) < 15, f"level {rms:.3f}, {hz:.0f} Hz {why}")
     if row:
         mixer.set_volume(row["pid"], 40)
         tell("the Mixer's volume works", until(lambda: (in_mixer() or {}).get("volume") == 40, 5))
@@ -104,11 +107,19 @@ def fake():
     if last != first:
         target = until(lambda: next((d for d in mixer.devices if d["name"] == last and d["kind"] == "playback"), None), 10)
         if row and target:
-            mixer.set_app_device(row["pid"], "output", target["id"])
-            tell("moves to another device from the Mixer", until(lambda: (in_mixer() or {}).get("device") == last, 10), str(music.output))
+            # both ends of this cable share one line: only one may be open at a
+            # time, so the first has to fall silent before the other can start
+            def move(name, order):
+                music.command("pause")
+                until(lambda: not in_mixer(), 15)
+                order()
+                until(lambda: music.output.get("wanted") == name, 5)
+                time.sleep(1)
+                music.command("play")
+                return until(lambda: (in_mixer() or {}).get("device") == name, 10)
+            tell("moves to another device from the Mixer", move(last, lambda: mixer.set_app_device(row["pid"], "output", target["id"])), str(music.output))
             print("       sessions:", [(s["exe"], s["device"], s["active"], s["peak"]) for s in mixer.sessions], flush=True)
-            mixer.set_rule(PLAYER, remove=True)
-            tell("and back", until(lambda: (in_mixer() or {}).get("device") == first, 10), str(music.output))
+            tell("and back", move(first, lambda: mixer.set_rule(PLAYER, remove=True)), str(music.output))
     else:
         print("   -   only one sound device here: moving between two was not tried", flush=True)
 
@@ -152,7 +163,12 @@ def real():
         err = music.command(*order)
         ok = err is None and until(lambda: (music.snapshot()["track"] or {}).get("id") not in (None, before)
                                    and (music.snapshot()["player"]["playing"] or music.snapshot()["player"]["ad"]), 20)
-        tell(f"plays {what}", ok, f"{err or ''} {state()}")
+        if not ok and "not a bot" in music.refused:    # YouTube distrusts GitHub's machines; the order itself arrived
+            print(f"   -   {what}: the order arrived, but YouTube wants a sign-in from this machine {state()}", flush=True)
+            moved = (music.snapshot()["track"] or {}).get("id") not in (None, before)
+            tell(f"changes to {what}", moved)
+        else:
+            tell(f"plays {what}", ok, f"{err or ''} {state()}")
         time.sleep(3)
         print("       3 s later:", state(), flush=True)
     music.stop()

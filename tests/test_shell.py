@@ -203,9 +203,14 @@ def test_quitting_while_the_page_is_still_starting_is_not_a_failure(app, tmp_pat
 def test_always_on_top_lives_in_the_system_menu_and_is_remembered(shell):
     u32.PostMessageW(shell.hwnd, WM_SYSCOMMAND, CMD_ON_TOP, 0)
     assert until(lambda: u32.GetWindowLongPtrW(shell.hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
-    assert until(lambda: "on_top=1" in shell.state.read_text())
+    def saved():                    # it may be writing it this very moment
+        try:
+            return shell.state.read_text()
+        except PermissionError:
+            return ""
+    assert until(lambda: "on_top=1" in saved())
     u32.PostMessageW(shell.hwnd, WM_SYSCOMMAND, CMD_ON_TOP, 0)
-    assert until(lambda: "on_top=0" in shell.state.read_text())
+    assert until(lambda: "on_top=0" in saved())
 
 
 def test_it_opens_where_it_was_and_never_off_screen(app, tmp_path):
