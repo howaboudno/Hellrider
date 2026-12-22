@@ -521,6 +521,7 @@ def main():
 
     if getattr(ytm, "player", None) and (not os.environ.get("HELLRIDER_NO_AUDIO") or os.environ.get("HELLRIDER_PLAYER")):
         # last, and a moment later: the GoXLR, the engine and the page go first
+        ytm.player.status = "starting"                # so a key pressed right now waits for it
         threading.Timer(2.0, lambda: None if done.is_set() else ytm.player.start()).start()
 
     log.info("UI: %s  phone: %s  (%s)", local_url, lan_url,

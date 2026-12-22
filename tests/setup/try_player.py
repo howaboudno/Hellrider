@@ -152,7 +152,12 @@ def real():
         err = music.command(*order)
         ok = err is None and until(lambda: (music.snapshot()["track"] or {}).get("id") not in (None, before)
                                    and (music.snapshot()["player"]["playing"] or music.snapshot()["player"]["ad"]), 20)
-        tell(f"plays {what}", ok, f"{err or ''} {state()}")
+        if not ok and "not a bot" in music.refused:    # YouTube distrusts GitHub's machines; the order itself arrived
+            print(f"   -   {what}: the order arrived, but YouTube wants a sign-in from this machine {state()}", flush=True)
+            moved = (music.snapshot()["track"] or {}).get("id") not in (None, before)
+            tell(f"changes to {what}", moved)
+        else:
+            tell(f"plays {what}", ok, f"{err or ''} {state()}")
         time.sleep(3)
         print("       3 s later:", state(), flush=True)
     music.stop()
