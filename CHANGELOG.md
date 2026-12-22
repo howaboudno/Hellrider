@@ -3,6 +3,16 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v3.8.0 — 2026-12-22 — Sign in to YouTube Music
+
+- **Followed playlists by themselves.** Sign in to YouTube Music once
+  (Music tab > **Sign in to show them**) and the playlists by other people in
+  your library show up in Hellrider and on the deck. Read at the start, every
+  six hours and on Refresh. The sign-in stays on this PC, in Hellrider's own
+  browser profile. YouTube Music Desktop still plays the music.
+- If Google does not accept the sign-in in Hellrider's window, it says so,
+  and nothing else changes.
+
 ## v3.7.0 — 2026-12-22 — One setup program, and an Update button
 
 - **Hellrider-Setup.exe** installs everything, Python included. No
