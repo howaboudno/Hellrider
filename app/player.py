@@ -348,9 +348,13 @@ class HostedMusic(ytmusic.YTMusic):
         self.player = player
         self.signed_in = False
         self.output = {"wanted": "", "state": "default", "error": ""}
+<<<<<<< HEAD
         self._lost: dict | None = None         # what played when the player fell over
         self._lost_at = 0.0
         self.notice = ""                       # said in the player strip
+=======
+        self.refused = ""                      # why YouTube will not play this song
+>>>>>>> step-B-music-player
         super().__init__("builtin", lambda t: None, on_change, resume_file)
         self.connected = False
         player.on_state = self._news
@@ -440,6 +444,7 @@ class HostedMusic(ytmusic.YTMusic):
     def _news(self, st: dict) -> None:
         self.signed_in = bool(st.get("signedIn"))
         self.output = st.get("output") or self.output
+        self.refused = str(st.get("trouble") or "")
         self.connected = self.player.status == "ready"
         self._apply(st)
         self._touch()
@@ -460,6 +465,7 @@ class HostedMusic(ytmusic.YTMusic):
         self._on_change()
 
     def _more_key(self) -> tuple:
+<<<<<<< HEAD
         return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.notice)
 
     def command(self, command: str, data=None) -> str | None:
@@ -472,6 +478,9 @@ class HostedMusic(ytmusic.YTMusic):
             self._lost = None                         # and this: not picking it up again
             return None
         return super().command(command, data)
+=======
+        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.refused)
+>>>>>>> step-B-music-player
 
     def _send(self, command: str, data=None) -> str | None:
         return self.player_order(command, data)
@@ -507,7 +516,11 @@ class HostedMusic(ytmusic.YTMusic):
         s = super().snapshot()
         if self.signed_in and not any(p["id"] == "LM" for p in s["playlists"]):
             s["playlists"].insert(0, {"id": "LM", "title": "Liked music", "thumb": None})
+<<<<<<< HEAD
         s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, notice=self.notice)
+=======
+        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, refused=self.refused)
+>>>>>>> step-B-music-player
         return s
 
 

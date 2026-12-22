@@ -341,6 +341,7 @@ function renderMusic() {
     if (d.output && (d.output.state === "missing" || d.output.state === "error")) { notes.push(`The music cannot play on “${d.output.wanted}” (${d.output.error}): Discord may hear nothing`); bad = true; }
     else if (!d.signed_in) notes.push("Not signed in to YouTube Music: adverts play, and your playlists are missing (Settings → Music)");
   }
+  if (live && d.refused) { notes.push(`YouTube Music does not play this song: ${d.refused}`); bad = true; }
   const bot = d && d.bot;
   if (live && bot) {
     if (bot.status === "joined" && bot.joined) {

@@ -118,12 +118,15 @@
                 album: album(here), likeStatus: likeOf(st, id), thumbnails: thumbs,
                 durationSeconds: Math.round((p.getDuration && p.getDuration()) || 0) || seconds(here && text(here.lengthText)) || parseInt(more.lengthSeconds, 10) || 0 };
     }
+    /* a song YouTube will not play says why: age, country, "sign in" */
+    const may = track === -1 && id ? (((p.getPlayerResponse && p.getPlayerResponse()) || {}).playabilityStatus) || {} : {};
+    const refused = may.status && may.status !== "OK" ? may.reason || may.status : "";
     const playing = (p && p.getPlaylistId && p.getPlaylistId()) || new URLSearchParams(location.search).get("list") || (id ? listId : null);
     return { player: { trackState: track, videoProgress: p && p.getCurrentTime && !ad ? p.getCurrentTime() || 0 : 0,
                        volume: p ? Math.round(p.getVolume()) : null, muted: !!(p && p.isMuted && p.isMuted()), adPlaying: ad,
                        queue: { items, selectedItemIndex: index, repeatMode: { NONE: 0, ALL: 1, ONE: 2 }[q.repeatMode] ?? 0,
                                 shuffleEnabled: !!q.shuffleEnabled } },
-             video, playlistId: playing || null, signedIn: !!signKey(), output, trouble };
+             video, playlistId: playing || null, signedIn: !!signKey(), output, trouble: refused || trouble };
   }
 
   let said = "", saidAt = 0, readySaid = false;

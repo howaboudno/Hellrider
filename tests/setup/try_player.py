@@ -82,10 +82,19 @@ def fake():
             return 0.0, 0.0, tap.error
         time.sleep(1.5)
         x = tap._st[:, 0].copy()
+        print(f"       tap: {tap.state} {tap.device_name}, {tap._st_w} frames, {tap._ch} ch, peak {np.abs(x).max():.4f}", flush=True)
         tap.stop()
         spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
         return float(np.sqrt(np.mean(x ** 2))), float(np.argmax(spec) * 48000 / len(x)), ""
 
+    import sounddevice as sd
+    for i, d in enumerate(sd.query_devices()):                  # the other end of the cable, as a second opinion
+        if d["max_input_channels"] and d["name"].startswith("CABLE Output"):
+            try:
+                y = sd.rec(24000, samplerate=int(d["default_samplerate"]), channels=1, device=i, dtype="float32", blocking=True)
+                print(f"       cable's far end ({sd.query_hostapis(d['hostapi'])['name']}): peak {np.abs(y).max():.4f}", flush=True)
+            except Exception as e:
+                print("       cable's far end:", e, flush=True)
     rms, hz, why = heard(first)
     tell("the bot's music tap hears the right tone", rms > 0.01 and abs(hz - 440) < 15, f"level {rms:.3f}, {hz:.0f} Hz {why}")
     if row:
@@ -97,6 +106,7 @@ def fake():
         if row and target:
             mixer.set_app_device(row["pid"], "output", target["id"])
             tell("moves to another device from the Mixer", until(lambda: (in_mixer() or {}).get("device") == last, 10), str(music.output))
+            print("       sessions:", [(s["exe"], s["device"], s["active"], s["peak"]) for s in mixer.sessions], flush=True)
             mixer.set_rule(PLAYER, remove=True)
             tell("and back", until(lambda: (in_mixer() or {}).get("device") == first, 10), str(music.output))
     else:
@@ -133,7 +143,7 @@ def real():
 
     def state():
         s = music.snapshot()
-        return s["player"]["state"], s["player"]["progress"], s["player"]["ad"], (s["track"] or {}).get("title"), len(s["queue"]["items"])
+        return s["player"]["state"], s["player"]["progress"], s["player"]["ad"], (s["track"] or {}).get("title"), len(s["queue"]["items"]), s["refused"]
 
     for what, order in (("a song", ("changeVideo", {"videoId": "dQw4w9WgXcQ"})), ("the next one", ("next", None)),
                         ("a playlist", ("changeVideo", {"playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs"})),
