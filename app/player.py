@@ -130,6 +130,7 @@ class Player:
         while self._on and not self._stop.is_set():
             t0 = time.monotonic()
             code = self._run_once()
+            self._let_go()
             if not self._on or self._stop.is_set():
                 break
             if code == NO_WEBVIEW2:
@@ -144,6 +145,20 @@ class Player:
                 self._set("starting", "" if falls < 3 else "The YouTube Music player keeps stopping. Hellrider keeps trying.")
             self._kick.clear()
             self._kick.wait(pause)
+
+    def _let_go(self) -> None:
+        """The window program died, but its browser takes a moment to notice. A
+        new one would join that browser and go down with it."""
+        old, self._browser = self._browser, 0
+        if not old:
+            return
+        import psutil
+        try:
+            psutil.Process(old).wait(5)
+        except psutil.TimeoutExpired:
+            log.info("the browser part stays (the library uses it too)")
+        except psutil.Error:
+            pass
 
     def _run_once(self) -> int | None:
         exe = self._program()
