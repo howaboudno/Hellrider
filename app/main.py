@@ -335,13 +335,16 @@ def main():
     log.info("%s v%s starting", APP_NAME, VERSION)
 
     settings = storage.read_settings(paths.SETTINGS_JSON)
+    port = int(args.port or settings["port"])                # --port never persists
+    from . import single
+    if not single.first(port, show=args.open and not args.boot):
+        return
     if settings.get("autostart") and (startup_folder() / "Hellrider.bat").exists():
         try:
             apply_autostart(True)        # replace the old batch file: no prompt at the next boot
         except Exception as e:
             log.warning("could not update the autostart entry: %s", e)
     storage.write_settings(paths.SETTINGS_JSON, settings)   # fill in new defaults
-    port = int(args.port or settings["port"])                # --port never persists
 
     # Lite: what a friend without a GoXLR, a music bot or a Stream Deck needs.
     lite = bool(args.lite or os.environ.get("HELLRIDER_LITE")

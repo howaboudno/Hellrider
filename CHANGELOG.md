@@ -3,6 +3,12 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.2.1 — 2026-12-22 — One Hellrider at a time
+
+- Clicking the icon again while Hellrider is still starting no longer starts a
+  second one. Two at once fought over the GoXLR and kept YouTube Music from
+  loading for minutes, most likely right after installing.
+
 ## v4.2.0 — 2026-12-22 — The Ulanzi keys know the new player (deck plugin 1.10.0)
 
 - **Four new jobs for a Music key**: like this song, shuffle, repeat and

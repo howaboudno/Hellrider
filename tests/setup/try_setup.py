@@ -136,8 +136,12 @@ def main():
     step("start")
     os.environ.update(HELLRIDER_NO_AUDIO="1", HELLRIDER_UPDATE_API=f"http://127.0.0.1:{WEB}")
     exe = str(HOME / "Hellrider.exe")
-    subprocess.Popen([exe])
+    for _ in range(3):                            # impatient: clicked again while nothing shows yet
+        subprocess.Popen([exe])
+        time.sleep(0.5)
     v = wait("first start", 90, lambda: call("/api/app/version"))
+    time.sleep(5)
+    assert pythons() == 1, f"{pythons()} Hellriders after three quick clicks"
     assert v["build"] == M["build"] and v["version"] == M["version"], v
     subprocess.Popen([exe])                       # the shortcut again: no second Hellrider
     time.sleep(5)
