@@ -29,8 +29,6 @@ if not plan.get("deaf"): say({"ready": True}); say({"state": st})
 for line in sys.stdin:
     line = line.strip(); log.write(line + "\n"); log.flush()
     if line == "quit": sys.exit(0)
-    if line == "reload" and plan.get("reloads"):
-        st["video"] = None; st["player"]["trackState"] = -1; say({"hello": "/"}); time.sleep(0.3); say({"ready": True}); say({"state": st})
     if not line.startswith("page "): continue
     m = json.loads(line[5:]); c = m["cmd"]; r = {"reply": m["id"], "ok": True}
     if c == "changeVideo": st["video"] = {"id": m["data"].get("videoId") or "s1", "title": "T", "likeStatus": 1}; st["player"]["trackState"] = plan.get("after", 1); st["playlistId"] = m["data"].get("playlistId")
@@ -282,7 +280,6 @@ def test_play_pressed_during_the_hiccup_plays_the_same_song(desk):
 
 
 def test_sound_that_stays_behind_on_the_old_device(desk):
-    desk.plan(reloads=True)
     m = desk.music()
     p = m.player
     p.set_home("Game")
@@ -290,19 +287,19 @@ def test_sound_that_stays_behind_on_the_old_device(desk):
     assert until(lambda: m.snapshot()["player"]["playing"])
     for _ in range(3):
         p.heard("Game (TC-HELICON GoXLR Mini)")
-    assert "reload" not in desk.heard()
+    old = p._proc
     p.choose("Music (GoXLR)")
     end = time.time() + 6
-    while "reload" not in desk.heard() and time.time() < end:
+    while p._proc is old and time.time() < end:
         p.heard("Game (TC-HELICON GoXLR Mini)")             # Windows says: still there
         time.sleep(0.1)
-    assert until(lambda: "Moving" in m.notice)
+    assert "Moving" in m.notice
     assert until(lambda: m.notice == "" and m.snapshot()["player"]["playing"])
     assert [o["data"] for o in orders(desk) if o["cmd"] == "changeVideo"] == [{"videoId": "s7"}] * 2
     end = time.time() + 6                                   # once is enough: then it says so
     while not p.heard_on and time.time() < end:
         p.heard("Game (TC-HELICON GoXLR Mini)")
         time.sleep(0.1)
-    assert desk.heard().count("reload") == 1 and "comes out of Game" in m.snapshot()["output"]["error"]
+    assert p.restarts == 1 and "comes out of Game" in m.snapshot()["output"]["error"]
     p.heard("Music (GoXLR)")
     assert m.snapshot()["output"]["state"] == "ok"
