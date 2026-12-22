@@ -12,6 +12,7 @@
 //
 //   HellriderWindow.exe --url U --state F --data D [--log F] [--reload]
 //   HellriderWindow.exe --state F --quit
+//   HellriderWindow.exe --library signin|read ...   (see LibraryForm)
 //
 // One window per state file: a second launch signals the first and leaves.
 
@@ -64,6 +65,7 @@ static class Program
             bool value = i + 1 < args.Length && !args[i + 1].StartsWith("--");
             Options[args[i].Substring(2)] = value ? args[++i] : "1";
         }
+        if (Options.ContainsKey("library")) return Library();
         if (!Options.ContainsKey("state")) return 64;
 
         bool first;
@@ -83,6 +85,17 @@ static class Program
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new Shell());
         return 0;
+    }
+
+    static int Library()
+    {
+        foreach (string need in new string[] { "data", "out", "script" })
+            if (!Options.ContainsKey(need)) return 64;
+        SetCurrentProcessExplicitAppUserModelID("Hellrider.App");
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new LibraryForm());
+        return Environment.ExitCode;
     }
 }
 
@@ -140,7 +153,7 @@ class Shell : Form
 
     void Touch() { saveTimer.Stop(); saveTimer.Start(); }
 
-    static void Log(string line)
+    public static void Log(string line)
     {
         string path;
         if (!Program.Options.TryGetValue("log", out path)) return;
@@ -412,5 +425,134 @@ class Shell : Form
             File.Delete(fresh);
         }
         catch (IOException e) { Log("could not save the window position: " + e.Message); }
+    }
+}
+
+// The user's YouTube Music library, read by YouTube Music's own page.
+//
+//   HellriderWindow.exe --library signin --data D --out F --script S [--log L]
+//   HellriderWindow.exe --library read   --data D --out F --script S [--log L]
+//
+// "signin" shows a window to sign in to Google in; "read" never shows one. The
+// sign-in stays in the browser profile at D, which nothing else uses; F gets
+// what library.js reports and holds no key. Exit codes: 0 F is written,
+// 3 the window was closed, 4 it took too long, 2 no WebView2.
+class LibraryForm : Form
+{
+    const string Home = "https://music.youtube.com/";
+    readonly bool visible = Program.Options["library"] == "signin";
+    readonly WebView2 view = new WebView2();
+    readonly System.Windows.Forms.Timer giveUp = new System.Windows.Forms.Timer();
+    bool sent;
+
+    public LibraryForm()
+    {
+        Text = "Sign in to YouTube Music - Hellrider";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ClientSize = new Size(1000, 760);
+        StartPosition = FormStartPosition.CenterScreen;
+        if (!visible)
+        {
+            ShowInTaskbar = false;
+            FormBorderStyle = FormBorderStyle.FixedToolWindow;    // not in Alt+Tab either
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(-32000, -32000);
+            Opacity = 0;
+        }
+        view.Dock = DockStyle.Fill;
+        Controls.Add(view);
+        giveUp.Interval = visible ? 15 * 60 * 1000 : 45 * 1000;
+        giveUp.Tick += delegate { giveUp.Stop(); Finish(4); };
+        giveUp.Start();
+        Environment.ExitCode = 3;
+        Load += delegate { Start(); };
+        Shown += delegate
+        {
+            if (!visible) return;
+            TopMost = true;                                 // started from the background: come to the front once
+            Activate();
+            TopMost = false;
+        };
+    }
+
+    protected override bool ShowWithoutActivation { get { return !visible; } }
+
+    void Finish(int code)
+    {
+        Environment.ExitCode = code;
+        Close();
+    }
+
+    static bool Https(string target)
+    {
+        Uri u;
+        return Uri.TryCreate(target, UriKind.Absolute, out u) && (u.Scheme == "https" || u.Scheme == "about");
+    }
+
+    async void Start()
+    {
+        string script;
+        try
+        {
+            script = File.ReadAllText(Program.Options["script"], Encoding.UTF8);
+            view.CreationProperties = new CoreWebView2CreationProperties { UserDataFolder = Program.Options["data"] };
+            await view.EnsureCoreWebView2Async(null);
+        }
+        catch (Exception e)
+        {
+            Shell.Log("library: " + e.Message);
+            Finish(2);
+            return;
+        }
+        CoreWebView2 core = view.CoreWebView2;
+        if (core == null) return;
+        core.IsMuted = true;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.IsPasswordAutosaveEnabled = false;
+        core.Settings.IsGeneralAutofillEnabled = false;
+        core.NewWindowRequested += delegate (object s, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            e.Handled = true;
+            if (Https(e.Uri)) core.Navigate(e.Uri);
+        };
+        core.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (!Https(e.Uri)) e.Cancel = true;
+        };
+        core.NavigationCompleted += delegate (object s, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (e.IsSuccess && core.Source.StartsWith(Home, StringComparison.Ordinal))
+                core.ExecuteScriptAsync(script);
+            else if (!e.IsSuccess && !visible && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                Shell.Log("library: page did not load (" + e.WebErrorStatus + ")");
+        };
+        core.WebMessageReceived += delegate (object s, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            if (!e.Source.StartsWith(Home, StringComparison.Ordinal)) return;
+            string said;
+            try { said = e.TryGetWebMessageAsString(); }
+            catch (ArgumentException) { return; }
+            if (said != null) Heard(core, said);
+        };
+        core.Navigate(Home);
+    }
+
+    void Heard(CoreWebView2 core, string said)
+    {
+        if (visible && said.StartsWith("{\"signedIn\":false", StringComparison.Ordinal))
+        {
+            // not signed in yet: straight to Google's page, once; after that the page's own button is there
+            int at = said.IndexOf("https://accounts.google.com/", StringComparison.Ordinal);
+            int end = at < 0 ? -1 : said.IndexOf('"', at);
+            if (end > at && !sent)
+            {
+                sent = true;
+                core.Navigate(said.Substring(at, end - at).Replace("\\u0026", "&").Replace("\\/", "/"));
+            }
+            return;
+        }
+        try { File.WriteAllText(Program.Options["out"], said, new UTF8Encoding(false)); }
+        catch (IOException e) { Shell.Log("library: " + e.Message); Finish(4); return; }
+        Finish(0);
     }
 }

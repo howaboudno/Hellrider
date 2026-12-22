@@ -69,6 +69,7 @@ class YTMusic:
         self._generation = 0               # bumped by every command: a newer one cancels a play watch
         self.account = None                # ytaccount.Account, for likes and playlists (main sets it)
         self.followed = None               # ytfollowed.Followed: other people's playlists (main sets it)
+        self.library = None                # ytlibrary.Library: what the user saved in YouTube Music (main sets it)
         self._state_at = 0.0               # monotonic time of the last news from the player
         self._limited = False              # /state refuses a faster poll than POLL_LIMITED
         self._rt = None                    # the live connection (socket.io), while it is up
@@ -212,6 +213,7 @@ class YTMusic:
                int(pl.get("videoProgress") or 0), pl.get("volume"), pl.get("muted"),
                q.get("selectedItemIndex"), len(q.get("items") or []), q.get("repeatMode"),
                len(self.playlists), tuple(r["id"] for r in self.followed.rows()) if self.followed else (),
+               tuple(self.library.snapshot().values()) if self.library else (),
                tuple(sorted(self.pairing.items(), key=lambda kv: kv[0])))
         if key != self._last_key:
             self._last_key = key
@@ -489,9 +491,12 @@ class YTMusic:
         with self.lock:
             st = self.state
             playlists = list(self.playlists)
-        if self.followed:
-            own = {str(p.get("id") or "").removeprefix("VL") for p in playlists}
-            playlists += [r for r in self.followed.rows() if r["id"] not in own]
+        have = {str(p.get("id") or "").removeprefix("VL") for p in playlists}
+        saved = [{**r, "saved": True} for r in self.library.rows() if r["id"] not in have] if self.library else []
+        have |= {r["id"] for r in saved}
+        playlists += [r for r in saved if r["owned"]] + [{**r, "followed": True} for r in saved if not r["owned"]]
+        if self.followed:                      # added by hand, unless the library has them now
+            playlists += [r for r in self.followed.rows() if r["id"] not in have]
         player = st.get("player") or {}
         video = st.get("video") or {}
         queue = player.get("queue") or {}
@@ -524,6 +529,7 @@ class YTMusic:
             "queue": {"index": queue.get("selectedItemIndex"), "items": items},
             "playlistId": st.get("playlistId"),     # what is playing from; the deck's Playlist key lights on it
             "playlists": playlists,
+            "library": self.library.snapshot() if self.library else None,
             "account": account,
         }
 

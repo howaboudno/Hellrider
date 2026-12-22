@@ -725,8 +725,22 @@ def create_app(engine, extras: dict) -> FastAPI:
     def post_music_playlists_refresh():
         if ytm:
             ytm._refresh_playlists()
+            if ytm.library:
+                ytm.library.refresh()
             ytm._touch()
         return {"ok": True}
+
+    @app.post("/api/music/library/{what}")
+    async def post_music_library(what: str):
+        """connect: opens the YouTube Music sign-in window on this PC; disconnect."""
+        lib = ytm.library if ytm else None
+        if what not in ("connect", "disconnect") or not lib:
+            return JSONResponse({"ok": False, "error": "not available"}, 404)
+        if what == "connect":
+            err = lib.sign_in()
+            return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True}
+        await asyncio.to_thread(lib.sign_out)
+        return JSONResponse({"ok": False, "error": lib.error}, 409) if lib.error else {"ok": True}
 
     @app.post("/api/music/playlists/follow")
     async def post_music_playlists_follow(req: Request):

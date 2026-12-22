@@ -451,7 +451,7 @@ def test_music_settings_and_the_restart_bar(app_url, cdp):
       return r;
     })()""")
     assert "Bot" not in out["tabs"] and "Music" in out["tabs"]
-    assert out["heads"][:2] == ["YouTube Music", "Likes and playlists"] and "Music bot" in out["heads"]
+    assert out["heads"][:3] == ["YouTube Music", "Followed playlists", "Likes and playlists"] and "Music bot" in out["heads"]
     assert "Send the music to Discord" not in out["labels"] and "Microphone feed" not in out["labels"]
     assert out["bar"] == ["Restart the bot", "Restart the bot and Hellrider"]
     assert out["bar2"][-1] == "Restart Hellrider"
@@ -464,11 +464,17 @@ def test_followed_playlists_on_the_music_tab(app_url, cdp):
       const F = 'PLffffffffffffff', N = 'PLnnnnnnnnnnnnnn';
       setAppTab('music');
       onMusic({ ...music.data, connected: true, authed: true, paired: true, playlistId: 'VL' + N, account: { connected: true },
-                playlists: [{ id: 'PLoooooooooooooo', title: 'Own' }, { id: F, title: 'Theirs', followed: true }] });
+                playlists: [{ id: 'PLoooooooooooooo', title: 'Own' }, { id: F, title: 'Theirs', followed: true }],
+                library: { signed_in: false, busy: '', error: '' } });
       await until(() => document.querySelectorAll('#mu-browse .mu-card').length === 2);
       const r = { heads: [...document.querySelectorAll('#mu-browse .mu-head h3')].map(x => x.textContent),
                   cards: [...document.querySelectorAll('#mu-browse .mu-card-name')].map(x => x.textContent) };
       const menu = () => { const m = [...document.querySelectorAll('.pop-item')].map(x => x.textContent); closePop(); return m; };
+      r.signIn = !!document.querySelector('#mu-signin');
+      onMusic({ ...music.data, library: { signed_in: true, busy: '', error: '' }, playlists: music.data.playlists.map(p => p.followed ? { ...p, saved: true } : p) });
+      await until(() => !document.querySelector('#mu-signin')); r.signInAfter = !!document.querySelector('#mu-signin');
+      songMenu(document.querySelector('#mu-follow'), { type: 'playlist', title: 'Theirs', playlistId: F }); r.saved = menu();
+      onMusic({ ...music.data, playlistId: 'VL' + N, playlists: music.data.playlists.map(p => ({ ...p, saved: undefined })) });
       document.querySelector('#mu-follow').click();
       const box = document.querySelector('.pop-new input'), clip = new DataTransfer(); clip.setData('text', 'one\\ntwo\\n');
       box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true })); r.pasted = box.value; r.playing = menu();
@@ -481,6 +487,8 @@ def test_followed_playlists_on_the_music_tab(app_url, cdp):
     })()""")
     assert out["heads"][:2] == ["Your playlists", "Followed playlists"] and out["cards"] == ["Own", "Theirs"]
     assert out["pasted"] == "one two "
+    assert out["signIn"] and not out["signInAfter"]
+    assert out["saved"] == ["Play", "Play next", "Add to queue"]      # the library's own: unfollowed in YouTube Music
     assert out["playing"] == ["Add the playlist that is playing"]
     base = ["Play", "Play next", "Add to queue"]
     assert out["own"] == base and out["theirs"] == [*base, "Remove from Hellrider"]

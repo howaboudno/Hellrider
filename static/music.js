@@ -197,7 +197,7 @@ function songMenu(anchor, it, opt = {}) {
   items.push(menuItem(MU.end, "Add to queue", () => enqueue(it, "end")));
   if (it.type === "playlist" && it.playlistId) {
     const known = knownPlaylist(it.playlistId);
-    if (known && known.followed) items.push(menuItem(UI.cross, "Remove from Hellrider", () => unfollowPlaylist(it)));
+    if (known && known.followed && !known.saved) items.push(menuItem(UI.cross, "Remove from Hellrider", () => unfollowPlaylist(it)));
     else if (canFollow(it.playlistId)) items.push(menuItem(MU.add, "Add to followed playlists", () => followPlaylists({ playlistId: it.playlistId })));
   }
   if (opt.queueIndex >= 0) items.push(menuItem(UI.cross, "Remove from queue", () => api("/api/music/queue", "POST", { op: "remove", index: opt.queueIndex })));
@@ -539,8 +539,12 @@ function drawHome(box) {
   }
   if (d.paired) {
     const head = el("div", "mu-head"), add = el("button", "mini-pill", "Add"); add.id = "mu-follow"; add.onclick = () => openFollow(add);
-    head.append(el("h3", "", "Followed playlists"), add); box.appendChild(head);
-    box.appendChild(followed.length ? grid(followed, "followed playlist") : el("div", "set-note", "YouTube Music does not pass on playlists by other people. Add the ones you follow here, once."));
+    const lib = d.library || {}, acts = el("div", "mu-acts");
+    if (!lib.signed_in) { const b = el("button", "mini-pill primary", lib.busy === "signin" ? "Signing in on the PC…" : "Sign in to show them"); b.id = "mu-signin"; b.disabled = !!lib.busy; b.onclick = libraryConnect; acts.appendChild(b); }
+    acts.appendChild(add);
+    head.append(el("h3", "", "Followed playlists"), acts); box.appendChild(head);
+    if (lib.error) box.appendChild(el("div", "set-note warn", lib.error));
+    box.appendChild(followed.length ? grid(followed, "followed playlist") : el("div", "set-note", lib.signed_in ? "You have no playlists by other people in your YouTube Music library." : "YouTube Music Desktop does not pass on playlists by other people. Sign in once to show the ones in your library, or add one by its link."));
   }
   const head = el("div", "mu-head"); head.append(el("h3", "", "Recently played")); box.appendChild(head);
   const recent = mpage.recent.map(x => ({ type: "song", title: x.title, subtitle: x.artist, thumb: x.thumb, videoId: x.id }));
@@ -577,7 +581,7 @@ async function openItem(it) {
       if (mixId) { const m = el("button", "mini-pill", ""); m.innerHTML = MU.mix; m.append("Mix"); m.onclick = () => playItem({ playlistId: mixId, title: `a mix from ${whole.title}` }); acts.appendChild(m); }
       const q = el("button", "mini-pill", ""); q.innerHTML = MU.end; q.append("Add to queue"); q.onclick = () => enqueue(whole.playlistId ? { playlistId: whole.playlistId } : whole, "end"); acts.appendChild(q);
       if (it.type === "playlist") {
-        const known = knownPlaylist(whole.playlistId), f = known && known.followed;
+        const known = knownPlaylist(whole.playlistId), f = known && known.followed && !known.saved;
         if (f || canFollow(whole.playlistId)) {
           const b = el("button", "mini-pill", f ? "Remove from Hellrider" : "Add to followed playlists");
           b.onclick = async () => { b.disabled = true; if (f) await unfollowPlaylist(whole); else await followPlaylists({ playlistId: whole.playlistId }); b.remove(); };
@@ -610,7 +614,7 @@ async function renderMusicPage(full, trackChanged) {
     if (r && r.recent) mpage.recent = r.recent;
     if (h && h.listen_again) mpage.home = h;
   }
-  const home = JSON.stringify([d.paired, d.playlists, mpage.recent.slice(0, 3).map(x => x.id), (mpage.home.listen_again || []).map(x => x.videoId), (mpage.home.mixes || []).map(x => x.videoId)]);
+  const home = JSON.stringify([d.paired, d.playlists, d.library && [d.library.signed_in, d.library.busy === "signin", d.library.error], mpage.recent.slice(0, 3).map(x => x.id), (mpage.home.listen_again || []).map(x => x.videoId), (mpage.home.mixes || []).map(x => x.videoId)]);
   if (!mpage.views.length && home !== mpage.sig.home) { mpage.sig.home = home; const at = browse().scrollTop; drawView(); browse().scrollTop = at; }
   const items = (d.queue && d.queue.items) || [];
   const sig = JSON.stringify(items.map(i => [i.videoId, i.selected, i.title]));
@@ -645,6 +649,29 @@ function initMusic() {
   $("#mu-q").addEventListener("search", () => { if (!$("#mu-q").value) doSearch(); });
   $("#mu-back").onclick = goBack;
   $$("#mu-kinds .radio-pill").forEach(b => b.onclick = () => { mpage.kind = b.dataset.kind; $$("#mu-kinds .radio-pill").forEach(x => x.classList.toggle("on", x === b)); doSearch(); });
+}
+
+/* ---------------------------------------------------------------- the YouTube Music library */
+
+async function libraryConnect() {
+  const r = await api("/api/music/library/connect", "POST");
+  if (r && r.ok) toast("Sign in to Google in the window that opens on the PC", "warning", 9000);
+}
+function settingsLibrary(section) {
+  const sec = section("Followed playlists"), lib = (music.data && music.data.library) || {};
+  const acts = el("div", "ed-actions");
+  if (lib.error) sec.appendChild(el("div", "set-note warn", lib.error));
+  if (lib.signed_in) {
+    const when = lib.at ? ` Last read ${new Date(lib.at * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}.` : "";
+    sec.appendChild(el("div", "set-note", `Signed in to YouTube Music. Your library is read when Hellrider starts and every six hours.${when}`));
+    const now = el("button", "mini-pill", "Read it now"); now.onclick = async () => { await api("/api/music/playlists/refresh", "POST"); toast("Reading your library"); };
+    const out = el("button", "mini-pill", "Sign out"); out.onclick = async () => { const r = await api("/api/music/library/disconnect", "POST"); if (r && r.ok) toast("Signed out of YouTube Music"); renderSettings(); };
+    acts.append(now, out);
+  } else {
+    sec.appendChild(el("div", "set-note", "Sign in to YouTube Music once to show the playlists by other people that you saved. The sign-in stays on this PC."));
+    const b = el("button", "mini-pill primary", "Sign in to YouTube Music"); b.onclick = libraryConnect; acts.appendChild(b);
+  }
+  sec.appendChild(acts);
 }
 
 /* ---------------------------------------------------------------- settings: the Google account */

@@ -451,6 +451,10 @@ def main():
         account = ytm.account = Account(paths.DATA / "google.json", on_change=ytm._touch)
         from .ytfollowed import Followed
         ytm.followed = Followed(paths.DATA / "playlists_followed.json", on_change=ytm._touch)
+        from .ytlibrary import Library
+        ytm.library = Library(paths.DATA, on_change=ytm._touch)
+        if not os.environ.get("HELLRIDER_NO_AUDIO"):
+            ytm.library.start()
         routines = RoutineStore()
         runner = Runner(engine, ytm=ytm, bot=bot, goxlr=goxlr, search=search)
         launcher = Launcher(settings.get("launcher"), native_goxlr=native)
@@ -532,7 +536,7 @@ def main():
         log.info("shutting down")
         mixer.stop()
         updater.stop()
-        for part in (goxlr, bot, ytm):            # None in the Lite edition
+        for part in (goxlr, bot, ytm, ytm and ytm.library):            # None in the Lite edition
             if part is not None:
                 part.stop()
         hotkeys.stop()

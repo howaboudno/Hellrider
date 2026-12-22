@@ -1467,6 +1467,7 @@ async function settingsMusic(c, section) {
   }
   musec.appendChild(pact);
   if (!md.paired) musec.appendChild(el("div", "set-note", "One-time: in YouTube Music → Settings → Integrations turn on Companion Server and “Enable companion authorization”, press Connect here, then Allow in YouTube Music."));
+  settingsLibrary(section);
   settingsAccount(section);
 
   /* the music bot: the way the music reaches Discord */

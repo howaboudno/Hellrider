@@ -404,6 +404,17 @@ is YouTube Music's "add to playlist" menu, so it only has playlists you can
 edit. Other people's are added by link and kept in
 `data\playlists_followed.json`; `snapshot()` puts them after your own.
 
+**The library** (`ytlibrary.py`) — the saved playlists, without adding them by
+hand. Only YouTube Music's own web page has them, so
+`HellriderWindow.exe --library signin` opens that page to sign in once, and
+`--library read` opens it unseen (20 s after the start, every six hours, and on
+Refresh). `app/shell/library.js` runs in the page, asks for the library the way
+the page itself does and posts `{signedIn, playlists}` back; the window writes
+that to a file and closes. This is not an official interface and can break when
+Google changes the page: the last list read stays in `data\ytm_library.json`.
+The sign-in stays in the browser profile `data\ytmusic`: never read by Python,
+returned, backed up or packaged.
+
 **Live updates** — YouTube Music Desktop 2.1 answers `/state` once per 5 s
 (429 in between, which is not an error), so `YTMusic._realtime` also listens
 on its socket.io `state-update` events. A play is only judged "did not take"

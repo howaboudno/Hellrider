@@ -113,6 +113,7 @@ start its playlist. 404 unknown.
 | `GET /api/music/recent` | — | `{recent: [{id, title, artist, thumb, t}]}` (last 60) |
 | `GET /api/music/home` | — | `{listen_again: [song], mixes: [song + {mix: true, song_title, artist}]}` from Hellrider's play history (`data\music_recent.json` → `plays`) |
 | `POST /api/music/playlists/refresh` | — | re-read the library |
+| `POST /api/music/library/connect` / `disconnect` | — | the YouTube Music sign-in that shows saved playlists by other people: opens a window on the PC (409 if it is open) / signs out and deletes the sign-in |
 | `POST /api/music/playlists/follow` | `{text}` (one or more playlist links) or `{playlistId}` | put other people's playlists on Hellrider's list; `{ok, added, have, failed, left}`, 400 no playlist in it, 409 not shown by YouTube Music |
 | `POST /api/music/playlists/unfollow` | `{playlistId}` | take one off again (YouTube Music itself is not touched); 404 unknown |
 | `GET /api/music/art` | — | the current track's cover, fetched by Hellrider so a deck key can draw it on a canvas without tainting it; `Access-Control-Allow-Origin: *`, 404 when nothing is playing |
@@ -130,8 +131,8 @@ YouTube Music snapshot: `connected, paired, authed, error, pairing{active,
 code, error}, track{title, artist, album, id, duration, thumb, like},
 player{playing, state, progress, volume, muted, repeat, ad}, queue{index,
 items[{i, title, author, duration, videoId, selected}]}, playlists[{id,
-title, thumb, followed?}]` (`followed`: someone else's, from
-`data\playlists_followed.json`).
+title, thumb, followed?, saved?}]` (`followed`: someone else's, from
+the library (`saved`) or added by hand), `library{signed_in, busy, error, at, count}`.
 
 ## Discord bot
 
