@@ -281,7 +281,8 @@ def test_play_pressed_during_the_hiccup_plays_the_same_song(desk):
 
 def test_sound_that_stays_behind_on_the_old_device(desk):
     m = desk.music()
-    p = m.player
+    p, said = m.player, []
+    m._on_change = lambda: said.append(m.notice)
     p.set_home("Game")
     m.play(video_id="s7")
     assert until(lambda: m.snapshot()["player"]["playing"])
@@ -293,13 +294,22 @@ def test_sound_that_stays_behind_on_the_old_device(desk):
     while p._proc is old and time.time() < end:
         p.heard("Game (TC-HELICON GoXLR Mini)")             # Windows says: still there
         time.sleep(0.1)
-    assert "Moving" in m.notice
+    assert until(lambda: any("Moving" in n for n in said))
     assert until(lambda: m.notice == "" and m.snapshot()["player"]["playing"])
     assert [o["data"] for o in orders(desk) if o["cmd"] == "changeVideo"] == [{"videoId": "s7"}] * 2
     end = time.time() + 6                                   # once is enough: then it says so
     while not p.heard_on and time.time() < end:
         p.heard("Game (TC-HELICON GoXLR Mini)")
         time.sleep(0.1)
+    t0 = time.time()                                        # the next moves are as quick: they are no falls
     assert p.restarts == 1 and "comes out of Game" in m.snapshot()["output"]["error"]
     p.heard("Music (GoXLR)")
     assert m.snapshot()["output"]["state"] == "ok"
+    for name, was in (("Chat", "Music (GoXLR)"), ("Game", "Chat (GoXLR)"), ("System", "Game (GoXLR)")):
+        old = p._proc
+        p.choose(name)
+        while p._proc is old and time.time() < t0 + 40:
+            p.heard(was)
+            time.sleep(0.1)
+        assert until(lambda: p.status == "ready", 5)
+    assert p.restarts == 4 and time.time() - t0 < 25
