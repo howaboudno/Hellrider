@@ -248,3 +248,19 @@ def test_music_that_stands_still_gets_a_push_then_a_fresh_player(desk, monkeypat
     assert until(lambda: [o["cmd"] for o in orders(desk)][-2:] == ["pause", "play"])
     assert until(lambda: m.player._proc not in (None, first))
     assert until(lambda: "internet" in m.notice, 15)
+
+
+def test_play_pressed_during_the_hiccup_plays_the_same_song(desk):
+    m = desk.music()
+    m.play(video_id="s7")
+    assert until(lambda: m.snapshot()["player"]["playing"])
+    m.command("pause")
+    assert until(lambda: m.snapshot()["player"]["state"] == 0)
+    desk.plan(late=0.5)
+    m.player.kick()
+    assert until(lambda: not m.connected)
+    s = m.snapshot()
+    assert s["connected"] and s["track"]["id"] == "s7"        # the strip does not blink
+    assert m.command("playPause") is None
+    assert until(lambda: m.connected and m.snapshot()["player"]["playing"])
+    assert [o["data"] for o in orders(desk) if o["cmd"] == "changeVideo"] == [{"videoId": "s7"}] * 2

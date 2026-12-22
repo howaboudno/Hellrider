@@ -495,3 +495,25 @@ def test_followed_playlists_on_the_music_tab(app_url, cdp):
     assert out["own"] == base and out["theirs"] == [*base, "Remove from Hellrider"]
     assert out["found"] == [*base, "Add to followed playlists"]
     assert out["addTo"] == ["Own"]                 # nobody can add songs to somebody else's
+
+
+def test_the_player_says_what_is_wrong(app_url, cdp):
+    """Hellrider's own player (app/player.py): its notices, and its settings."""
+    out = cdp.run(app_url + "/", """(async () => {
+      const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(v = fn()) && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 60)); return v; };
+      await until(() => state.engine && state.engine.edition && music.data);
+      const base = { ...music.data, source: "builtin", connected: true, authed: true, paired: true, error: "", signed_in: true, notice: "", refused: "", output: { wanted: "Game", state: "ok", error: "" },
+        track: { id: "x", title: "A song", artist: "B", duration: 60, like: 1 }, player: { playing: true, progress: 3, volume: 50, repeat: 0 } };
+      const note = more => { onMusic({ ...base, ...more }); const n = document.querySelector("#music .mu-note"); return [n.textContent, n.classList.contains("err")]; };
+      setAppTab("music");
+      const r = { fine: note({}), out: note({ signed_in: false }), dev: note({ output: { wanted: "Game", state: "missing", error: "That sound device is not connected" } }),
+                  no: note({ refused: "Not available in your country" }), stuck: note({ notice: "The music got stuck." }) };
+      prefs.set("hr.settingsTab", "music"); openSheet("settings");
+      await until(() => document.querySelector("#music-player"));
+      r.who = document.querySelector("#music-player").value; r.buttons = [...document.querySelectorAll(".set-page[data-tab=music] .mini-pill")].map(b => b.textContent);
+      closeSheets(); return r;
+    })()""")
+    assert not out["fine"][1] and "Not signed in" in out["out"][0]
+    assert "not connected" in out["dev"][0] and out["dev"][1]
+    assert "your country" in out["no"][0] and out["no"][1] and "stuck" in out["stuck"][0]
+    assert out["who"] == "builtin" and {"Check the player", "Show its window", "Start it again"} <= set(out["buttons"])

@@ -348,13 +348,10 @@ class HostedMusic(ytmusic.YTMusic):
         self.player = player
         self.signed_in = False
         self.output = {"wanted": "", "state": "default", "error": ""}
-<<<<<<< HEAD
         self._lost: dict | None = None         # what played when the player fell over
         self._lost_at = 0.0
         self.notice = ""                       # said in the player strip
-=======
         self.refused = ""                      # why YouTube will not play this song
->>>>>>> step-B-music-player
         super().__init__("builtin", lambda t: None, on_change, resume_file)
         self.connected = False
         player.on_state = self._news
@@ -457,20 +454,23 @@ class HostedMusic(ytmusic.YTMusic):
                 self._keep_place()
                 if self._lost and self._lost["playing"]:
                     self._say("The player stopped. Starting it again…")
-            with self.lock:
-                self.state = {}
+            with self.lock:                           # the song stays in the strip meanwhile
+                self.state = {**self.state, "player": {**(self.state.get("player") or {}), "trackState": 0}} if self._lost else {}
         elif not was:
             threading.Thread(target=self._pick_up, name="player-pick-up", daemon=True).start()
         self._touch()
         self._on_change()
 
     def _more_key(self) -> tuple:
-<<<<<<< HEAD
-        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.notice)
+        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.notice, self.refused)
 
     def command(self, command: str, data=None) -> str | None:
         """An order from the user. A play while the player still starts (a deck
         key right after the PC did) waits for it instead of failing."""
+        lost = self._lost
+        if lost and self.player.status == "starting" and command in ("play", "playPause"):
+            lost["playing"], self._lost_at = True, time.monotonic()     # once it is back
+            return None
         if self.player.status == "starting" and command in PATIENT:
             self._lost = None                         # this is what they want now
             self.player.wait_ready(PATIENCE_S)
@@ -478,9 +478,6 @@ class HostedMusic(ytmusic.YTMusic):
             self._lost = None                         # and this: not picking it up again
             return None
         return super().command(command, data)
-=======
-        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.refused)
->>>>>>> step-B-music-player
 
     def _send(self, command: str, data=None) -> str | None:
         return self.player_order(command, data)
@@ -514,13 +511,11 @@ class HostedMusic(ytmusic.YTMusic):
 
     def snapshot(self) -> dict:
         s = super().snapshot()
+        if self._lost and self.player.status == "starting" and time.monotonic() - self._lost_at < AWAY_S:
+            s["connected"], s["error"] = True, ""     # a hiccup: the notice says so
         if self.signed_in and not any(p["id"] == "LM" for p in s["playlists"]):
             s["playlists"].insert(0, {"id": "LM", "title": "Liked music", "thumb": None})
-<<<<<<< HEAD
-        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, notice=self.notice)
-=======
-        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, refused=self.refused)
->>>>>>> step-B-music-player
+        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, notice=self.notice, refused=self.refused)
         return s
 
 

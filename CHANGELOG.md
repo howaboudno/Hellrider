@@ -3,6 +3,20 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.1.0 — 2026-12-22 — The music player looks after itself
+
+- **Falls over, gets up, plays on.** If the player crashes or hangs,
+  Hellrider starts it again and continues the same song at the same second. Paused music
+  stays paused.
+- **Stuck music is noticed**: a song that says it plays while its clock
+  stands still gets a push, then a fresh player, then a plain message.
+- **It says what is wrong**: not signed in, sound device gone, no internet,
+  or YouTube's own reason for refusing a song.
+- A play or playlist key pressed while the player still starts (right after
+  the PC did) waits for it instead of failing.
+- The volume slider, knob and fader follow your hand: about twenty steps a
+  second instead of one to three.
+
 ## v4.0.0 — 2026-12-22 — Hellrider plays YouTube Music itself
 
 - **No YouTube Music Desktop needed.** Hellrider opens music.youtube.com in a
