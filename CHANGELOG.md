@@ -28,6 +28,8 @@ any of them (your `data\` is never touched).
   stays paused.
 - **Stuck music is noticed**: a song that says it plays while its clock
   stands still gets a push, then a fresh player, then a plain message.
+- **Picking another device in the Mixer always works**: Hellrider checks where
+  Windows really plays the sound, and moves it over if it stayed behind.
 - **It says what is wrong**: not signed in, sound device gone, no internet,
   or YouTube's own reason for refusing a song.
 - A play or playlist key pressed while the player still starts (right after

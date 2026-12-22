@@ -35,6 +35,7 @@ log = logging.getLogger("player")
 SCRIPT = Path(__file__).resolve().parent / "shell" / "player.js"
 NAME = "hellrider-music"              # its name in the mixer and its rules, where others have their .exe
 READY_S = 40.0                        # the page has to answer by then
+ASTRAY_S = 2.5                        # heard on the wrong device for so long = it did not move
 SILENT_S = 25.0                       # it reports every 5 s at least; this long without = hung
 ANSWER_S = 8.0
 BACKOFF = (1, 3, 8, 20, 60)
@@ -43,6 +44,7 @@ PATIENT = ("play", "playPause", "changeVideo")     # worth waiting for while the
 PATIENCE_S = 15.0                                  # ...this long
 STALL_S = 15.0                        # "playing" with the clock standing still for so long = stuck
 AWAY_S = 45.0                         # after this long away, the music is not picked up by itself any more
+BROKEN = ("Unknown", "ConnectionAborted", "ConnectionReset", "UnexpectedError")   # its own trouble, not the internet's
 
 
 def _program() -> list[str] | None:
@@ -56,6 +58,10 @@ class Player:
         self.on_state = on_state or (lambda s: None)
         self.on_change = on_change or (lambda: None)
         self.on_ready = lambda: None
+        self.on_misplaced = lambda: None      # it is heard on another device than it was told
+        self.heard_on = ""                    # the wrong device, when loading the page anew did not help
+        self._astray = 0.0                    # since when
+        self._moved_for = ""                  # the output the page was loaded anew for
         self._program = program or _program
         self.status = "off"                   # off | starting | ready | failed
         self.error = ""
@@ -69,6 +75,7 @@ class Player:
         self._waiting: dict[int, list] = {}   # id -> [event, answer]
         self._write = threading.Lock()
         self._heard = 0.0
+        self._broken = 0                      # loads in a row that ended in BROKEN
         self._latest: dict | None = None
         self._news = threading.Event()
         self._on = False
@@ -156,7 +163,7 @@ class Player:
         except OSError as e:
             log.warning("the player could not start: %s", e)
             return None
-        self._proc, self._heard, self._browser = p, time.monotonic(), 0
+        self._proc, self._heard, self._browser, self._broken = p, time.monotonic(), 0, 0
         threading.Thread(target=self._watch, args=(p,), name="player-watch", daemon=True).start()
         try:
             for line in p.stdout:
@@ -183,6 +190,10 @@ class Player:
                 log.warning("YouTube Music has not loaded after %d s - reloading", READY_S)
                 self._line("reload")
                 self._set(self.status, "YouTube Music does not load. Is the internet working?")
+            elif self.status != "ready" and (now - t0 > 2 * READY_S or self._broken >= 3):
+                log.warning("still no YouTube Music - a fresh player")
+                self._kill(p)
+                return
             elif self.status == "ready" and quiet > SILENT_S:
                 log.warning("the player has been silent for %d s - starting it again", quiet)
                 self._kill(p)
@@ -237,6 +248,7 @@ class Player:
                     w[0].set()
             elif m.get("ready"):
                 log.info("YouTube Music is ready")
+                self._broken = 0
                 self._set("ready")
                 if self.output:
                     self._post(0, "output", self.output)
@@ -251,6 +263,7 @@ class Player:
             if what == "crashed":
                 self._set("starting")
             elif self.status != "ready":
+                self._broken = self._broken + 1 if rest in BROKEN else 0
                 self._set("starting", "YouTube Music does not load. Is the internet working?")
 
     def _post(self, number: int, cmd: str, data=None) -> bool:
@@ -286,6 +299,7 @@ class Player:
         before = self.output
         self.home, self.chosen = home, chosen
         if self.output != before:
+            self.heard_on, self._astray, self._moved_for = "", 0.0, ""
             log.info("plays on: %s", self.output or "Windows' default device")
             if self.status == "ready":
                 self._post(0, "output", self.output)
@@ -308,6 +322,32 @@ class Player:
     def reload(self) -> None:
         self._line("reload")
 
+    def heard(self, device: str) -> None:
+        """The mixer, about twice a second while it sounds: where Windows really
+        plays it. The page can believe it changed device while the sound
+        stayed; a page loaded anew starts on the right one."""
+        want = self.output.lower()
+        if not want or want in device.lower():
+            self._astray = 0.0
+            if self.heard_on:
+                self.heard_on = ""
+                self.on_change()
+            return
+        now = time.monotonic()
+        self._astray = self._astray or now
+        if now - self._astray < ASTRAY_S or self.status != "ready":
+            return
+        self._astray = now
+        if self._moved_for != self.output:
+            self._moved_for = self.output
+            log.warning("told to play on %s, heard on %s - loading the page anew", self.output, device)
+            self.on_misplaced()
+            self.reload()
+        elif self.heard_on != device:
+            log.warning("still heard on %s instead of %s", device, self.output)
+            self.heard_on = device
+            self.on_change()
+
     def restart(self) -> None:
         self.stop()
         self.start()
@@ -323,13 +363,13 @@ class Player:
         log.info("check: %s", out)
         return out
 
-    def pids(self) -> frozenset:
+    def pids(self, now: bool = False) -> frozenset:
         """The processes its sound can come from: the browser part and all it
         started. Looked up again now and then, as they come and go."""
         if not self._browser:
             return frozenset()
         at, known = self._pids
-        if time.monotonic() - at > 3.0:
+        if now or time.monotonic() - at > 3.0:
             import psutil
             try:
                 b = psutil.Process(self._browser)
@@ -351,11 +391,13 @@ class HostedMusic(ytmusic.YTMusic):
         self._lost: dict | None = None         # what played when the player fell over
         self._lost_at = 0.0
         self.notice = ""                       # said in the player strip
+        self._why = ""                         # it goes away on purpose: what to say instead of "stopped"
         self.refused = ""                      # why YouTube will not play this song
         super().__init__("builtin", lambda t: None, on_change, resume_file)
         self.connected = False
         player.on_state = self._news
         player.on_change = self._moved
+        player.on_misplaced = lambda: setattr(self, "_why", "Moving the music to the other device…")
         self.playlists_at = time.time()
 
     def _begin(self) -> None:
@@ -453,7 +495,8 @@ class HostedMusic(ytmusic.YTMusic):
             if was and self.player.status == "starting":
                 self._keep_place()
                 if self._lost and self._lost["playing"]:
-                    self._say("The player stopped. Starting it again…")
+                    self._say(self._why or "The player stopped. Starting it again…")
+                self._why = ""
             with self.lock:                           # the song stays in the strip meanwhile
                 self.state = {**self.state, "player": {**(self.state.get("player") or {}), "trackState": 0}} if self._lost else {}
         elif not was:
@@ -462,7 +505,7 @@ class HostedMusic(ytmusic.YTMusic):
         self._on_change()
 
     def _more_key(self) -> tuple:
-        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.notice, self.refused)
+        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.player.heard_on, self.notice, self.refused)
 
     def command(self, command: str, data=None) -> str | None:
         """An order from the user. A play while the player still starts (a deck
@@ -515,7 +558,11 @@ class HostedMusic(ytmusic.YTMusic):
             s["connected"], s["error"] = True, ""     # a hiccup: the notice says so
         if self.signed_in and not any(p["id"] == "LM" for p in s["playlists"]):
             s["playlists"].insert(0, {"id": "LM", "title": "Liked music", "thumb": None})
-        s.update(signed_in=self.signed_in, status=self.player.status, output=self.output, notice=self.notice, refused=self.refused)
+        if self.player.heard_on:
+            s_out = {"wanted": self.player.output, "state": "error", "error": f"it comes out of {self.player.heard_on}"}
+        else:
+            s_out = self.output
+        s.update(signed_in=self.signed_in, status=self.player.status, output=s_out, notice=self.notice, refused=self.refused)
         return s
 
 
