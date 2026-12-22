@@ -320,7 +320,7 @@ function Stop-Hellrider($dir, [int]$port) {     # -> whether it is stopped
 }
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-    [Security.Principal.WindowsBuiltInRole]::Administrator)
+    [Security.Principal.WindowsBuiltInRole]::Administrator) -and -not $LookIn
 
 try {
     Write-Host ''
@@ -336,7 +336,9 @@ try {
         if (Test-Path -LiteralPath $new -PathType Leaf) {
             if ($new -notmatch '\.zip$') { Fail 'That is not a Hellrider zip.' }
             $script:temp = Join-Path $env:TEMP ('hellrider-update-' + [guid]::NewGuid().ToString('N'))
-            Expand-Archive -LiteralPath $new -DestinationPath $script:temp
+            # not Expand-Archive: with PowerShell 7 on the PC, this one can get that one's module, which fails here
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::ExtractToDirectory($new, $script:temp)
             $new = $script:temp
             $zipped = $true
         }

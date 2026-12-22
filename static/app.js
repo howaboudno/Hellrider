@@ -1678,7 +1678,7 @@ let updateToldFor = null, updateToldResult = false, updateBefore = "";
 function onUpdateState(u) {
   if (!u) return;
   $("#gear").classList.toggle("has-news", !!u.available);
-  if (u.result && !updateToldResult) {
+  if (u.result && !u.told && !updateToldResult) {
     updateToldResult = true;
     if (u.result.ok) toast(`Hellrider is now version ${u.result.version}`);
     else toast(`The update to ${u.result.version} did not work, so Hellrider went back to ${u.version}. Your settings are as they were.`, "error", 20000);
