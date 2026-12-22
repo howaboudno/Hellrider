@@ -217,11 +217,14 @@ def test_the_rest_goes_on_when_the_player_crashes(app):
     assert app.until(lambda y: y["player"]["progress"] > 19)
     kids = psutil.Process(app.proc.pid).children()
     victim = next(k for k in kids if "fake_player" in " ".join(k.cmdline()) or "--player" in k.cmdline())
+    before = app.ask("/api/music/player/check", {})[1]["restarts"]
     victim.kill()
     t0 = time.time()
     code, r = app.ask("/trigger/preset/goblin")
     assert code == 200 and time.time() - t0 < 2                 # voices do not wait for it
-    y = app.until(lambda y: y["player"]["playing"] and y["track"]["id"] == "s1" and y["player"]["progress"] > 19, 40)
+    # the fall noticed first: until then Hellrider still tells what it knew before
+    assert app.until(lambda y: app.ask("/api/music/player/check", {})[1]["restarts"] > before, 20), app.log()
+    y = app.until(lambda y: y["status"] == "ready" and y["player"]["playing"] and y["track"]["id"] == "s1" and y["player"]["progress"] > 19, 40)
     assert y, app.music()
     assert app.until(lambda y: not y["notice"])
 
