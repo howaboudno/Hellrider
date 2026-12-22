@@ -118,6 +118,18 @@ def test_comes_back_after_a_crash_and_plays_on_the_same_device(desk):
     assert p.output == "Game"
 
 
+def test_knows_its_device_before_the_first_song(desk):
+    """A song that starts before the device is known starts on Windows'
+    default device, and stays there."""
+    p = desk.player(start=False)
+    p.set_home("Game")
+    p.on_change = lambda: p.status == "ready" and p._post(9, "changeVideo", {"videoId": "s1"})     # as quick as can be
+    p.start()
+    assert until(lambda: any("changeVideo" in x for x in desk.heard()))
+    said = [json.loads(x[5:])["cmd"] for x in desk.heard() if x.startswith("page ")]
+    assert said[:2] == ["output", "changeVideo"]
+
+
 def test_a_page_that_hangs_is_started_again(desk, monkeypatch):
     monkeypatch.setattr(P, "SILENT_S", 0.5)
     p = desk.player()
