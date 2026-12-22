@@ -424,7 +424,7 @@ def main():
             _vol_last["pending"] = pct
             if _vol_last["timer"] is not None:
                 return
-            wait = max(0.0, 0.35 - (time.monotonic() - _vol_last["t"]))
+            wait = max(0.0, (0.35 if ytm.source == "desktop" else 0.05) - (time.monotonic() - _vol_last["t"]))
 
             def fire():
                 _vol_last["timer"] = None
@@ -439,7 +439,8 @@ def main():
 
         def fader_mute(muted: bool):
             if ytm.token:
-                ytm.command("mute" if muted else "unmute")
+                # not on the GoXLR's own thread: the answer can take a while
+                threading.Thread(target=ytm.command, args=("mute" if muted else "unmute",), daemon=True).start()
 
         if native:
             goxlr.on_volume, goxlr.on_mute, goxlr.on_change = fader_volume, fader_mute, engine._bump

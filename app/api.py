@@ -407,7 +407,7 @@ def create_app(engine, extras: dict) -> FastAPI:
                    "volumeUp", "volumeDown"}
         if cmd not in allowed:
             return JSONResponse({"ok": False, "error": "unknown command"}, 400)
-        err = ytm.command(cmd, body.get("data")) if ytm else "music client not running"
+        err = await asyncio.to_thread(ytm.command, cmd, body.get("data")) if ytm else "music client not running"
         if err:
             return JSONResponse({"ok": False, "error": err}, 409)
         return {"ok": True}
@@ -415,7 +415,7 @@ def create_app(engine, extras: dict) -> FastAPI:
     @app.post("/api/music/play")
     async def post_music_play(req: Request):
         body = await req.json()
-        err = ytm.play(body.get("playlistId"), body.get("videoId")) if ytm else "music client not running"
+        err = await asyncio.to_thread(ytm.play, body.get("playlistId"), body.get("videoId")) if ytm else "music client not running"
         if err:
             return JSONResponse({"ok": False, "error": err}, 409)
         return {"ok": True}
@@ -444,15 +444,15 @@ def create_app(engine, extras: dict) -> FastAPI:
             return JSONResponse({"ok": False, "error": "music client not running"}, 503)
         vid, pl, browse = body.get("videoId"), body.get("playlistId"), body.get("browseId")
         if browse and not pl and search:
-            pl = search.album_playlist(browse)
+            pl = await asyncio.to_thread(search.album_playlist, browse)
             if not pl:
                 return JSONResponse({"ok": False, "error": "could not open that album"}, 409)
         if vid and body.get("radio"):
-            err = ytm.play(playlist_id="RDAMVM" + vid, video_id=vid)
+            err = await asyncio.to_thread(ytm.play, "RDAMVM" + vid, vid)
         elif pl:                            # with a song: that one first
-            err = ytm.play(playlist_id=pl, video_id=vid)
+            err = await asyncio.to_thread(ytm.play, pl, vid)
         elif vid:
-            err = ytm.play(video_id=vid)
+            err = await asyncio.to_thread(ytm.play, None, vid)
         else:
             return JSONResponse({"ok": False, "error": "nothing to play"}, 400)
         if err:
@@ -1345,10 +1345,11 @@ def create_app(engine, extras: dict) -> FastAPI:
         # (and its own report lags a write by up to 5 s), and its companion
         # server refuses a burst of commands: keep our own target until the
         # reading catches up with what was written, write at most every 0.35 s
+        # (Hellrider's own player has no such limits)
         dials["music %"] = Dial(
             "music %", lambda: (ytm.snapshot().get("player") or {}).get("volume"),
             lambda v: ytm.command("setVolume", int(v)), 0, 100,
-            settle=1.0, gap=0.35, whole=True)
+            settle=1.0, gap=0.35 if ytm.source == "desktop" else 0.05, whole=True)
 
     @app.get("/trigger/volume/{target}", response_class=PlainTextResponse)
     def t_volume(target: str, delta: float | None = None, to: float | None = None,
