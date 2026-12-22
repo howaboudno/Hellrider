@@ -1,0 +1,253 @@
+/* Hellrider's own YouTube Music player: runs inside the music.youtube.com page
+   of the hidden player window (HellriderWindow.cs, --player), before the page's
+   own scripts. Orders come in and news goes out as JSON:
+
+     in   {id, cmd, data}          one of ORDERS below
+     out  {reply: id, ok, error}   how it went
+          {state: {...}}           whenever something changed
+          {ready: true}            once, when the page can take orders
+
+   `state` has the shape YouTube Music Desktop's companion server gives, so the
+   rest of Hellrider does not care which of the two plays (app/ytmusic.py).
+
+   What this leans on, all of it the page's own:
+     #movie_player   the YouTube player (play, pause, seek, volume, times)
+     ytmusic-app     getState() / dispatch(): the queue, repeat, likes
+     yt-navigate     the page's event to open something
+     /youtubei/v1    the page's own server calls, with its own sign-in
+   Every one is looked up when needed and may be missing: then that order fails
+   with a sentence, and check() (Settings > Music > Check the player) names it. */
+(() => {
+  if (window.top !== window || location.origin !== "https://music.youtube.com" && !window.__hellriderTest) return;
+  if (window.__hellriderPlayer) return;
+  const LOOK_MS = 250, LAST_SEEN_MS = 60000, QUEUE_MAX = 200;
+  const tell = o => window.chrome.webview.postMessage(JSON.stringify(o));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const $ = q => document.querySelector(q);
+
+  /* This page gets the right to see sound devices, to play on one of them. It
+     has no business with the microphone, so it cannot open it. */
+  try {
+    const no = () => Promise.reject(new DOMException("Hellrider keeps the microphone closed here", "NotAllowedError"));
+    if (window.MediaDevices) MediaDevices.prototype.getUserMedia = no;
+    if (window.Navigator) Navigator.prototype.getUserMedia = (a, b, fail) => fail && no().catch(fail);
+  } catch { /* an older engine */ }
+
+  class Sorry extends Error {}
+  const player = () => { const p = $("#movie_player"); return p && p.getPlayerState && p.playVideo ? p : null; };
+  const needPlayer = () => { const p = player(); if (!p) throw new Sorry("The YouTube Music page is still loading"); return p; };
+  const store = () => { const a = $("ytmusic-app"); try { return a && a.getState && a.dispatch && a.getState().queue ? a : null; } catch { return null; } };
+  const needStore = () => { const s = store(); if (!s) throw new Sorry("YouTube Music has changed and its queue cannot be reached"); return s; };
+  const cfg = k => window.ytcfg && window.ytcfg.get ? window.ytcfg.get(k) : undefined;
+  const text = t => t ? t.simpleText || (t.runs || []).map(r => r.text).join("") : "";
+
+  /* ---------------------------------------------------------------- the page's own server calls */
+
+  const cookie = name => { const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)")); return m && m[1]; };
+  const signKey = () => cfg("LOGGED_IN") && (cookie("SAPISID") || cookie("__Secure-3PAPISID"));
+  async function ask(path, body) {
+    const headers = { "Content-Type": "application/json", "X-Origin": location.origin };
+    const key = signKey();
+    if (key) {
+      const t = Math.floor(Date.now() / 1000);
+      const sum = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(`${t} ${key} ${location.origin}`));
+      headers.Authorization = `SAPISIDHASH ${t}_${[...new Uint8Array(sum)].map(b => b.toString(16).padStart(2, "0")).join("")}`;
+      headers["X-Goog-AuthUser"] = String(cfg("SESSION_INDEX") || 0);
+      if (cfg("DELEGATED_SESSION_ID")) headers["X-Goog-PageId"] = cfg("DELEGATED_SESSION_ID");
+    }
+    const r = await fetch(`/youtubei/v1/${path}?prettyPrint=false`, { method: "POST", credentials: "include", headers,
+      body: JSON.stringify({ context: cfg("INNERTUBE_CONTEXT"), ...body }) });
+    if (!r.ok) throw new Sorry(`YouTube Music answered ${r.status}`);
+    return r.json();
+  }
+
+  /* ---------------------------------------------------------------- what plays */
+
+  const songIn = it => (it && (it.playlistPanelVideoRenderer
+    || ((it.playlistPanelVideoWrapperRenderer || {}).primaryRenderer || {}).playlistPanelVideoRenderer)) || null;
+  const seconds = s => String(s || "").split(":").reduce((a, b) => a * 60 + (parseInt(b, 10) || 0), 0);
+  const likes = new Map();                                 // videoId -> 0 | 1 | 2, once known better than the page
+  const LIKE = { DISLIKE: 0, INDIFFERENT: 1, LIKE: 2 };
+
+  function likeOf(st, id) {
+    if (likes.has(id)) return likes.get(id);
+    const known = st && st.likeStatus && (st.likeStatus.videos || {})[id];
+    if (known in LIKE) return LIKE[known];
+    /* the buttons under the song: found by name, wherever this month's layout has them */
+    let hit = null;
+    const look = (o, d) => {
+      if (hit !== null || !o || typeof o !== "object" || d > 9) return;
+      if (typeof o.likeStatus === "string" && o.likeStatus in LIKE) { hit = LIKE[o.likeStatus]; return; }
+      for (const k in o) look(o[k], d + 1);
+    };
+    try { look(st.playerPage.playerOverlay, 0); } catch { /* not there */ }
+    return hit === null ? (signKey() ? 1 : -1) : hit;
+  }
+  function album(song) {
+    for (const r of ((song && song.longBylineText) || {}).runs || []) {
+      const b = (r.navigationEndpoint || {}).browseEndpoint;
+      if (b && String(b.browseId || "").startsWith("MPRE")) return r.text;
+    }
+    return null;
+  }
+
+  let output = { wanted: "", state: "default", error: "" };
+  let trouble = "";
+  let listId = null;                                       // what the last play order asked for
+
+  function look() {
+    const p = player(), s = store(), st = s ? s.getState() : null;
+    const q = (st && st.queue) || {}, all = [...(q.items || []), ...(q.automixItems || [])];
+    const items = []; let index = -1;
+    for (const it of all.slice(0, QUEUE_MAX)) {
+      const v = songIn(it); if (!v) continue;
+      if (v.selected && index < 0) index = items.length;
+      items.push({ title: text(v.title), author: text(v.shortBylineText), duration: text(v.lengthText), videoId: v.videoId,
+                   selected: !!v.selected, thumbnails: ((v.thumbnail || {}).thumbnails) || [] });
+    }
+    const d = p ? (p.getVideoData ? p.getVideoData() : {}) || {} : {}, id = d.video_id || null;
+    const ad = !!(st && st.player && st.player.adPlaying) || !!(p && p.classList && p.classList.contains("ad-showing"));
+    const raw = p ? p.getPlayerState() : -1, tag = $("video");
+    const track = ad ? (tag && !tag.paused ? 1 : 0) : raw === 1 ? 1 : raw === 3 ? 2 : raw === 2 || raw === 0 || raw === 5 ? 0 : -1;
+    let video = null;
+    if (id) {
+      const here = all.map(songIn).find(v => v && v.videoId === id) || null;
+      const more = (((p.getPlayerResponse && p.getPlayerResponse()) || {}).videoDetails) || {};
+      const thumbs = ((here && here.thumbnail) || more.thumbnail || {}).thumbnails || [];
+      video = { id, title: (here && text(here.title)) || d.title || "", author: (here && text(here.shortBylineText)) || String(d.author || "").replace(/ - Topic$/, ""),
+                album: album(here), likeStatus: likeOf(st, id), thumbnails: thumbs,
+                durationSeconds: Math.round((p.getDuration && p.getDuration()) || 0) || seconds(here && text(here.lengthText)) || parseInt(more.lengthSeconds, 10) || 0 };
+    }
+    const playing = (p && p.getPlaylistId && p.getPlaylistId()) || new URLSearchParams(location.search).get("list") || (id ? listId : null);
+    return { player: { trackState: track, videoProgress: p && p.getCurrentTime && !ad ? p.getCurrentTime() || 0 : 0,
+                       volume: p ? Math.round(p.getVolume()) : null, muted: !!(p && p.isMuted && p.isMuted()), adPlaying: ad,
+                       queue: { items, selectedItemIndex: index, repeatMode: { NONE: 0, ALL: 1, ONE: 2 }[q.repeatMode] ?? 0,
+                                shuffleEnabled: !!q.shuffleEnabled } },
+             video, playlistId: playing || null, signedIn: !!signKey(), output, trouble };
+  }
+
+  let said = "", saidAt = 0, readySaid = false;
+  function report(force) {
+    let s;
+    try { s = look(); } catch (e) { trouble = String((e && e.message) || e); return; }
+    if (!readySaid && player() && store()) { readySaid = true; tell({ ready: true }); }
+    const whole = Math.floor(s.player.videoProgress), key = JSON.stringify([{ ...s, player: { ...s.player, videoProgress: whole } }]);
+    if (!force && key === said && Date.now() - saidAt < 5000) return;
+    said = key; saidAt = Date.now();
+    tell({ state: s });
+  }
+
+  /* ---------------------------------------------------------------- the sound device */
+
+  const plain = s => String(s || "").trim().toLowerCase();
+  async function applyOutput() {
+    const tags = [...document.querySelectorAll("video, audio")];
+    if (!tags.length) return;
+    try {
+      let sink = "";
+      if (output.wanted) {
+        const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audiooutput" && !["default", "communications"].includes(d.deviceId));
+        const hit = all.find(d => plain(d.label) === plain(output.wanted)) || all.find(d => plain(d.label).startsWith(plain(output.wanted)));
+        if (!hit) { output = { ...output, state: "missing", error: all.some(d => d.label) ? "That sound device is not connected" : "The page may not see the sound devices" }; return; }
+        sink = hit.deviceId;
+      }
+      for (const t of tags) if (t.setSinkId && t.sinkId !== sink) await t.setSinkId(sink);
+      output = { ...output, state: sink ? "ok" : "default", error: "" };
+    } catch (e) { output = { ...output, state: "error", error: String((e && e.message) || e) }; }
+  }
+  document.addEventListener("play", e => { if (e.target instanceof HTMLMediaElement && e.target.sinkId !== undefined) applyOutput(); }, true);
+  try { navigator.mediaDevices.addEventListener("devicechange", applyOutput); } catch { /* none */ }
+
+  /* ---------------------------------------------------------------- orders */
+
+  const open = endpoint => document.dispatchEvent(new CustomEvent("yt-navigate", { detail: { endpoint } }));
+  function setVolume(p, v) {
+    v = Math.max(0, Math.min(100, Math.round(Number(v)))); if (Number.isNaN(v)) throw new Sorry("That is not a volume");
+    p.setVolume(v); const s = store(); if (s) s.dispatch({ type: "SET_VOLUME", payload: v });
+  }
+  function setMuted(p, on) { if (on) p.mute(); else p.unMute(); const s = store(); if (s) s.dispatch({ type: "SET_MUTED", payload: on }); }
+  async function like(status) {
+    const p = needPlayer(), id = (p.getVideoData() || {}).video_id;
+    if (!id) throw new Sorry("No song is playing");
+    if (!signKey()) throw new Sorry("Sign in to YouTube Music first: gear > Music");
+    await ask(status === 2 ? "like/like" : status === 0 ? "like/dislike" : "like/removelike", { target: { videoId: id } });
+    likes.set(id, status);
+    const s = store(); if (s) try { s.dispatch({ type: "SET_VIDEO_LIKE_STATUS", payload: { videoId: id, likeStatus: Object.keys(LIKE).find(k => LIKE[k] === status) } }); } catch { /* only its own buttons */ }
+  }
+  const likedNow = () => { const p = needPlayer(), id = (p.getVideoData() || {}).video_id, s = store(); return id ? likeOf(s && s.getState(), id) : -1; };
+
+  const ORDERS = {
+    play: () => needPlayer().playVideo(),
+    pause: () => needPlayer().pauseVideo(),
+    playPause: () => { const p = needPlayer(); if (p.getPlayerState() === 1) p.pauseVideo(); else p.playVideo(); },
+    next: () => needPlayer().nextVideo(),
+    previous: () => needPlayer().previousVideo(),
+    seekTo: s => needPlayer().seekTo(Math.max(0, Number(s) || 0), true),
+    setVolume: v => setVolume(needPlayer(), v),
+    volumeUp: () => { const p = needPlayer(); setVolume(p, p.getVolume() + 10); },
+    volumeDown: () => { const p = needPlayer(); setVolume(p, p.getVolume() - 10); },
+    mute: () => setMuted(needPlayer(), true),
+    unmute: () => setMuted(needPlayer(), false),
+    toggleMute: () => { const p = needPlayer(); setMuted(p, !p.isMuted()); },
+    repeatMode: m => needStore().dispatch({ type: "SET_REPEAT", payload: ["NONE", "ALL", "ONE"][m] || (["NONE", "ALL", "ONE"].includes(m) ? m : "NONE") }),
+    shuffle: () => { const q = $("ytmusic-app").queue || ($("#queue") || {}).queue; if (!q || !q.shuffle) throw new Sorry("YouTube Music has changed and cannot be shuffled from here"); q.shuffle(); },
+    toggleLike: () => like(likedNow() === 2 ? 1 : 2),
+    toggleDislike: () => like(likedNow() === 0 ? 1 : 0),
+    changeVideo: d => {
+      if (!d || !(d.videoId || d.playlistId)) throw new Sorry("Nothing to play");
+      listId = d.playlistId ? String(d.playlistId).replace(/^VL/, "") : null;
+      const watchEndpoint = {}; if (d.videoId) watchEndpoint.videoId = d.videoId; if (listId) watchEndpoint.playlistId = listId;
+      if (player() && store()) open({ watchEndpoint });
+      else location.href = "/watch?" + new URLSearchParams({ ...(d.videoId ? { v: d.videoId } : {}), ...(listId ? { list: listId } : {}) });
+    },
+    playQueueIndex: i => {
+      const q = needStore().getState().queue, v = songIn([...(q.items || []), ...(q.automixItems || [])][Number(i)]);
+      if (!v) throw new Sorry("That song is not in the queue any more");
+      open(v.navigationEndpoint && v.navigationEndpoint.watchEndpoint ? { watchEndpoint: v.navigationEndpoint.watchEndpoint } : { watchEndpoint: { videoId: v.videoId } });
+    },
+    queueAdd: async d => {
+      const s = needStore();
+      const r = await ask("music/get_queue", d.videoId ? { videoIds: [d.videoId] } : { playlistId: String(d.playlistId).replace(/^VL/, "") });
+      const items = (r.queueDatas || []).map(x => x.content).filter(Boolean);
+      if (!items.length) throw new Sorry("YouTube Music has nothing to add there");
+      const q = s.getState().queue, n = (q.items || []).length;
+      s.dispatch({ type: "ADD_ITEMS", payload: { nextQueueItemId: q.nextQueueItemId, index: Math.min(n, d.index ?? n), items, shuffleEnabled: q.shuffleEnabled, shouldAssignIds: true } });
+    },
+    queueRemove: i => needStore().dispatch({ type: "REMOVE_ITEM", payload: Number(i) }),
+    output: async name => { output = { wanted: String(name || ""), state: "default", error: "" }; await applyOutput(); },
+    check: () => check(),
+  };
+
+  async function check() {
+    const s = store(), p = player(), app = $("ytmusic-app"), st = s && s.getState();
+    let server = false; try { server = !!(await ask("music/get_search_suggestions", { input: "a" })); } catch { /* false */ }
+    let seen = []; try { seen = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audiooutput").map(d => d.label); } catch { /* none */ }
+    return { "The page loads": !!app, "The player answers": !!p, "The queue can be read": !!(st && Array.isArray(st.queue.items)),
+             "Shuffle is there": !!(app && app.queue && app.queue.shuffle), "Its server answers": server, "Signed in": !!signKey(),
+             "Sound devices are visible": seen.some(Boolean), "The chosen sound device works": !output.wanted || output.state === "ok" };
+  }
+
+  window.chrome.webview.addEventListener("message", async e => {
+    let m; try { m = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (!m || !m.cmd) return;
+    try {
+      const f = Object.prototype.hasOwnProperty.call(ORDERS, m.cmd) && ORDERS[m.cmd];
+      if (!f) throw new Sorry(`The player does not know "${m.cmd}"`);
+      const value = await f(m.data);
+      tell({ reply: m.id, ok: true, value: value && typeof value === "object" ? value : undefined });
+    } catch (err) { tell({ reply: m.id, ok: false, error: String((err && err.message) || err) }); }
+    report(true); setTimeout(report, 120); setTimeout(report, 600);
+  });
+
+  /* "Are you still there?" stops the music after an hour or two of no clicks */
+  function stillHere() {
+    window._lact = Date.now();
+    const d = $("ytmusic-you-there-renderer"), b = d && d.offsetParent && d.querySelector("button, yt-button-renderer, tp-yt-paper-button");
+    if (b) b.click();
+  }
+  setInterval(report, LOOK_MS);
+  setInterval(stillHere, 5000);
+  setInterval(() => { if (output.wanted && output.state !== "ok") applyOutput(); }, 5000);
+  window.__hellriderPlayer = { look, check, ORDERS };
+  tell({ hello: location.pathname });
+})();
