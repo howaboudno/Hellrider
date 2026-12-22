@@ -1448,6 +1448,23 @@ async function restartApp() {
   else if (r && r.error) toast(r.error, "error");
 }
 
+/* The Ulanzi deck's keys (app/deckplugin.py). Nothing here without that app. */
+async function settingsDeck(section) {
+  const sec = section("Ulanzi deck"); sec.id = "deck-section"; sec.classList.add("hidden");
+  const d = await api("/api/deck"); if (!d || !d.deck) return;
+  sec.classList.remove("hidden");
+  const same = d.installed === d.version;
+  sec.appendChild(el("div", "set-note", !d.installed ? "UlanziDeck is on this PC, without Hellrider’s keys." : same ? `Hellrider’s keys are on it (version ${d.installed}).` : `Hellrider’s keys on it are version ${d.installed}; this Hellrider brings ${d.version}. The keys you placed stay where they are.`));
+  const go = el("button", "mini-pill" + (same ? "" : " primary"), !d.installed ? "Install the keys" : same ? "Install them again" : `Update to ${d.version}`), acts = el("div", "ed-actions");
+  go.onclick = async () => {
+    go.disabled = true; go.textContent = "Drawing the keys…";
+    const r = await api("/api/deck/install", "POST");
+    if (r && r.ok) { sec.textContent = ""; sec.append(el("h3", "", "Ulanzi deck"), el("div", "set-note", "Done. Now quit UlanziDeck from its icon next to the clock and start it again: it reads its keys once, at the start.")); }
+    else { go.disabled = false; go.textContent = "Try again"; }
+  };
+  acts.appendChild(go); sec.appendChild(acts);
+}
+
 async function settingsMusic(c, section) {
   const { s, gx, md, mu, bot, dc } = c;
   const put = body => api("/api/settings", "PUT", body);
@@ -1726,6 +1743,7 @@ function paintUpdate(box, u) {
 
 function settingsSystem(c, section) {
   const { s } = c;
+  if (!isLite()) settingsDeck(section);
   const upd = section("Version"), updBox = el("div"); updBox.id = "update-box"; upd.appendChild(updBox);
   paintUpdate(updBox, state.engine.update || { version: "?", supported: false });
 

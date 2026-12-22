@@ -280,6 +280,39 @@ def g_d20(img, cx, cy, r, filled):
     img.alpha_composite(die, (int(cx - die.width / 2), int(cy - die.height / 2)))
 
 
+def g_next(d, cx, cy, r, c, w):
+    d.polygon([(cx - .7 * r, cy - .75 * r), (cx - .7 * r, cy + .75 * r), (cx + .35 * r, cy)], fill=c)
+    _line(d, [(cx + .6 * r, cy - .7 * r), (cx + .6 * r, cy + .7 * r)], c, w)
+
+
+def g_previous(d, cx, cy, r, c, w):
+    d.polygon([(cx + .7 * r, cy - .75 * r), (cx + .7 * r, cy + .75 * r), (cx - .35 * r, cy)], fill=c)
+    _line(d, [(cx - .6 * r, cy - .7 * r), (cx - .6 * r, cy + .7 * r)], c, w)
+
+
+def g_heart(d, cx, cy, r, c, w):
+    _dot(d, cx - .42 * r, cy - .3 * r, .48 * r, c)
+    _dot(d, cx + .42 * r, cy - .3 * r, .48 * r, c)
+    d.polygon([(cx - .82 * r, cy - .04 * r), (cx + .82 * r, cy - .04 * r), (cx, cy + .9 * r)], fill=c)
+    d.rectangle([cx - .42 * r, cy - .35 * r, cx + .42 * r, cy], fill=c)
+
+
+def _head(d, x, y, r, c):
+    d.polygon([(x, y - .3 * r), (x, y + .3 * r), (x + .42 * r, y)], fill=c)
+
+
+def g_shuffle(d, cx, cy, r, c, w):
+    for s in (-1, 1):
+        _line(d, [(cx - .95 * r, cy + s * .5 * r), (cx - .45 * r, cy + s * .5 * r),
+                  (cx + .2 * r, cy - s * .5 * r), (cx + .6 * r, cy - s * .5 * r)], c, w)
+        _head(d, cx + .6 * r, cy - s * .5 * r, r, c)
+
+
+def g_repeat(d, cx, cy, r, c, w):
+    d.rounded_rectangle([cx - .9 * r, cy - .55 * r, cx + .9 * r, cy + .6 * r], radius=.4 * r, outline=c, width=w)
+    _head(d, cx - .12 * r, cy - .52 * r, 1.3 * r, c)
+
+
 # key name -> glyph. One table for both plugins.
 GLYPHS = {
     "hold": g_hold, "voice": g_wave, "sound": g_speaker, "scene": g_scene,
@@ -287,6 +320,8 @@ GLYPHS = {
     "gate": g_gate, "music": g_note, "playlist": g_playlist, "nowplaying": g_nowplaying,
     "nowdial": g_dial, "session": g_session, "bot": g_bot, "volume": g_volume,
     "restart": g_restart,
+    "music_next": g_next, "music_previous": g_previous, "music_like": g_heart, "music_shuffle": g_shuffle,
+    "music_repeat": g_repeat, "music_mute": g_speaker,
     # the standalone Discord plugin
     "mute": g_mute, "deafen": g_deafen, "video": g_camera, "leave": g_leave, "join": g_join,
 }

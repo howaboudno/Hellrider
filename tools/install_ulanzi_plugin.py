@@ -68,6 +68,17 @@ ICONS = {
     "restart": ("RESTART", (224, 82, 82), False, False),
 }
 
+# The Music key's other jobs. The manifest names one picture per key, so these
+# go into plugin/themes.js, in both looks.
+MUSIC_ICONS = {
+    "music_next": ("NEXT", (120, 200, 140), False, True),
+    "music_previous": ("BACK", (120, 200, 140), False, True),
+    "music_like": ("LIKE", (232, 100, 120), True, True),
+    "music_shuffle": ("SHUFFLE", (120, 200, 140), True, True),
+    "music_repeat": ("REPEAT", (120, 200, 140), True, True),
+    "music_mute": ("MUTE", (224, 82, 82), True, True),
+}
+
 
 # The standalone Discord plugin (same folder, no Hellrider needed to run it).
 DISCORD_ICONS = {
@@ -94,14 +105,16 @@ def write_assets(dst: Path, icons: dict | None = None, theme: str = "generic",
     pic.save(out / "plugin.png")
     pic.save(out / "category.png")
     if themes_js:
-        others = {t: {name: _data_url(img) for name, img in _images(icons, t)}
+        extra = {name: _data_url(img) for name, img in _images(MUSIC_ICONS, theme)}
+        others = {t: {name: _data_url(img) for name, img in _images({**icons, **MUSIC_ICONS}, t)}
                   for t in deck_icons.THEMES if t != theme}
         (dst / "plugin" / "themes.js").write_text(
             "/* Written by tools/install_ulanzi_plugin.py - do not edit, do not commit.\n"
             " * THEME_DEFAULT is the look the manifest's images were drawn in; the\n"
             " * others are here as pictures for the \"Key style\" setting. */\n"
             f"const THEME_DEFAULT = {json.dumps(theme)};\n"
-            f"const THEME_ICONS = {json.dumps(others)};\n", encoding="utf-8")
+            f"const THEME_ICONS = {json.dumps(others)};\n"
+            f"const EXTRA_ICONS = {json.dumps(extra)};\n", encoding="utf-8")
     return n + 2
 
 

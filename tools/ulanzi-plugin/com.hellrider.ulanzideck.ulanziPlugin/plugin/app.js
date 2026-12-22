@@ -141,9 +141,11 @@ function look(context) {
     case A.gate:
       return [st && st.settings.gate.enabled ? 1 : 0, ""];
     case A.music: {
-      const playing = mu && mu.player && mu.player.playing;
+      const p = (mu && mu.player) || {};
+      const on = { toggle: p.playing, like: mu && mu.track && mu.track.like === 2, shuffle: p.shuffle, repeat: p.repeat > 0, mute: p.muted }[pick(s, "music")];
+      const word = trouble(mu);
       const title = s.showtitle && mu && mu.track ? (mu.track.title || "") : "";
-      return [pick(s, "music") === "toggle" && playing ? 1 : 0, title.slice(0, 22)];
+      return [on ? 1 : 0, word ? word.key : title.slice(0, 22)];
     }
     case A.playlist: {
       const pl = (mu && mu.playlists || []).find(p => samePlaylist(p.id, s.playlist));
@@ -159,6 +161,23 @@ function look(context) {
     default:
       return [0, ""];
   }
+}
+
+/* What stands between you and the music, in a word or two for a key and a
+ * line for the displays; null when all is well. Hellrider 4 says these; an
+ * older one does not, and then only "connected" counts. */
+function trouble(mu) {
+  if (!mu) return null;                                   // Hellrider is not running: the displays say so
+  if (mu.notice) return { key: "restarting", line: mu.notice };
+  if (!mu.connected) {
+    return mu.source === "builtin" && !mu.error ? { key: "starting", line: "The music is starting" }
+      : { key: "no music", line: mu.error || "YouTube Music is not connected" };
+  }
+  if (mu.refused) return { key: "won't play", line: mu.refused };
+  const out = mu.output || {};
+  if (out.state === "missing" || out.state === "error") return { key: "no device", line: "No sound device: " + (out.wanted || "?") };
+  if (mu.source === "builtin" && mu.signed_in === false && !mu.track) return { key: "sign in", line: "Sign in to YouTube Music in Hellrider" };
+  return null;
 }
 
 /* YouTube Music spells one playlist "PLxyz" in the library and "VLPLxyz"
@@ -187,7 +206,7 @@ function draw(context) {
   if (k.uuid === A.nowplaying) return paint(context);
   if (k.uuid === A.nowdial) return feedback(context);
   const shown = look(context);
-  const mark = shown[0] + "|" + shown[1] + "|" + theme();
+  const mark = shown[0] + "|" + shown[1] + "|" + theme() + (k.uuid === A.music ? pick(k.settings || {}, "music") : "");
   if (k.drawn === mark) return;        // the deck redraws the key itself, so only on a change
   k.drawn = mark;
   setIcon(context, shown[0], shown[1]);
@@ -236,11 +255,19 @@ function relook() {
   Object.keys(KEYS).forEach(c => { KEYS[c].drawn = null; draw(c); });
 }
 
+/* A Music key has a picture for each thing it can do; the manifest only
+ * knows the first one, so the others are always pushed as pictures. */
+const EXTRA = typeof EXTRA_ICONS === "object" ? EXTRA_ICONS : {};
+
 function setIcon(context, state, text) {
   const k = KEYS[context];
   const t = theme();
-  const tail = k ? String(k.uuid).slice(PLUGIN_UUID.length + 1) : "";
-  const set = t !== THEME_BASE ? PICS[t] : null;
+  let tail = k ? String(k.uuid).slice(PLUGIN_UUID.length + 1) : "";
+  let set = t !== THEME_BASE ? PICS[t] : null;
+  if (k && k.uuid === A.music && pick(k.settings || {}, "music") !== "toggle") {
+    const own = "music_" + pick(k.settings || {}, "music");
+    if ((set || EXTRA)[own]) { tail = own; set = set || EXTRA; }
+  }
   const pic = set && (set[state ? tail + "_live" : tail] || set[tail]);
   try {
     if (pic) $UD.setBaseDataIcon(context, pic, text);
@@ -327,14 +354,16 @@ function paint(context) {
   const items = queue.items || [];
   const next = items[(queue.index == null ? -1 : queue.index) + 1] || null;
 
+  const wrong = trouble(mu);
   const total = (track && track.duration) || 0;
   const step = total ? Math.floor((player.progress || 0) / total * BARS) : 0;
   const mark = [track && track.id, track && track.title, next && next.title,
-                player.playing, step, ART[track && track.id] ? 1 : 0].join("|");
+                player.playing, step, ART[track && track.id] ? 1 : 0, wrong && wrong.line, !!mu].join("|");
   if (k.drawn === mark) return;
   k.drawn = mark;
 
   const wide = (s.shape || "wide") === "wide";
+  const pad = 12;
   const w = wide ? 392 : 196;
   const h = 196;
   const c = document.createElement("canvas");
@@ -343,18 +372,17 @@ function paint(context) {
   ctx.fillStyle = "#141110";
   ctx.fillRect(0, 0, w, h);
 
-  if (!mu || !mu.connected) {
-    ctx.fillStyle = "#6c6660";
+  if (!mu || wrong) {
+    ctx.fillStyle = wrong && mu.connected ? "#e0963a" : "#6c6660";
     ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(mu ? "YouTube Music" : "Hellrider", w / 2, h / 2 - 4);
-    ctx.fillText(mu ? "not connected" : "not running", w / 2, h / 2 + 22);
+    const lines = wrap(ctx, mu ? wrong.line : "Hellrider is not running", w - 2 * pad, 4);
+    lines.forEach((line, i) => ctx.fillText(line, w / 2, h / 2 + 7 + (i - (lines.length - 1) / 2) * 26));
     return push(context, c);
   }
 
   // the cover: the left square of a wide key, a wash behind a square one
   const art = cover(context, track);
-  const pad = 12;
   let x = pad;
   if (art) {
     if (wide) {
@@ -442,7 +470,8 @@ function feedback(context) {
     try { $UD.setFeedbackLayout(context, layout); } catch (e) { Utils.warn("[hellrider] " + e); }
   }
 
-  const title = track ? track.title || "" : (mu ? "Nothing playing" : "Hellrider is not running");
+  const wrong = trouble(mu);
+  const title = wrong ? wrong.line : track ? track.title || "" : (mu ? "Nothing playing" : "Hellrider is not running");
   const under = s.second === "next" && next ? "next  " + (next.title || "")
     : (track && track.artist) || "";
   const mark = [layout, title, under, player.playing, step,
@@ -544,7 +573,7 @@ function holdOff(context) {
 /* ---- the plain taps -------------------------------------------------- */
 
 const ONE_OF = {                       // field name -> what it may say
-  music: ["cmd", ["toggle", "next", "previous"]],
+  music: ["cmd", ["toggle", "next", "previous", "like", "shuffle", "repeat", "mute"]],
   nowplaying: ["cmd", ["toggle", "next", "previous", "nothing"]],
   nowdial: ["cmd", ["toggle", "next", "previous"]],
   session: ["which", ["start", "end"]],

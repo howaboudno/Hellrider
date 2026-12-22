@@ -3,6 +3,17 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.2.0 — 2026-12-22 — The Ulanzi keys know the new player (deck plugin 1.10.0)
+
+- **Four new jobs for a Music key**: like this song, shuffle, repeat and
+  mute, each with its own picture, lit while it is on. Next and previous got
+  their own pictures too.
+- **Keys say what is wrong** in a word (starting, sign in, no device), and the
+  now-playing key and dial in a sentence, instead of only "not connected".
+- A music key that could not do its job flashes red. It used to stay quiet.
+- **Settings > System > Ulanzi deck** installs or updates the keys. The ones
+  you placed stay where they are.
+
 ## v4.1.1 — 2026-12-22 — Tested together
 
 - A scene with music changes the voice at once, also when the music player is

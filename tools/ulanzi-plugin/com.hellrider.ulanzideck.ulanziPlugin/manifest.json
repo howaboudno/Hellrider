@@ -5,7 +5,7 @@
   "Icon": "assets/icons/plugin.png",
   "Category": "Hellrider",
   "CategoryIcon": "assets/icons/category.png",
-  "Version": "1.9.0",
+  "Version": "1.10.0",
   "UUID": "com.hellrider.ulanzideck.desk",
   "Type": "JavaScript",
   "CodePath": "plugin/app.html",
@@ -226,7 +226,7 @@
           "Image": "assets/icons/music_live.png"
         }
       ],
-      "Tooltip": "Play / pause, next or previous in YouTube Music",
+      "Tooltip": "Play / pause, next, previous, like, shuffle, repeat or mute in YouTube Music",
       "UUID": "com.hellrider.ulanzideck.desk.music",
       "SupportedInMultiActions": false,
       "DisableAutomaticStates": true,

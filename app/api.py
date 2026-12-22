@@ -22,7 +22,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
 
-from . import VERSION, paths, storage, ytfollowed
+from . import VERSION, deckplugin, paths, storage, ytfollowed
 from .dial import Dial, DialError, setup_dial_log
 from .logging_setup import ring_log
 from .updater import UpdateError
@@ -318,6 +318,16 @@ def create_app(engine, extras: dict) -> FastAPI:
             return {"ok": True, **updater.install(lambda: go(relaunch=False))}
         except UpdateError as e:
             return JSONResponse({"ok": False, "error": str(e)}, 409)
+
+    @app.get("/api/deck")
+    def get_deck():
+        """The keys for an Ulanzi deck: is there one, which version is on it."""
+        return deckplugin.snapshot()
+
+    @app.post("/api/deck/install")
+    def post_deck_install():
+        err = deckplugin.install()
+        return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True, **deckplugin.snapshot()}
 
     @app.post("/api/update/seen")
     def post_update_seen():
@@ -1245,12 +1255,19 @@ def create_app(engine, extras: dict) -> FastAPI:
 
     @app.get("/trigger/music/{cmd}", response_class=PlainTextResponse)
     def trig_music(cmd: str):
-        """play | pause | toggle | next | previous"""
-        m = {"play": "play", "pause": "pause", "toggle": "playPause", "next": "next", "previous": "previous"}
+        """play | pause | toggle | next | previous | like | shuffle | repeat | mute.
+        The last four are switches; repeat goes off, the queue, this song."""
+        m = {"play": "play", "pause": "pause", "toggle": "playPause", "next": "next", "previous": "previous",
+             "like": "toggleLike", "shuffle": "shuffle", "repeat": "repeatMode", "mute": "mute"}
         if cmd not in m or not ytm:
             return PlainTextResponse("unknown", status_code=404)
-        err = ytm.command(m[cmd])
-        return err or "OK"
+        player, order, data = ytm.snapshot()["player"], m[cmd], None
+        if cmd == "repeat":
+            data = {0: 1, 1: 2}.get(player["repeat"], 0)
+        elif cmd == "mute" and player["muted"]:
+            order = "unmute"
+        err = ytm.command(order, data)
+        return PlainTextResponse(err, status_code=409) if err else "OK"      # the key flashes red
 
     def _same_playlist(a, b) -> bool:
         """YouTube Music names one playlist "PLxyz" in the library and
@@ -1269,7 +1286,7 @@ def create_app(engine, extras: dict) -> FastAPI:
         snap = ytm.snapshot()
         if again in ("next", "toggle") and _same_playlist(snap.get("playlistId"), pid) and snap.get("track"):
             err = ytm.command("next" if again == "next" else "playPause")
-            return err or "OK"
+            return PlainTextResponse(err, status_code=409) if err else "OK"
         err = ytm.play(playlist_id=pid)
         if err:
             return PlainTextResponse(err, status_code=409)
