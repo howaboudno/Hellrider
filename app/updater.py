@@ -40,6 +40,7 @@ log = logging.getLogger("update")
 FIRST_CHECK_S = 45           # well after the GoXLR, the engine and the window
 EVERY_S = 12 * 3600
 RESULT = "update-result.json"
+RESULT_WAIT_S = 120
 _SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\Z")
 
 
@@ -93,7 +94,8 @@ class Updater:
         self.progress = 0
         self.checked_at = 0.0
         self.found: dict | None = None
-        self.result = self._take_result()
+        self.result: dict | None = None      # how the last update ended ...
+        self.told = False                    # ... and whether a page has said so
         self._assets: dict[str, str] = {}
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -105,7 +107,7 @@ class Updater:
         return {"version": VERSION, "build": self.build.get("build"), "channel": self.build.get("channel"),
                 "title": self.build.get("title"), "supported": self.supported, "status": self.status,
                 "error": self.error, "progress": self.progress, "checked_at": self.checked_at,
-                "result": self.result,
+                "result": self.result, "told": self.told,
                 "available": None if not f else {"version": f["version"], "build": f["build"],
                                                  "notes": f.get("notes", ""), "size": self._size(f)}}
 
@@ -114,23 +116,29 @@ class Updater:
             setattr(self, k, v)
         self.on_change()
 
-    def _take_result(self) -> dict | None:
-        """What the last update came to, told once."""
+    def _await_result(self):
+        """tools/apply_update.py writes how it went once it has seen this very
+        Hellrider run for a while, so the file comes after the start."""
         f = self.home / "data" / RESULT
-        try:
-            d = json.loads(f.read_text(encoding="utf-8"))
-            f.unlink()
-            return d if isinstance(d, dict) else None
-        except (OSError, ValueError):
-            return None
+        for _ in range(RESULT_WAIT_S):
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                f.unlink()
+                if isinstance(d, dict):
+                    self._set(result=d, told=False)
+                return
+            except (OSError, ValueError):
+                if self._stop.wait(1.0):
+                    return
 
     def seen(self):
-        self._set(result=None)
+        self._set(told=True)
 
     # ------------------------------------------------------------ looking
 
     def start(self):
         if self.supported:
+            threading.Thread(target=self._await_result, name="update-result", daemon=True).start()
             threading.Thread(target=self._watch, name="update-check", daemon=True).start()
 
     def stop(self):
