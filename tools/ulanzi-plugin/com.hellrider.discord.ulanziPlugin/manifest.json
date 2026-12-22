@@ -1,0 +1,136 @@
+{
+  "Author": "Hellrider",
+  "Name": "Hellrider Discord",
+  "Description": "Your own Discord on the keys: mute, deafen, camera, leave the voice channel, join one. Talks to the Discord app on this PC directly - nothing else to install or run, and one click in Discord to allow it.",
+  "Icon": "assets/icons/plugin.png",
+  "Category": "Hellrider Discord",
+  "CategoryIcon": "assets/icons/category.png",
+  "Version": "1.1.0",
+  "UUID": "com.hellrider.discord.deck",
+  "Type": "JavaScript",
+  "CodePath": "plugin/app.js",
+  "PrivateAPI": true,
+  "SupportedInMultiActions": false,
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinVersion": "2.1.4"
+  },
+  "Actions": [
+    {
+      "Name": "Discord: mute me",
+      "Icon": "assets/icons/mute.png",
+      "PropertyInspectorPath": "property-inspector/mute/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Live",
+          "Image": "assets/icons/mute.png"
+        },
+        {
+          "Name": "Muted",
+          "Image": "assets/icons/mute_live.png"
+        }
+      ],
+      "Tooltip": "Mute your own microphone in Discord - lit while you are muted",
+      "UUID": "com.hellrider.discord.deck.mute",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Discord: deafen me",
+      "Icon": "assets/icons/deafen.png",
+      "PropertyInspectorPath": "property-inspector/deafen/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Hearing",
+          "Image": "assets/icons/deafen.png"
+        },
+        {
+          "Name": "Deafened",
+          "Image": "assets/icons/deafen_live.png"
+        }
+      ],
+      "Tooltip": "Deafen yourself in Discord - lit while you cannot hear",
+      "UUID": "com.hellrider.discord.deck.deafen",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Discord: camera",
+      "Icon": "assets/icons/video.png",
+      "PropertyInspectorPath": "property-inspector/video/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "assets/icons/video.png"
+        },
+        {
+          "Name": "On",
+          "Image": "assets/icons/video_live.png"
+        }
+      ],
+      "Tooltip": "Turn your camera on or off in the call you are in",
+      "UUID": "com.hellrider.discord.deck.video",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Discord: leave voice",
+      "Icon": "assets/icons/leave.png",
+      "PropertyInspectorPath": "property-inspector/leave/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Leave",
+          "Image": "assets/icons/leave.png"
+        }
+      ],
+      "Tooltip": "Drop out of the voice channel you are in",
+      "UUID": "com.hellrider.discord.deck.leave",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Discord: join channel",
+      "Icon": "assets/icons/join.png",
+      "PropertyInspectorPath": "property-inspector/join/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Join",
+          "Image": "assets/icons/join.png"
+        },
+        {
+          "Name": "You are here",
+          "Image": "assets/icons/join_live.png"
+        }
+      ],
+      "Tooltip": "Connect to one particular voice channel - lit while you are in it",
+      "UUID": "com.hellrider.discord.deck.join",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    }
+  ]
+}

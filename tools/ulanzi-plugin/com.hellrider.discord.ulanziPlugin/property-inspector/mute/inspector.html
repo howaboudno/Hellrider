@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,minimal-ui,viewport-fit=cover" />
+  <title>Discord mute</title>
+  <link rel="stylesheet" href="../../libs/css/uspi.css">
+  <style>
+    #hr-status { display:block; padding: 2px 0 8px; font-size: 11px; color:#8a8f98; line-height:1.45; }
+    .hr-note { padding: 4px 0 8px; font-size: 11px; color:#8a8f98; line-height: 1.45; }
+    .hr-warn { color:#e0a152; }
+    #hr-link { margin: 10px 0 4px; border-top: 1px solid #2c2f33; padding-top: 8px; }
+    #hr-link summary { font-size: 11px; color:#b5bac1; cursor: pointer; }
+    #hr-link-state { display:block; padding: 4px 0; font-size: 11px; color:#8a8f98; }
+    #hr-link input { width: 100%; box-sizing: border-box; }
+    .hr-row { display:flex; gap:6px; padding: 6px 0 2px; }
+  </style>
+</head>
+<body>
+  <div class="uspi-wrapper hidden">
+    <span id="hr-status"></span>
+
+    <form id="property-inspector">
+      <div class="uspi-item">
+        <div class="uspi-item-label">Key does</div>
+        <select class="uspi-item-value select" name="how">
+          <option value="toggle">Mute / unmute (toggle)</option>
+          <option value="on">Mute me</option>
+          <option value="off">Unmute me</option>
+        </select>
+      </div>
+    </form>
+    <div class="hr-note">The key is lit by what Discord actually is, so pressing it in Discord lights it too — which is why a toggle key can be trusted. One rule that is Discord's, not the plugin's: a change made from the deck lasts while UlanziDeck is running. Quit UlanziDeck and Discord puts it back.</div>
+
+    <details id="hr-link" open>
+      <summary>Discord application (fill in once, shared by every key)</summary>
+      <div class="hr-note">Every key needs this, once - Discord will not let a program touch
+        your microphone, your camera or your channel until you have allowed it.<br>
+        1. discord.com/developers/applications &rarr; your application (or a new one)
+        &rarr; <b>OAuth2</b>. 2. Under <i>Redirects</i> add <code>https://localhost/</code>
+        and save. 3. Copy the Application ID and the Client Secret in here, press
+        <b>Save</b>. 4. Press <b>Allow</b> and say yes to Discord.</div>
+      <div class="uspi-item">
+        <div class="uspi-item-label">Application ID</div>
+        <input class="uspi-item-value" id="hr-client-id" type="text" autocomplete="off"
+               placeholder="18 digits from the Developer Portal">
+      </div>
+      <div class="uspi-item">
+        <div class="uspi-item-label">Client Secret</div>
+        <input class="uspi-item-value" id="hr-client-secret" type="password" autocomplete="off"
+               placeholder="Client Secret">
+      </div>
+      <div class="hr-row">
+        <button type="button" id="hr-save">Save</button>
+        <button type="button" id="hr-allow">Allow this plugin in Discord</button>
+        <button type="button" id="hr-refresh">Reread channels</button>
+      </div>
+      <span id="hr-link-state"></span>
+      <div class="hr-note hr-warn" id="hr-camera-note" style="display:none">
+        Discord did not grant the camera scope - it keeps that one for approved
+        applications, so the camera key may answer "invalid scope". Everything else works.
+      </div>
+    </details>
+  </div>
+
+  <script src="../../libs/js/constants.js"></script>
+  <script src="../../libs/js/eventEmitter.js"></script>
+  <script src="../../libs/js/timers.js"></script>
+  <script src="../../libs/js/utils.js"></script>
+  <script src="../../libs/js/ulanziApi.js"></script>
+  <script>const HR_KEY = "mute";</script>
+  <script src="../common.js"></script>
+</body>
+</html>

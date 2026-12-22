@@ -1,0 +1,383 @@
+# Hellrider — HTTP and WebSocket API
+
+Everything the UI does goes through this API, so anything else can drive
+Hellrider the same way: `curl`, a Stream Deck, Companion, AutoHotkey, a
+script. Base URL `http://127.0.0.1:8787` on the PC, `http://<pc-ip>:8787`
+on the LAN. **No authentication** — keep the port on your own network.
+
+Conventions:
+
+- Bodies and responses are JSON unless stated. A control call answers
+  `{"ok": true}`; a failure answers `{"ok": false, "error": "…"}` with
+  `400` (bad input), `404` (unknown id), `409` (cannot do that right now)
+  or `503` (that integration is not running).
+- Every control endpoint is idempotent: activating the active voice, or
+  stopping a sound twice, is a no-op, never a reset.
+- `/trigger/*` are **GET** aliases that answer plain text (`OK`), for
+  controllers that can only fetch a URL. `GET /api/trigger-map` lists all
+  of them for *your* voices, sounds and scenes.
+- ids: voices (`goblin`, `custom_3`), sounds (`door-opening`), scenes
+  (`throne-room`) — as listed by their `GET` endpoints.
+
+Contents: [state](#state) · [voice controls](#voice-controls) ·
+[soundboard playback](#soundboard-playback) · [scenes](#scenes) ·
+[test line](#test-line-and-audition) · [music](#music) · [Discord
+bot](#discord-bot) · [Windows mixer](#windows-mixer) · [session
+routines](#session-routines) · [startup manager / GoXLR](#startup-manager-and-goxlr) ·
+[engine](#engine) · [presets](#presets) · [sounds](#sounds) ·
+[scenes CRUD](#scenes-crud) · [devices & settings](#devices-and-settings) ·
+[backup](#backup-and-restore) · [triggers](#triggers) · [logs](#logs-and-misc) ·
+[WebSocket](#websocket-ws)
+
+---
+
+## State
+
+`GET /api/state` — the full engine state (also pushed over the socket):
+
+```
+version, content_rev          counters (see WebSocket)
+status                        running | setup_required | reconnecting | error
+bypass, active_preset, fading, morph
+preview        {on, mode: private|live}
+devices        {capture|broadcast|monitor: {name, state: ok|missing|error|reconnecting|failed, mode: shared|exclusive|-}}
+playing        [{voice_id, sound_id, pos, loop, fading, gain_db}]
+recent         [preset ids]
+settings       everything in settings.json, tokens masked as "***"
+recovered_files
+latency        {dry, voice, monitor, current, stft}   ms
+gate_learning
+music_tap      {state, error, device, level, duck_db, drops, underruns, route, comp_db, source_volume, source_muted, bot_underruns, bot_drops}
+goxlr          {connected, error, serial, enabled, fader_channel, fader, fader_value, fader_muted, percent, device, profile, mic_profile, gate, compressor, faders}
+routine        {running, name, steps: [{line, status: running|ok|failed, detail}]}
+launcher       {cfg, report, goxlr_running, ytmusic_running, goxlr_path, ytmusic_path}
+sample         {recording, seconds}
+diagnostics    {block, underruns{broadcast,monitor,input}, drift{drops,dups,last_minute}, fill{...}, cpu_ms_per_block, cpu_budget_ms, callback_errors, hard_errors}
+clients        {total, local}
+urls           {lan: "http://<pc-ip>:<port>", local: "http://127.0.0.1:<port>", port}
+edition        "full" | "lite"
+```
+
+In the **Lite** edition `routine`, `launcher` and `goxlr` are absent (or
+null), `/api/music` answers with `ytm: null, bot: null`, the routine and
+pairing endpoints answer 503, and `/api/trigger-map` lists no music or
+session URLs. Everything else — voices, sounds, scenes, settings, the
+mixer, the logs — is identical.
+
+## Voice controls
+
+| call | body | does |
+|---|---|---|
+| `POST /api/bypass` | `{fade?: ms}` | back to your own voice |
+| `POST /api/preset/{pid}/activate` | `{fade?: ms}` | switch to a voice (404 unknown) |
+| `POST /api/preset/{pid}/deactivate` | `{fade?: ms}` | dry, but only if that voice is the active one (push-to-voice release) |
+| `POST /api/morph` | `{on: bool}` | MORPH |
+| `POST /api/preview` | `{on: bool}` | PREVIEW |
+
+`fade` overrides the crossfade in ms (0 = hard cut, max 1500); otherwise
+MORPH time, the voice's own fade, or the default apply.
+
+## Soundboard playback
+
+| call | body | does |
+|---|---|---|
+| `POST /api/sound/{sid}/play` | `{start?: seconds}` | play a clip (from inside it with `start`); returns `{ok, voice_id}` (404 unknown clip; 409 and a warning toast when no output device is running) |
+| `POST /api/sound/{sid}/stop` | — | stop every copy of that clip (with the clip's fade-out) |
+| `POST /api/voice/{vid}/stop` | `{fade?: ms}` | stop one playing copy; no body = the clip's fade-out, `0` = at once |
+| `PUT /api/voice/{vid}` | `{gain_db?: -24..12, loop?: bool}` | live changes to one playing copy (the now-playing dock) |
+| `POST /api/sounds/stop-all` | — | STOP ALL (20 ms fade) |
+
+## Scenes
+
+`POST /api/scene/{sid}/trigger` — switch voice (or dry), play its sounds,
+start its playlist. 404 unknown.
+
+## Test line and audition
+
+| call | body | does |
+|---|---|---|
+| `POST /api/sample/record` | `{seconds?: 1..10}` | record the test line from the microphone (409 if the mic is not running) |
+| `POST /api/audition` | `{preset: id \| null}` | play the test line through a voice (null = dry), headphones only (409 with a reason) |
+
+## Music
+
+| call | body / query | does |
+|---|---|---|
+| `GET /api/music` | — | `{ytm: <YouTube Music snapshot>, tap: <music_tap>, bot: <bot snapshot>, settings: settings.music}` |
+| `POST /api/music/pair` | — | start pairing; the code appears in `ytm.pairing` (503 if the client is not running) |
+| `POST /api/music/forget` | — | drop the token |
+| `POST /api/music/cmd` | `{command, data?}` | one of `playPause play pause next previous setVolume mute unmute seekTo shuffle repeatMode playQueueIndex toggleLike toggleDislike volumeUp volumeDown` (400 otherwise; 409 with YouTube Music's message) |
+| `POST /api/music/play` | `{playlistId?, videoId?}` | play a playlist and/or a song |
+| `POST /api/music/play-item` | `{videoId?, playlistId?, browseId?, radio?}` | play a search result: a song, a playlist, an album (`browseId` → its audio playlist), or a radio from a song |
+| `GET /api/music/search` | `q, type=songs\|albums\|artists\|playlists\|videos, limit≤40` | `{results: [{type, title, subtitle, thumb, videoId, playlistId, browseId, duration}], error}` |
+| `GET /api/music/recent` | — | `{recent: [{id, title, artist, thumb, t}]}` (last 60) |
+| `GET /api/music/home` | — | `{listen_again: [song], mixes: [song + {mix: true, song_title, artist}]}` from Hellrider's play history (`data\music_recent.json` → `plays`) |
+| `POST /api/music/playlists/refresh` | — | re-read the library |
+| `POST /api/music/playlists/follow` | `{text}` (one or more playlist links) or `{playlistId}` | put other people's playlists on Hellrider's list; `{ok, added, have, failed, left}`, 400 no playlist in it, 409 not shown by YouTube Music |
+| `POST /api/music/playlists/unfollow` | `{playlistId}` | take one off again (YouTube Music itself is not touched); 404 unknown |
+| `GET /api/music/art` | — | the current track's cover, fetched by Hellrider so a deck key can draw it on a canvas without tainting it; `Access-Control-Allow-Origin: *`, 404 when nothing is playing |
+| `GET /api/music/devices` | — | `{devices: [{index, name, rate}]}` — playback devices a loopback can tap |
+| `GET /api/music/open` | `type=album\|artist\|playlist, id` | `{ok, title, subtitle, thumb, playlistId, mixId?, tracks, albums}`, or `{ok: false, reason}` (`private`: a playlist only its owner can see) |
+| `POST /api/music/queue` | `{op: "next"\|"end", videoId\|playlistId\|browseId}` or `{op: "remove", index}` | into / out of the queue |
+| `POST /api/music/like` | `{videoId, like}` | the song that plays through YouTube Music Desktop, any other through the account; 409 `{need: "account"}` without one |
+| `POST /api/music/liked` | `{ids}` | `{liked: {videoId: bool}}`, empty without an account |
+| `POST /api/music/playlist-add` | `{videoId, playlistId}` or `{videoId, title}` | add to a playlist, or to a new private one |
+| `PUT /api/music/account` | `{client_id, client_secret}` | the user's own Google OAuth client |
+| `POST /api/music/account/connect` / `disconnect` | — | sign in (opens the browser on the PC) / out |
+| `GET /oauth/google` | — | where Google sends that browser back |
+
+YouTube Music snapshot: `connected, paired, authed, error, pairing{active,
+code, error}, track{title, artist, album, id, duration, thumb, like},
+player{playing, state, progress, volume, muted, repeat, ad}, queue{index,
+items[{i, title, author, duration, videoId, selected}]}, playlists[{id,
+title, thumb, followed?}]` (`followed`: someone else's, from
+`data\playlists_followed.json`).
+
+## Discord bot
+
+| call | body | does |
+|---|---|---|
+| `POST /api/discord/join` | `{channel_id}` | join that voice channel (409 if the bot is off/starting/in error, or with the join error; a join already in progress is waited for) |
+| `POST /api/discord/leave` | — | leave and stay out (parked) until the next join |
+
+Bot snapshot (in `/api/music` and the `music` push): `configured,
+enabled, status: off|starting|online|joined|error, error, user, joined{guild,
+channel, bitrate, channel_id}, guilds[{id, name, channels[{id, name, bitrate,
+members[{id, name}]}]}], parked, channel_id, bitrate_kbps, follow_user_id,
+gain_db, frames, starved, quiet`.
+
+Configuration (token, enabled, home channel, "that's me", level, bitrate)
+is `PUT /api/settings {discord: {…}}` — see settings.
+
+## Windows mixer
+
+| call | body | does |
+|---|---|---|
+| `GET /api/mixer` | — | `{sessions: [{pid, exe, name, volume, mute, peak, active, device, channel, pinned, rule, routable, output, input, recording}], devices: [...], rules: {exe: {volume?, mute?, output?, input?}}, error, device_error}` |
+
+`devices` (refreshed every 3 s while a client is subscribed to the mixer
+stream): `{id, name, kind: playback|recording, channel, volume, mute,
+default, comms}` — `volume` is null for an endpoint with no volume control
+of its own.
+| `PUT /api/mixer/session` | `{pid, volume?: 0..100, mute?: bool, output?: device id, input?: device id}` | change one app (applied by the worker within 0.5 s). `output` / `input`: the device Windows gives it, `""` = the default; remembered as a rule. 400 for an unknown device or app |
+| `PUT /api/mixer/device` | `{id, volume?: 0..100, mute?: bool, default?: true, comms?: true}` | one endpoint: its own volume/mute, or make it the device Windows uses (`default` = console + multimedia, `comms` = the one calls get). 400 without an id; a device that is gone is reported in the next snapshot's `device_error`, not in the reply |
+| `PUT /api/mixer/rule` | `{exe, volume?, mute?, remove?}` | store / delete a rule; returns `{ok, rules}` |
+
+## Session routines
+
+| call | body | does |
+|---|---|---|
+| `GET /api/routines` | — | `{start, end, actions: [[template, description]], state}` |
+| `PUT /api/routines` | `{start?, end?}` | save routine text |
+| `POST /api/routines/run` | `{name: start\|end, text?}` | run the saved routine, or `text` as an unsaved test run (409 while one runs) |
+
+Progress is in `state.routine` (pushed over the socket).
+
+## Startup manager and GoXLR
+
+| call | does |
+|---|---|
+| `GET /api/launcher` | the launcher snapshot (cached 5 s) |
+| `POST /api/launcher/start` | run the helpers now |
+| `GET /api/goxlr/ui` | `{url, connected}` — where *this* client can reach the GoXLR Utility's web UI (LAN address for a phone) |
+
+## Engine
+
+| call | does |
+|---|---|
+| `POST /api/gate/learn` | measure the room for 3 s and set the gate threshold |
+| `POST /api/test-tone` | 1 s of pink noise to Discord |
+| `POST /api/engine/restart` | full engine restart |
+| `POST /api/undo/{token}` | restore a deleted preset / sound / scene (`{ok, restored}`; 404 expired — tokens live 45 s) |
+
+## Presets
+
+| call | body | does |
+|---|---|---|
+| `GET /api/presets` | — | `{presets: [...], groups: [...]}` — each preset: `id, name, group, group_id, color, icon, favourite, custom, modified, fade_ms, intensity, chain, nodes: [{type, label, params: [{name, label, min, max, step, unit, curve, options, value}]}], has_spectral` |
+| `POST /api/presets` | `{from: pid, name}` | *Save as new*: a custom copy with the current live parameters; `{ok, id}` |
+| `PUT /api/presets/{pid}` | `{params?: [{node, name, value}], intensity?, commit?, favourite?, color?, icon?, group?, fade_ms?, name?, save?}` | live parameter changes (not persisted until `save: true`), and the side data (persisted at once). `commit: true` with `intensity` tells other clients to refresh. 400 for a bad colour/icon/empty group. |
+| `POST /api/presets/{pid}/move` | `{before?: pid, delta?: ±n}` | reorder |
+| `POST /api/presets/group-rename` | `{from, to}` | rename a group |
+| `DELETE /api/presets/{pid}` | — | custom presets only; `{ok, undo: token}` |
+| `POST /api/presets/{pid}/reset` | — | built-ins only: back to factory sound |
+
+Colours: `azure teal indigo violet magenta crimson ember amber moss
+steel`. Icons: see `ICONS` in `app/engine/presets.py`.
+
+## Sounds
+
+| call | body | does |
+|---|---|---|
+| `GET /api/sounds` | — | `{sounds: [meta...], categories}` |
+| `POST /api/sounds` | multipart `files` | import; `{ok, imported: [meta], errors: [{file, error}]}` |
+| `PUT /api/sounds/{sid}` | `{name?, category?, gain_db?, favourite?, retrigger?: overlap\|restart, color?, icon?, loop?, fade_out_ms?, trim?: [start, end], retrim?: true}` | edit; `trim`/`retrim` re-process the clip from the original |
+| `POST /api/sounds/{sid}/move` | `{before?, delta?}` | reorder |
+| `POST /api/sounds/category-rename` | `{from, to}` | `{ok, moved}` |
+| `DELETE /api/sounds/{sid}` | — | `{ok, undo}` — files are purged when the undo expires |
+
+Sound meta: `id, name, category, gain_db, favourite, color, icon,
+retrigger, loop, fade_out_ms, orig, added, orig_duration, trim_start,
+trim_end, auto_trim, duration, lufs, norm_db, peaks[200], peaks_full[200]`.
+
+## Scenes CRUD
+
+| call | body | does |
+|---|---|---|
+| `GET /api/scenes` | — | `{scenes: [{id, name, color, icon, preset, sounds, fade_ms, playlist, playlist_name, created}]}` |
+| `POST /api/scenes` | `{name, preset?, sounds?, fade_ms?, color?, icon?, playlist?, playlist_name?}` | create; `{ok, scene}` |
+| `PUT /api/scenes/{sid}` | same fields | update |
+| `POST /api/scenes/{sid}/move` | `{before?, delta?}` | reorder |
+| `DELETE /api/scenes/{sid}` | — | `{ok, undo}` |
+
+## Devices and settings
+
+`GET /api/devices` — `{capture: [...], playback: [...], current: {role:
+{name, state, attempts}}}` (WASAPI endpoints: `index, name,
+max_input_channels, max_output_channels, default_samplerate`).
+
+`GET /api/settings` — settings with tokens masked.
+
+`PUT /api/settings` — any subset of (see `settings.md` for values):
+
+```
+profile: low | balanced | safe            sets block_size / safe_mode / exclusive together
+devices: {capture?, broadcast?, monitor?}  name or null = auto           -> engine restart
+block_size, safe_mode, exclusive                                          -> engine restart
+crossfade_ms, morph_ms, preview_mode, notify_corrections, autostart
+gains: {broadcast_voice?, broadcast_sounds?, monitor_voice?, monitor_sounds?}
+gate: {enabled?, threshold_db?, attack_ms?, hold_ms?, release_ms?, floor_db?}
+music: {device?, duck_enabled?, duck_db?, duck_threshold_db?, monitor?, monitor_db?, monitor_mute?}   (token is ignored: pairing sets it)
+discord: {token?, enabled?, gain_db?, follow_user_id?, channel_id?, bitrate_kbps?}
+goxlr: {enabled?, fader_channel?, sync_volume?, sync_mute?}
+launcher: {goxlr?, ytmusic?, close_goxlr_ui?, goxlr_path?, ytmusic_path?}
+hotkeys: {enabled?, bindings?: [{combo, action}]}                        400 on a bad binding
+```
+
+Answer: `{ok, restarting}`.
+
+## Backup and restore
+
+`GET /api/backup` — a zip download (`hellrider-backup-<stamp>.zip`) of
+`presets_user.json`, `sounds.json`, `settings.json`, `scenes.json`,
+`routines.json`, `mixer.json`, `music_recent.json`, `dm_sample.wav` and
+the sounds folder.
+`POST /api/restore` — multipart with the zip; `{ok, files, restarting}`
+(400 if it is not a Hellrider backup).
+
+## Triggers
+
+Plain-text GET endpoints; `GET /api/trigger-map` prints the full list
+with labels for every current voice, sound and scene.
+
+```
+/trigger/bypass[?fade=ms]                 No filter
+/trigger/preset/{pid}[?fade=ms]           activate a voice
+/trigger/preset/{pid}/hold/down           push-to-voice press ...
+/trigger/preset/{pid}/hold/up             ... and release
+/trigger/scene/{sid}                      fire a scene
+/trigger/sound/{sid}                      play a sound
+/trigger/sounds/stop-all                  STOP ALL
+/trigger/preview/on | off | toggle         PREVIEW
+/trigger/morph/on | off | toggle          MORPH
+/trigger/gate/on | off | toggle           the noise gate
+/trigger/music/play | pause | toggle | next | previous
+/trigger/bot/on | off | join | leave | toggle    the Discord music bot
+/trigger/volume/{target}?delta=±1 | ?to=-6     ride a level (also &seq= &n= &pt=, for the log)
+/trigger/engine/restart                   reopen the three devices
+/trigger/session/start | end              run a routine ("busy" if one is running)
+/trigger/state                            JSON: everything a controller lights its keys with
+```
+
+The toggles answer with the state they left behind (`on` / `off`), and
+`/trigger/volume/...` with the new value, so a controller can light its own
+key from the reply instead of asking again.
+
+`volume` targets are the four `gains` keys (`monitor_voice`,
+`monitor_sounds`, `broadcast_voice`, `broadcast_sounds`, ±dB, clamped to
+−24…+12) plus `music`, which is deliberately the same slider the music
+strip shows: Hellrider's own level in dB while Hellrider mixes the music
+into your headphones, and YouTube Music's own volume in percent otherwise.
+The change applies at once; `data\settings.json` is written two seconds
+after the knob stops, not once per detent.
+
+**Every detent counts, in order** (`app/dial.py`). A knob's delta is added
+to the last value *asked for*, under a lock - not to a fresh reading -
+because twenty detents arrive in well under a second and YouTube Music's
+volume, as Hellrider knows it, is only as new as its last poll (once a
+second while playing). Adding each detent to that reading is what once made
+twenty clicks move the music by two.
+
+When is the reading the truth again? Not after a fixed time: YouTube Music
+was measured taking a volume at once and still *reporting* the old one five
+seconds later. So Hellrider keeps its own value until the reading shows what
+was actually written. A reading that is only the value from before the
+spin, or one of Hellrider's own earlier writes, has simply not caught up; any
+other value means somebody changed it elsewhere, and that wins at once
+(after 15 s the reading is believed regardless).
+
+YouTube Music is written at most every 0.35 s, always with the latest total,
+one write at a time, the gap counted from the start of the previous one -
+its companion server refuses a burst ("Rate limit exceeded, retry in 1
+second"), and a refused write is sent again after the wait it asks for (five
+tries, then it waits for the next detent). Hellrider's own levels are read
+and written inside one lock.
+
+`seq`, `n` and `pt` are optional and only for the log: which detents a
+request carries, how many, and when the first one was turned (ms since
+1970). **`logs\dial.log`** has a line, with milliseconds, for each request
+as it *arrives* (`recv`, including how long ago the plugin saw the detent),
+for what it was *added to* (`apply`, and whether the base was the own target
+or a reading), and for what actually *reached* the target (`write`, or
+`FAILED` with the reason).
+
+`/trigger/bot/...` goes through the routine runner, so a key does exactly
+what a routine's `bot join` line does - power on first if it has to, then
+into the channel you are in.
+
+`hold/down` remembers the voice that was active and `hold/up` puts it back
+(dry, if there was none), so a held key can be used in the middle of a
+scene. A `hold/up` for a voice that something else has since replaced does
+nothing. Both take `?fade=ms`.
+
+Every `/trigger/...` answer, and the `GET /api/presets`, `/api/sounds` and
+`/api/scenes` listings, carry `Access-Control-Allow-Origin: *` — a deck
+plugin or a page on the LAN is a different origin and otherwise could not
+read the answer. No other endpoint does.
+
+## Logs and misc
+
+| call | does |
+|---|---|
+| `GET /api/logs/tail?n=200` | `{lines}` — the last lines from memory (≤ 400) |
+| `GET /logs/hellrider.log[?download=1][&tail_kb=N]` | the log file as text |
+| `GET /api/session?n=200` | `{events: [{t, kind, label, detail}]}` — this session's voice/sound/scene events (≤ 1000) |
+| `GET /logs/session.log` | the session log file |
+| `GET /qr.png` | the phone QR |
+| `GET /` | the UI (`Cache-Control: no-cache`; assets are versioned by mtime) |
+| `/static/*` | assets |
+
+## WebSocket `/ws`
+
+Server → client, JSON, one object per message:
+
+```
+{"t": "state",   "data": <GET /api/state>}                     on every state change
+{"t": "music",   "data": <YouTube Music snapshot + "bot">}     on every change
+{"t": "meters",  "input": {rms, peak, clip}, "broadcast": {...}, "gate": {enabled, open, gain_db, level_db, threshold_db},
+                 "music": <music_tap>, "voices": [playing], "health": {underruns, overflows, corrections}}   20 Hz
+{"t": "mixer",   "data": <GET /api/mixer>}                     Mixer-tab clients only, on change
+{"t": "error" | "warning" | "info", "message": "…"}            toasts
+```
+
+Client → server: `{"meters": false}` pauses the meter frames for this
+client (a hidden tab), `{"meters": true}` resumes; `{"mixer": true}`
+subscribes to mixer snapshots (an immediate one is sent), `{"mixer":
+false}` unsubscribes. Anything else is ignored.
+
+
+Restarts: `POST /api/discord/restart` logs the bot out and in again and sends
+it back into its channel (409 without a token). `POST /api/app/restart` quits
+Hellrider - window, tray, bot, audio - and starts it again with the same
+arguments; the bot's channel is handed over in `data\restart.json` (read once,
+within 120 s).

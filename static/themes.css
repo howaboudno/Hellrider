@@ -1,0 +1,295 @@
+/* Hellrider - themes: a colour palette (html[data-theme]) and a style
+   (html[data-style]), chosen in Settings > Theme, per device. Any palette works
+   with any style: the palettes set the --p-* colours, the styles turn those into
+   the surface tokens (--card, --ctl, --row, ...) that style.css paints with.
+
+   --p-bg ground   --p-surf surface   --p-line raised surface, track
+   --p-text/--p-text2   --p-acc accent, active routing   --p-warn solo, headroom
+   --p-mute mute, clip, record   --p-safe/--p-vuw/--p-peak level meters          */
+
+/* ============================================================ palettes */
+
+:root, html[data-theme="styx"] {
+  --p-bg: #0f1115; --p-surf: #1a1e24; --p-line: #2b313b; --p-text: #f3f4f6; --p-text2: #9ca3af;
+  --p-acc: #38bdf8; --p-warn: #f59e0b; --p-mute: #ef4444; --p-safe: #10b981; --p-vuw: #f59e0b; --p-peak: #ef4444;
+  /* dark or light */
+  --live-l: .75; --rail-l: .72; --on-live-l: .20; --on-live-c: .35; --acc-l: .80; --k: 1;
+  --card-l: .34; --card2-l: .42; --card-mix: 34%; --shade: 0 0 0;
+  --well: rgb(0 0 0 / .28); --hover: rgb(255 255 255 / .12); --track: rgb(0 0 0 / .32); --lamp: #66717f;
+  color-scheme: dark;
+}
+html[data-theme="engine"] {
+  --p-bg: #1e1b18; --p-surf: #2e2924; --p-line: #423b34; --p-text: #ede8e2; --p-text2: #a89f95;
+  --p-acc: #2a8c82; --p-warn: #d99b26; --p-mute: #e05a2b; --p-safe: #4ade80; --p-vuw: #d99b26; --p-peak: #e05a2b;
+  --live-l: .66; --k: .85;
+}
+html[data-theme="ichor"] {
+  --p-bg: #0b0914; --p-surf: #17132b; --p-line: #282147; --p-text: #f8fafc; --p-text2: #94a3b8;
+  --p-acc: #00f0ff; --p-warn: #facc15; --p-mute: #ff2a85; --p-safe: #b8ff00; --p-vuw: #facc15; --p-peak: #ff2a85;
+  --live-l: .80; --k: 1.35;
+}
+html[data-theme="adamantine"] {
+  --p-bg: #141414; --p-surf: #242424; --p-line: #383838; --p-text: #ffffff; --p-text2: #a3a3a3;
+  --p-acc: #3b82f6; --p-warn: #facc15; --p-mute: #f97316; --p-safe: #22c55e; --p-vuw: #facc15; --p-peak: #ef4444;
+  --live-l: .68; --card-mix: 8%;
+}
+html[data-theme="elturel"] {
+  --p-bg: #f4f5f7; --p-surf: #ffffff; --p-line: #d1d5db; --p-text: #111827; --p-text2: #4b5563;
+  --p-acc: #2563eb; --p-warn: #d97706; --p-mute: #dc2626; --p-safe: #16a34a; --p-vuw: #d97706; --p-peak: #dc2626;
+  --live-l: .50; --rail-l: .62; --on-live-l: .99; --on-live-c: .02; --acc-l: .44;
+  --card-l: .90; --card2-l: .86; --card-mix: 46%; --shade: 60 72 96;
+  --well: rgb(40 55 80 / .09); --hover: rgb(20 30 50 / .08); --track: rgb(40 55 80 / .22); --lamp: #8b95a3;
+  color-scheme: light;
+}
+/* the three from before */
+html[data-theme="midnight"] {
+  --p-bg: #1a2230; --p-surf: #263142; --p-line: #3a4960; --p-text: #f4f7fb; --p-text2: #aab8c7;
+  --p-acc: oklch(.72 .128 236); --p-warn: oklch(.72 .142 87); --p-mute: oklch(.72 .175 18); --p-safe: #3fc97a; --p-vuw: #e8b13f; --p-peak: #ef4a5e;
+  --card-mix: 60%;
+}
+html[data-theme="avernus"] {
+  --p-bg: #26161a; --p-surf: #3b2327; --p-line: #57353b; --p-text: #fbf3ee; --p-text2: #c8ada3;
+  --p-acc: oklch(.72 .16 45); --p-warn: oklch(.76 .14 80); --p-mute: oklch(.64 .21 20); --p-safe: #3fc97a; --p-vuw: #e8b13f; --p-peak: #ef4a5e;
+  --card-mix: 40%;
+}
+html[data-theme="graphite"] {
+  --p-bg: #202225; --p-surf: #303438; --p-line: #474d54; --p-text: #f5f6f7; --p-text2: #adb4bc;
+  --p-acc: oklch(.72 .128 236); --p-warn: oklch(.72 .142 87); --p-mute: oklch(.72 .175 18); --p-safe: #3fc97a; --p-vuw: #e8b13f; --p-peak: #ef4a5e;
+  --k: .38;
+}
+
+/* the palette's own colours take the places of the four that carry meaning */
+[data-color="azure"], :root { --c1: oklch(from var(--p-acc) .50 min(c, .20) h);  --c2: oklch(from var(--p-acc) .72 min(c, .19) h); }
+[data-color="crimson"]      { --c1: oklch(from var(--p-mute) .50 min(c, .20) h); --c2: oklch(from var(--p-mute) .72 min(c, .19) h); }
+[data-color="amber"]        { --c1: oklch(from var(--p-warn) .50 min(c, .13) h); --c2: oklch(from var(--p-warn) .74 min(c, .17) h); }
+[data-color="moss"]         { --c1: oklch(from var(--p-safe) .50 min(c, .13) h); --c2: oklch(from var(--p-safe) .72 min(c, .17) h); }
+.toast         { --c1: oklch(.50 .047 255); --c2: oklch(.72 .043 251); }
+.toast.ok      { --c1: oklch(from var(--p-safe) .50 min(c, .13) h); --c2: oklch(from var(--p-safe) .74 min(c, .17) h); }
+.toast.warning { --c1: oklch(from var(--p-warn) .50 min(c, .13) h); --c2: oklch(from var(--p-warn) .76 min(c, .17) h); }
+.toast.error   { --c1: oklch(from var(--p-mute) .50 min(c, .20) h); --c2: oklch(from var(--p-mute) .72 min(c, .19) h); }
+
+:root {
+  --text: var(--p-text); --text2: color-mix(in oklab, var(--p-text) 45%, var(--p-text2)); --dim: color-mix(in oklab, var(--p-text) 15%, var(--p-text2));
+  --ground: var(--p-bg); --ground2: color-mix(in oklab, var(--p-bg) 45%, var(--p-surf)); --bar: var(--ground2);
+  --surf: var(--p-surf); --surf2: color-mix(in oklab, var(--p-surf) 50%, var(--p-line)); --surf3: var(--p-line);
+  --line: color-mix(in oklab, var(--p-text) 12%, transparent); --line2: color-mix(in oklab, var(--p-text) 24%, transparent); --line3: color-mix(in oklab, var(--p-text) 34%, transparent);
+  --ok: oklch(from var(--p-safe) var(--acc-l) min(c, .16) h); --warn: oklch(from var(--p-warn) var(--acc-l) min(c, .14) h); --err: oklch(from var(--p-mute) var(--acc-l) min(c, .15) h);
+  --mute-fill: oklch(from var(--p-mute) var(--live-l) min(c, .20) h); --on-mute: oklch(from var(--p-mute) var(--on-live-l) calc(c * .3 * var(--on-live-c)) h);
+}
+
+/* ============================================================ every style: what a colour is made into */
+
+:root, [data-color], .toast {
+  --tint:    oklch(from var(--c2) var(--acc-l) min(c, .14) h);              /* coloured text and icons on cards */
+  --live:    oklch(from var(--c2) var(--live-l) calc(c * 1.05) h);          /* on air */
+  --on-live: oklch(from var(--c1) var(--on-live-l) calc(c * var(--on-live-c)) h);
+  --ink:     oklch(from var(--c1) .20 calc(c * .35) h);
+  --ink2:    oklch(from var(--c1) .27 calc(c * .40) h);
+  --ink3:    oklch(from var(--c1) .30 calc(c * .40) h);
+  --sel:     oklch(from var(--c2) .945 calc(c * .22 * var(--k)) h);
+  --rail: oklch(from var(--c2) var(--rail-l) calc(c * 1.05) h);
+}
+
+/* ============================================================ claymorphism (and the default)
+   Coloured pastel clay: two inner shadows and a drop shadow. */
+
+:root, [data-color], .toast {
+  --ctl:  oklch(from var(--c2) .775 calc(c * .52 * var(--k)) h);
+  --ctl-mid: oklch(from var(--c2) .715 calc(c * .50 * var(--k)) h);
+  --ctl-off: oklch(from var(--c2) .58 calc(c * .36 * var(--k)) h);
+  --fav:  oklch(from var(--c2) .84 calc(c * .62 * var(--k)) h);
+  --row: var(--ctl); --on-ctl: var(--ink); --on-ctl2: var(--ink2); --on-ctl3: var(--ink3); --rail-ctl: var(--c1); --wave: var(--c1);
+  --ok-ctl: oklch(.36 .10 152); --warn-ctl: oklch(.38 .09 70); --err-ctl: oklch(.38 .15 22);
+  --selbg: var(--sel); --on-sel: var(--ink); --bar-sel: var(--c1);
+  --card:  color-mix(in oklab, oklch(from var(--c1) var(--card-l) calc(c * .42 * var(--k)) h) var(--card-mix), var(--surf));
+  --card2: color-mix(in oklab, oklch(from var(--c1) var(--card2-l) calc(c * .42 * var(--k)) h) var(--card-mix), var(--surf2));
+  --cap: rgb(255 255 255 / .34); --cap-fav: rgb(255 255 255 / .55); --cap-live: var(--sel); --cap-ink: var(--ink);
+  --field: oklch(from var(--c2) .88 calc(c * .18 * var(--k)) h); --on-field: var(--ink); --field-dim: oklch(from var(--c1) .38 calc(c * .4) h);
+  --thumb: radial-gradient(circle, var(--c1) 0 4px, var(--sel) 5px);
+  --sh: oklch(from var(--c1) .12 calc(c * .22) h / .50); --in: oklch(from var(--c1) .30 calc(c * .55) h / .34); --in2: oklch(from var(--c1) .26 calc(c * .55) h / .56);
+  --ctl-sh:    0 9px 16px var(--sh), inset 0 -7px 12px var(--in),  inset 0 6px 10px rgb(255 255 255 / .42);
+  --ctl-hover: 0 12px 20px var(--sh), inset 0 -10px 16px var(--in2), inset 0 8px 12px rgb(255 255 255 / .50);
+  --ctl-press: 0 3px 7px var(--sh), inset 0 -4px 14px var(--in2), inset 0 9px 14px var(--in2);
+  --row-sh: var(--ctl-sh);
+  --sm-sh:    0 5px 9px var(--sh), inset 0 -4px 7px var(--in),  inset 0 3px 6px rgb(255 255 255 / .42);
+  --sm-hover: 0 7px 12px var(--sh), inset 0 -6px 9px var(--in2), inset 0 5px 7px rgb(255 255 255 / .50);
+  --sm-press: 0 2px 4px var(--sh), inset 0 -2px 8px var(--in2), inset 0 5px 8px var(--in2);
+  --sel-sh: var(--sm-press);
+  --live-sh: var(--ctl-sh), inset 0 0 0 3px var(--sel);
+  --field-sh: inset 0 4px 8px var(--in2), inset 0 -3px 6px rgb(255 255 255 / .45);
+  --card-sh: 0 22px 40px rgb(var(--shade) / .40), inset 0 -10px 20px rgb(var(--shade) / .20), inset 0 8px 16px rgb(255 255 255 / .07);
+  --well-sh: inset 0 4px 9px rgb(var(--shade) / .34), inset 0 -2px 5px rgb(255 255 255 / .06);
+  --thumb-sh: 0 4px 7px rgb(0 0 0 / .42), inset 0 -4px 6px var(--in), inset 0 3px 4px rgb(255 255 255 / .6);
+  --track-sh: inset 0 3px 5px rgb(var(--shade) / .34);
+  --bar-sh: 0 14px 28px rgb(var(--shade) / .4), inset 0 -8px 16px rgb(var(--shade) / .18);
+  --knob: oklch(from var(--ctl) .74 calc(c * .5) h);
+}
+html[data-style="clay"][data-theme="elturel"], html[data-style="clay"][data-theme="elturel"] :is([data-color], .toast) {
+  --ctl: oklch(from var(--c2) .83 calc(c * .52) h); --ctl-mid: oklch(from var(--c2) .80 calc(c * .42) h); --fav: oklch(from var(--c2) .78 calc(c * .75) h);
+  --sh: oklch(from var(--c1) .35 calc(c * .5) h / .26); --in: oklch(from var(--c1) .45 calc(c * .7) h / .22); --in2: oklch(from var(--c1) .40 calc(c * .7) h / .38);
+}
+
+/* ============================================================ neumorphism
+   One matte colour; only light and shadow make the shapes. */
+
+html[data-style="neu"] {
+  --base: color-mix(in oklab, var(--p-surf) 72%, var(--p-line));
+  --hi: color-mix(in oklab, var(--base), white 10%); --lo: color-mix(in oklab, var(--base), black 52%);
+  --ground: var(--base); --ground2: var(--base); --bar: var(--base); --surf: var(--base); --surf2: var(--base);
+  --well: var(--base); --track: var(--base); --acc-l: .83;
+}
+html[data-style="neu"][data-theme="elturel"] { --base: color-mix(in oklab, var(--p-bg) 55%, var(--p-line)); --hi: #fff; --lo: #b4bac6; --acc-l: .42; }
+html[data-style="neu"], html[data-style="neu"] :is([data-color], .toast) {
+  --ctl: var(--base); --ctl-mid: var(--base); --ctl-off: var(--base); --fav: var(--base); --row: var(--base); --card: var(--base); --card2: var(--base);
+  --on-ctl: var(--p-text); --on-ctl2: color-mix(in oklab, var(--p-text) 60%, var(--p-text2)); --on-ctl3: color-mix(in oklab, var(--p-text) 35%, var(--p-text2));
+  --rail-ctl: var(--rail); --wave: var(--tint); --ok-ctl: var(--ok); --warn-ctl: var(--warn); --err-ctl: var(--err);
+  --selbg: var(--base); --on-sel: var(--tint); --bar-sel: var(--tint);
+  --cap: transparent; --cap-fav: var(--live); --cap-live: var(--on-live); --cap-ink: var(--tint);
+  --field: var(--base); --on-field: var(--p-text); --field-dim: color-mix(in oklab, var(--p-text) 35%, var(--p-text2)); --knob: var(--p-text2);
+  --thumb: radial-gradient(circle, var(--live) 0 5px, var(--base) 6px);
+  --ctl-sh: -4px -4px 9px var(--hi), 5px 5px 10px var(--lo);
+  --ctl-hover: -5px -5px 12px var(--hi), 7px 7px 14px var(--lo);
+  --ctl-press: inset -4px -4px 8px var(--hi), inset 4px 4px 9px var(--lo);
+  --row-sh: var(--ctl-sh);
+  --sm-sh: -3px -3px 6px var(--hi), 3px 3px 7px var(--lo);
+  --sm-hover: -4px -4px 8px var(--hi), 5px 5px 9px var(--lo);
+  --sm-press: inset -3px -3px 6px var(--hi), inset 3px 3px 6px var(--lo);
+  --sel-sh: var(--sm-press); --live-sh: var(--ctl-sh);
+  --field-sh: inset -3px -3px 6px var(--hi), inset 4px 4px 8px var(--lo); --well-sh: var(--field-sh); --track-sh: inset -1px -1px 3px var(--hi), inset 2px 2px 4px var(--lo);
+  --card-sh: -8px -8px 18px var(--hi), 9px 9px 20px var(--lo);
+  --thumb-sh: -2px -2px 4px var(--hi), 3px 3px 6px var(--lo); --bar-sh: 0 10px 22px var(--lo);
+}
+html[data-style="neu"] .editor { box-shadow: var(--field-sh); }
+html[data-style="neu"] .ed-section { background: none; }
+html[data-style="neu"] .panel-rail { box-shadow: none; }
+html[data-style="neu"] :is(.chip, .mx-chip:not(.on), .mx-cap, .np-cap) { background: var(--base); box-shadow: var(--sm-press); }
+html[data-style="neu"] .chip.dur { box-shadow: none; }
+html[data-style="neu"] .item-row.vivid:not(.active, .playing) .item-cap > svg { color: var(--on-live); }
+html[data-style="neu"] :is(.item-row.active .item-cap, .item-row.playing .item-cap, .pill.on .cap) > svg { color: var(--live); }
+
+/* ============================================================ glassmorphism
+   Frosted see-through panels over a vivid backdrop. */
+
+html[data-style="glass"] { --bg-l: .40; --bg-c: .9; --frost: rgb(255 255 255 / .12); --edge: rgb(255 255 255 / .25); --edge2: rgb(255 255 255 / .17); --scrim: 58%;
+  --text2: color-mix(in oklab, var(--p-text) 85%, var(--p-text2)); --dim: color-mix(in oklab, var(--p-text) 70%, var(--p-text2));
+  --fx: blur(16px) saturate(150%); --bar: color-mix(in oklab, var(--p-bg) 56%, transparent); --acc-l: .87; --well: rgb(0 0 0 / .24); --sheetbg: color-mix(in oklab, var(--p-surf) 80%, transparent); }
+html[data-style="glass"][data-theme="elturel"] { --bg-l: .85; --frost: rgb(255 255 255 / .5); --edge: rgb(255 255 255 / .85); --edge2: rgb(255 255 255 / .7); --acc-l: .37; --well: rgb(40 55 80 / .10);
+  --text2: #273244; --dim: #333f52; }
+html[data-style="glass"], html[data-style="glass"] :is([data-color], .toast) {
+  --card: color-mix(in oklab, color-mix(in oklab, var(--c1) 14%, var(--p-surf)) var(--scrim), transparent); --card2: var(--frost);
+  --ctl: color-mix(in oklab, var(--c2) 18%, var(--frost)); --ctl-mid: color-mix(in oklab, var(--c2) 12%, var(--frost)); --ctl-off: rgb(255 255 255 / .07); --row: var(--ctl);
+  --fav: color-mix(in oklab, var(--c1) 45%, var(--frost));
+  --on-ctl: var(--p-text); --on-ctl2: color-mix(in oklab, var(--p-text) 92%, var(--p-text2)); --on-ctl3: color-mix(in oklab, var(--p-text) 85%, var(--p-text2));
+  --rail-ctl: var(--rail); --wave: var(--tint); --ok-ctl: var(--ok); --warn-ctl: var(--warn); --err-ctl: var(--err);
+  --selbg: oklch(from var(--c2) .95 calc(c * .18) h / .92); --on-sel: var(--ink); --bar-sel: var(--c1);
+  --cap: rgb(0 0 0 / .20); --cap-fav: rgb(0 0 0 / .28); --cap-live: var(--sel); --cap-ink: var(--p-text);
+  --field: rgb(0 0 0 / .28); --on-field: var(--p-text); --field-dim: var(--dim); --knob: var(--sel);
+  --ring: inset 0 0 0 1px var(--edge2);
+  --ctl-sh: var(--ring), 0 6px 16px rgb(var(--shade) / .18); --ctl-hover: inset 0 0 0 1px var(--edge), 0 10px 24px rgb(var(--shade) / .28); --ctl-press: inset 0 0 0 1px var(--edge), inset 0 3px 10px rgb(var(--shade) / .3);
+  --row-sh: var(--ring); --sm-sh: var(--ctl-sh); --sm-hover: var(--ctl-hover); --sm-press: var(--ctl-press); --sel-sh: 0 4px 14px rgb(var(--shade) / .25);
+  --live-sh: inset 0 0 0 1px rgb(255 255 255 / .55), 0 8px 26px oklch(from var(--live) l c h / .35);
+  --field-sh: inset 0 0 0 1px var(--edge2); --well-sh: inset 0 0 0 1px var(--edge2); --track-sh: none;
+  --card-sh: 0 24px 60px rgb(var(--shade) / .30); --thumb-sh: 0 3px 8px rgb(0 0 0 / .35); --bar-sh: 0 18px 50px rgb(var(--shade) / .30);
+  --thumb: radial-gradient(circle, var(--c1) 0 3px, #fff 4px);
+}
+html[data-style="glass"][data-theme="elturel"], html[data-style="glass"][data-theme="elturel"] :is([data-color], .toast) { --cap: rgb(255 255 255 / .45); --cap-fav: rgb(255 255 255 / .6); --field: rgb(255 255 255 / .55); --ctl-off: rgb(255 255 255 / .3); --fav: color-mix(in oklab, var(--c2) 45%, var(--frost)); }
+html[data-style="glass"] body { background: none; }
+html[data-style="glass"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60vmax 50vmax at 8% 6%, oklch(from var(--p-acc) var(--bg-l) calc(c * var(--bg-c)) h), transparent 70%),
+    radial-gradient(55vmax 55vmax at 96% 28%, oklch(from var(--p-mute) var(--bg-l) calc(c * var(--bg-c)) h), transparent 70%),
+    radial-gradient(60vmax 50vmax at 72% 104%, oklch(from var(--p-warn) calc(var(--bg-l) - .02) calc(c * var(--bg-c)) h), transparent 68%),
+    radial-gradient(60vmax 55vmax at 12% 100%, oklch(from var(--p-acc) var(--bg-l) calc(c * var(--bg-c)) calc(h + 60)), transparent 70%),
+    oklch(from var(--p-acc) calc(var(--bg-l) - .16) calc(c * .55) calc(h + 30)); }
+html[data-style="glass"][data-theme="elturel"] body::before { background-color: #dfe6f5; }
+html[data-style="glass"] :is(.panel, .music, #topbar, .sheet, .pop) { -webkit-backdrop-filter: var(--fx); backdrop-filter: var(--fx); border: 1px solid var(--edge); }
+html[data-style="glass"] .sheet { border-width: 0 0 0 1px; background: var(--sheetbg); }
+html[data-style="glass"] #topbar { border-width: 0 0 1px; }
+html[data-style="glass"] .pop { background: var(--sheetbg); }
+html[data-style="glass"] .toast { background: color-mix(in oklab, color-mix(in oklab, var(--c1) 30%, var(--p-surf)) 86%, transparent); -webkit-backdrop-filter: var(--fx); backdrop-filter: var(--fx); }
+html[data-style="glass"] .segments { background: none; }
+html[data-style="glass"] .set-tabs { background: color-mix(in oklab, var(--p-surf) 94%, transparent); border-radius: 0 0 24px 24px; }
+html[data-style="glass"] .scrim { background: rgb(0 0 0 / .28); }
+html[data-style="glass"] .editor { border: 1px solid var(--edge2); box-shadow: none; }
+
+/* ============================================================ liquid glass
+   Content is solid. Only the controls are glass, floating above it: they bend
+   the light at their rim and dim or brighten what is under them to stay legible. */
+
+html[data-style="liquid"] { --lens: blur(10px) saturate(190%) brightness(.7) contrast(.8); --fill: rgb(255 255 255 / .10); --rim1: rgb(255 255 255 / .62); --rim2: rgb(255 255 255 / .30); --bar: color-mix(in oklab, var(--p-bg) 50%, transparent); }
+html[data-style="liquid"][data-theme="elturel"] { --lens: blur(10px) saturate(190%) brightness(1.18) contrast(.8); --fill: rgb(255 255 255 / .6); --rim1: rgb(255 255 255 / .95); --rim2: rgb(90 110 150 / .34); --bar: color-mix(in oklab, #fff 62%, transparent); }
+html[data-style="liquid"], html[data-style="liquid"] :is([data-color], .toast) {
+  --card: var(--p-surf); --card2: color-mix(in oklab, var(--p-surf) 60%, var(--p-line)); --row: color-mix(in oklab, color-mix(in oklab, var(--p-surf) 55%, var(--p-line)), var(--c2) 5%);
+  --fav: color-mix(in oklab, color-mix(in oklab, var(--p-surf) 55%, var(--p-line)), var(--c2) 20%);
+  --ctl: color-mix(in oklab, var(--c2) 18%, var(--fill)); --ctl-mid: color-mix(in oklab, var(--c2) 10%, var(--fill)); --ctl-off: var(--fill);
+  --on-ctl: var(--p-text); --on-ctl2: color-mix(in oklab, var(--p-text) 78%, var(--p-text2)); --on-ctl3: color-mix(in oklab, var(--p-text) 60%, var(--p-text2));
+  --rail-ctl: var(--rail); --wave: var(--tint); --ok-ctl: var(--ok); --warn-ctl: var(--warn); --err-ctl: var(--err);
+  --selbg: oklch(from var(--c2) .95 calc(c * .18) h / .92); --on-sel: var(--ink); --bar-sel: var(--c1);
+  --cap: color-mix(in oklab, var(--c2) 18%, transparent); --cap-fav: color-mix(in oklab, var(--c2) 30%, transparent); --cap-live: var(--sel); --cap-ink: var(--tint);
+  --field: color-mix(in oklab, var(--p-bg) 70%, var(--p-surf)); --on-field: var(--p-text); --field-dim: var(--dim); --knob: #fff;
+  --rim: inset 1.5px 1.5px 1px -1px var(--rim1), inset -1.5px -1.5px 1px -1px var(--rim2), inset 0 0 0 1px color-mix(in oklab, var(--rim2) 42%, transparent), inset 0 -8px 14px -10px var(--rim2);
+  --ctl-sh: var(--rim), 0 6px 18px rgb(var(--shade) / .26); --ctl-hover: var(--rim), inset 0 0 18px rgb(255 255 255 / .12), 0 9px 24px rgb(var(--shade) / .34); --ctl-press: var(--rim), inset 0 0 26px rgb(255 255 255 / .16);
+  --row-sh: none; --sm-sh: var(--ctl-sh); --sm-hover: var(--ctl-hover); --sm-press: var(--ctl-press); --sel-sh: var(--rim), 0 4px 12px rgb(var(--shade) / .26); --live-sh: none;
+  --field-sh: inset 0 0 0 1px var(--line2); --well-sh: none; --track-sh: none;
+  --card-sh: none; --thumb: rgb(255 255 255 / .94); --thumb-sh: 0 3px 9px rgb(0 0 0 / .40); --bar-sh: var(--rim), 0 14px 40px rgb(var(--shade) / .40);
+}
+html[data-style="liquid"] #topbar { inset: 8px 12px auto; border-radius: 34px; -webkit-backdrop-filter: var(--lens); backdrop-filter: var(--lens); }
+html[data-style="liquid"] #content { padding-top: calc(var(--tb-h) + 26px); }
+html[data-style="liquid"] .segments { top: calc(var(--tb-h) + 8px); background: none; }
+html[data-style="liquid"] .segments .seg { -webkit-backdrop-filter: var(--lens); backdrop-filter: var(--lens); }
+html[data-style="liquid"] .offline { border-radius: 22px; margin: 2px 0 0; }
+html[data-style="liquid"] :is(.toast, .pop) { -webkit-backdrop-filter: var(--lens); backdrop-filter: var(--lens); }
+html[data-style="liquid"] .toast { background: color-mix(in oklab, color-mix(in oklab, var(--c1) 34%, var(--p-surf)) 78%, transparent); }
+html[data-style="liquid"] .pop { background: color-mix(in oklab, var(--p-surf) 74%, transparent); box-shadow: var(--ctl-sh); }
+html[data-style="liquid"] .sheet { box-shadow: -18px 0 50px rgb(0 0 0 / .4); }
+html[data-style="liquid"] :is(.mini-pill, .apptab, .set-tab, .radio-pill, .pill, .seg) { border-radius: 999px; }
+html[data-style="liquid"] .mini-pill.primary { background: color-mix(in oklab, var(--live) 94%, transparent); box-shadow: var(--ctl-sh); }
+html[data-style="liquid"] :is(.item-row):hover { box-shadow: inset 0 0 0 1px var(--line3); }
+html[data-style="liquid"] :is(.item-row):active { box-shadow: inset 0 0 0 2px var(--line3); }
+html[data-style="liquid"] .hears:not(.live, .caution) { background: none; box-shadow: none; }
+@media (max-width: 899px) {
+  html[data-style="liquid"] #topbar { inset: 6px 6px auto; border-radius: 28px; padding: 10px; }
+  html[data-style="liquid"] body[data-app="hellrider"] #content { padding-top: calc(var(--tb-h) + 88px); }
+}
+
+/* see-through is optional: the system can say no, or not know how */
+@media (prefers-reduced-transparency: reduce) {
+  html:is([data-style="glass"], [data-style="liquid"]) { --bar: var(--p-surf); --scrim: 100%; --sheetbg: var(--p-surf); }
+  html:is([data-style="glass"], [data-style="liquid"]) :is(.panel, .music, #topbar, .sheet, .toast, .pop, .seg) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html:is([data-style="glass"], [data-style="liquid"]) :is(.pop, .set-tabs) { background: var(--p-surf); }
+  html:is([data-style="glass"], [data-style="liquid"]) .toast { background: color-mix(in oklab, var(--c1) 30%, var(--p-surf)); }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  html:is([data-style="glass"], [data-style="liquid"]) { --bar: var(--p-surf); --scrim: 96%; --sheetbg: var(--p-surf); }
+}
+
+/* ============================================================ the chooser (Settings > Theme) */
+
+.theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.theme-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 12px; text-align: left; border-radius: 24px;
+  background: var(--row); color: var(--on-ctl); box-shadow: var(--sm-sh); transition: box-shadow var(--fast), transform var(--fast); }
+.theme-card:hover { box-shadow: var(--sm-hover); }
+.theme-card:active { box-shadow: var(--sm-press); transform: translateY(2px); }
+.theme-card b { font-family: var(--chunky); font-size: 15px; font-weight: 700; padding: 0 6px; line-height: 1.2; }
+.theme-card small { display: block; font-size: 12px; font-weight: 500; padding: 0 6px; color: var(--on-ctl2); line-height: 1.3; margin-top: -5px; }
+.theme-card[aria-checked="true"] { outline: 3px solid var(--p-acc); outline-offset: 2px; }
+.theme-card[aria-checked="true"]::after { content: "\2713"; position: absolute; right: 12px; bottom: 12px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui; background: var(--p-acc); color: var(--p-bg); }
+.theme-card[aria-checked="true"] :is(b, small) { padding-right: 30px; }
+.theme-art { height: 62px; border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.theme-art i { display: block; width: 60px; height: 32px; border-radius: 16px; }
+.theme-art.clay { background: #2a3445; }
+.theme-art.clay i { background: #a5c9e8; box-shadow: 0 6px 10px rgb(0 0 0 / .4), inset 0 -5px 8px rgb(30 60 110 / .35), inset 0 4px 7px rgb(255 255 255 / .5); }
+.theme-art.clay i + i { background: #eab0b4; }
+.theme-art.neu { background: #262b33; }
+.theme-art.neu i { background: #262b33; box-shadow: -4px -4px 8px #363c46, 5px 5px 9px #13161a; }
+.theme-art.neu i + i { box-shadow: inset -3px -3px 6px #363c46, inset 4px 4px 7px #13161a; }
+.theme-art.glass { background: radial-gradient(circle at 15% 20%, #1f7fd0, transparent 60%), radial-gradient(circle at 85% 80%, #d0386a, transparent 60%), #4a2f8f; }
+.theme-art.glass i { width: 112px; height: 40px; border-radius: 14px; background: rgb(255 255 255 / .18); border: 1px solid rgb(255 255 255 / .4); }
+.theme-art.liquid { background: repeating-linear-gradient(90deg, #1d2129 0 22px, #2f6f9c 22px 44px, #b98a3c 44px 60px); }
+.theme-art.liquid i { width: 112px; height: 36px; border-radius: 18px; background: rgb(20 24 30 / .42); -webkit-backdrop-filter: blur(5px) saturate(180%); backdrop-filter: blur(5px) saturate(180%);
+  box-shadow: inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .8), inset -1.5px -1.5px 1px -1px rgb(255 255 255 / .5), 0 5px 12px rgb(0 0 0 / .35); }
+.theme-pal { height: 46px; border-radius: 14px; display: flex; align-items: center; gap: 7px; padding: 0 12px; background: var(--p-bg); box-shadow: inset 0 0 0 1px rgb(128 128 128 / .35); }
+.theme-pal::before { content: "Aa"; margin-right: auto; font: 700 15px var(--chunky); color: var(--p-text); }
+.theme-pal i { width: 17px; height: 17px; border-radius: 50%; background: var(--p-acc); }
+.theme-pal i:nth-child(1) { width: 26px; border-radius: 8px; background: var(--p-surf); box-shadow: inset 0 0 0 1px var(--p-line); }
+.theme-pal i:nth-child(3) { background: var(--p-warn); } .theme-pal i:nth-child(4) { background: var(--p-mute); } .theme-pal i:nth-child(5) { background: var(--p-safe); }

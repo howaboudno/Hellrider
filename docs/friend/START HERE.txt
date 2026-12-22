@@ -1,0 +1,43 @@
+HELLRIDER
+=========
+
+A voice changer, soundboard, music desk and mixer for Discord, in one window.
+It runs on your own PC. No account, and nothing is uploaded anywhere.
+
+Set aside about 30 minutes, most of it waiting.
+
+
+BEFORE UNZIPPING
+  Right-click the zip > Properties > tick "Unblock" > OK. Otherwise Windows
+  warns you about every file. Then unzip it somewhere it can stay, such as
+  C:\Hellrider. Not in Downloads, and not in OneDrive.
+
+
+THREE STEPS, ONCE
+
+  1. Install VB-Cable, the virtual microphone Discord will listen to:
+     https://vb-audio.com/Cable/
+     Unzip it, right-click VBCABLE_Setup_x64.exe > Run as administrator >
+     Install. Then RESTART THE PC.
+
+  2. In this folder: right-click install.bat > Run as administrator.
+     It offers to install Python 3.13 if you do not have it, and takes a
+     few minutes. At the end it lists what is still missing.
+
+  3. Double-click Hellrider on your desktop.
+
+Then open docs\setup.md (Notepad will do) and carry on from step 4: Discord,
+the GoXLR and music. Without it, nobody in Discord hears you through
+Hellrider.
+
+
+DAY TO DAY
+  Start it with the Hellrider icon on the desktop. Closing the window leaves
+  it running. To stop it: right-click the d20 next to the clock > Quit.
+
+
+A NEWER VERSION, LATER
+  Unblock and unzip it where you want Hellrider to live, then double-click
+  its update.bat. Your voices, sounds and settings come along; the old
+  folder stays as it was, so delete it once the new version works.
+  It also removes Hellrider Lite, if that is on the PC.

@@ -1,0 +1,400 @@
+{
+  "Author": "Hellrider",
+  "Name": "Hellrider",
+  "Description": "The whole Hellrider desk on your keys: voices (held or tapped), sounds, scenes, MORPH, PREVIEW, the gate, music, your playlists, the session routines, the Discord bot and the levels - each key lit by what Hellrider is actually doing.",
+  "Icon": "assets/icons/plugin.png",
+  "Category": "Hellrider",
+  "CategoryIcon": "assets/icons/category.png",
+  "Version": "1.9.0",
+  "UUID": "com.hellrider.ulanzideck.desk",
+  "Type": "JavaScript",
+  "CodePath": "plugin/app.html",
+  "PrivateAPI": true,
+  "SupportedInMultiActions": false,
+  "Actions": [
+    {
+      "Name": "Voice (hold)",
+      "Icon": "assets/icons/hold.png",
+      "PropertyInspectorPath": "property-inspector/hold/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Ready",
+          "Image": "assets/icons/hold.png"
+        },
+        {
+          "Name": "Live",
+          "Image": "assets/icons/hold_live.png"
+        }
+      ],
+      "Tooltip": "Wear the voice while the key is held, drop back on release",
+      "UUID": "com.hellrider.ulanzideck.desk.hold",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Voice (tap)",
+      "Icon": "assets/icons/voice.png",
+      "PropertyInspectorPath": "property-inspector/voice/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "assets/icons/voice.png"
+        },
+        {
+          "Name": "Active",
+          "Image": "assets/icons/voice_live.png"
+        }
+      ],
+      "Tooltip": "Switch to a voice and stay there; lit while it is the one in use",
+      "UUID": "com.hellrider.ulanzideck.desk.voice",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Sound",
+      "Icon": "assets/icons/sound.png",
+      "PropertyInspectorPath": "property-inspector/sound/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Sound",
+          "Image": "assets/icons/sound.png"
+        },
+        {
+          "Name": "Playing",
+          "Image": "assets/icons/sound_live.png"
+        }
+      ],
+      "Tooltip": "Play a clip from the soundboard",
+      "UUID": "com.hellrider.ulanzideck.desk.sound",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Scene",
+      "Icon": "assets/icons/scene.png",
+      "PropertyInspectorPath": "property-inspector/scene/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Scene",
+          "Image": "assets/icons/scene.png"
+        }
+      ],
+      "Tooltip": "Trigger a scene",
+      "UUID": "com.hellrider.ulanzideck.desk.scene",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Your own voice",
+      "Icon": "assets/icons/bypass.png",
+      "PropertyInspectorPath": "property-inspector/bypass/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "assets/icons/bypass.png"
+        },
+        {
+          "Name": "Dry",
+          "Image": "assets/icons/bypass_live.png"
+        }
+      ],
+      "Tooltip": "Drop every effect and talk as yourself",
+      "UUID": "com.hellrider.ulanzideck.desk.bypass",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Stop all sounds",
+      "Icon": "assets/icons/stop.png",
+      "PropertyInspectorPath": "property-inspector/stop/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Stop",
+          "Image": "assets/icons/stop.png"
+        }
+      ],
+      "Tooltip": "Silence everything the soundboard is playing",
+      "UUID": "com.hellrider.ulanzideck.desk.stop",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "MORPH",
+      "Icon": "assets/icons/morph.png",
+      "PropertyInspectorPath": "property-inspector/morph/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "assets/icons/morph.png"
+        },
+        {
+          "Name": "On",
+          "Image": "assets/icons/morph_live.png"
+        }
+      ],
+      "Tooltip": "Long, slow crossfades between voices",
+      "UUID": "com.hellrider.ulanzideck.desk.morph",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "PREVIEW",
+      "Icon": "assets/icons/preview.png",
+      "PropertyInspectorPath": "property-inspector/preview/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "assets/icons/preview.png"
+        },
+        {
+          "Name": "On",
+          "Image": "assets/icons/preview_live.png"
+        }
+      ],
+      "Tooltip": "Hear yourself without sending it to Discord",
+      "UUID": "com.hellrider.ulanzideck.desk.preview",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Noise gate",
+      "Icon": "assets/icons/gate.png",
+      "PropertyInspectorPath": "property-inspector/gate/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "assets/icons/gate.png"
+        },
+        {
+          "Name": "On",
+          "Image": "assets/icons/gate_live.png"
+        }
+      ],
+      "Tooltip": "The gate that cuts the room between sentences",
+      "UUID": "com.hellrider.ulanzideck.desk.gate",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Music",
+      "Icon": "assets/icons/music.png",
+      "PropertyInspectorPath": "property-inspector/music/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Paused",
+          "Image": "assets/icons/music.png"
+        },
+        {
+          "Name": "Playing",
+          "Image": "assets/icons/music_live.png"
+        }
+      ],
+      "Tooltip": "Play / pause, next or previous in YouTube Music",
+      "UUID": "com.hellrider.ulanzideck.desk.music",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Playlist",
+      "Icon": "assets/icons/playlist.png",
+      "PropertyInspectorPath": "property-inspector/playlist/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Off",
+          "Image": "assets/icons/playlist.png"
+        },
+        {
+          "Name": "Playing",
+          "Image": "assets/icons/playlist_live.png"
+        }
+      ],
+      "Tooltip": "Play one of your YouTube Music playlists; lit while it is the one playing",
+      "UUID": "com.hellrider.ulanzideck.desk.playlist",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Now playing",
+      "Icon": "assets/icons/nowplaying.png",
+      "PropertyInspectorPath": "property-inspector/nowplaying/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Now playing",
+          "Image": "assets/icons/nowplaying.png"
+        }
+      ],
+      "Tooltip": "The track, the cover and what is next - made for the wide key",
+      "UUID": "com.hellrider.ulanzideck.desk.nowplaying",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Now playing (dial)",
+      "Icon": "assets/icons/nowdial.png",
+      "PropertyInspectorPath": "property-inspector/nowdial/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Now playing",
+          "Image": "assets/icons/nowdial.png"
+        }
+      ],
+      "Tooltip": "The track on the dial strip, with the knob riding the music",
+      "UUID": "com.hellrider.ulanzideck.desk.nowdial",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "$UA1"
+      }
+    },
+    {
+      "Name": "Session",
+      "Icon": "assets/icons/session.png",
+      "PropertyInspectorPath": "property-inspector/session/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Idle",
+          "Image": "assets/icons/session.png"
+        },
+        {
+          "Name": "Running",
+          "Image": "assets/icons/session_live.png"
+        }
+      ],
+      "Tooltip": "Run the Start or End D&D session routine",
+      "UUID": "com.hellrider.ulanzideck.desk.session",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Discord bot",
+      "Icon": "assets/icons/bot.png",
+      "PropertyInspectorPath": "property-inspector/bot/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Away",
+          "Image": "assets/icons/bot.png"
+        },
+        {
+          "Name": "Joined",
+          "Image": "assets/icons/bot_live.png"
+        }
+      ],
+      "Tooltip": "Bring the music bot into your voice channel, or send it away",
+      "UUID": "com.hellrider.ulanzideck.desk.bot",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    },
+    {
+      "Name": "Volume",
+      "Icon": "assets/icons/volume.png",
+      "PropertyInspectorPath": "property-inspector/volume/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Volume",
+          "Image": "assets/icons/volume.png"
+        }
+      ],
+      "Tooltip": "Ride a level: the music, your headphones, what Discord gets",
+      "UUID": "com.hellrider.ulanzideck.desk.volume",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ]
+    },
+    {
+      "Name": "Restart audio",
+      "Icon": "assets/icons/restart.png",
+      "PropertyInspectorPath": "property-inspector/restart/inspector.html",
+      "state": 0,
+      "States": [
+        {
+          "Name": "Restart",
+          "Image": "assets/icons/restart.png"
+        }
+      ],
+      "Tooltip": "Reopen the three audio devices (when something glitches)",
+      "UUID": "com.hellrider.ulanzideck.desk.restart",
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Controllers": [
+        "Keypad"
+      ]
+    }
+  ],
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "10.11"
+    }
+  ],
+  "Software": {
+    "MinVersion": "2.1.4"
+  }
+}

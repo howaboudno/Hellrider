@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,minimal-ui,viewport-fit=cover" />
+  <title>Hellrider Volume</title>
+  <link rel="stylesheet" href="../../libs/css/uspi.css">
+  <style>
+    #hr-status { display:block; padding: 2px 0 6px; font-size: 11px; color:#8a8f98; }
+    .hr-note { padding: 4px 0 8px; font-size: 11px; color:#8a8f98; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="uspi-wrapper hidden">
+    <form id="property-inspector">
+      <div class="uspi-item">
+        <div class="uspi-item-label">Level</div>
+        <select class="uspi-item-value select" name="target">
+          <option value="music">Music (what you hear)</option>
+          <option value="monitor_voice">Your voice in your headphones</option>
+          <option value="monitor_sounds">Sounds in your headphones</option>
+          <option value="broadcast_voice">Your voice to Discord</option>
+          <option value="broadcast_sounds">Sounds to Discord</option>
+        </select>
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Knob step</div>
+        <input class="uspi-item-value" name="step" type="text" placeholder="1">
+      </div>
+      <div class="uspi-item">
+        <div class="uspi-item-label">Speed-up</div>
+        <select class="uspi-item-value select" name="accel">
+          <option value="gentle">Gentle (up to 3x when spun fast)</option>
+          <option value="strong">Strong (up to 6x)</option>
+          <option value="off">Off (every detent is one step)</option>
+        </select>
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Key sets it to</div>
+        <input class="uspi-item-value" name="to" type="text" placeholder="0">
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Hellrider on</div>
+        <input class="uspi-item-value" name="host" type="text" placeholder="127.0.0.1">
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Port</div>
+        <input class="uspi-item-value" name="port" type="text" placeholder="8787">
+      </div>
+    </form>
+    <div class="hr-note">On a knob: turn to ride the level, push to jump to the set value, hold and turn for three times the step. Every detent counts, in order, however fast you turn; <b>Speed-up</b> makes a quick spin cover more ground than a slow one. On a key: one press sets it to that value. Music is in percent (YouTube Music's own volume) unless Hellrider mixes the music into your headphones, and then it is dB — the same rule the music strip follows.</div>
+  </div>
+
+  <script src="../../libs/js/constants.js"></script>
+  <script src="../../libs/js/eventEmitter.js"></script>
+  <script src="../../libs/js/timers.js"></script>
+  <script src="../../libs/js/utils.js"></script>
+  <script src="../../libs/js/ulanziApi.js"></script>
+  <script>const HR_KIND = "";</script>
+  <script src="../common.js"></script>
+</body>
+</html>

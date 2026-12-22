@@ -1,0 +1,24 @@
+HELLRIDER LITE — a voice changer, a soundboard and a volume mixer for Discord
+=============================================================================
+
+Three things to do, once. Twenty minutes, most of it waiting.
+
+  1. Install Python 3.13 (64-bit) from python.org — tick "Add python.exe
+     to PATH" on the first screen of the installer.
+
+  2. Install VB-CABLE (the free virtual cable Discord will listen to):
+     https://vb-audio.com/Cable/ — unzip it, right-click
+     VBCABLE_Setup_x64.exe, "Run as administrator", Install, then REBOOT.
+
+  3. Right-click install.bat in this folder and "Run as administrator".
+     It sets everything else up by itself.
+
+Then start it with run.bat, and follow docs\setup.md from step 4 to point
+Discord at it. That guide has pictures-in-words for every setting and a
+list of what to check if something is quiet.
+
+Day to day: double-click run.bat. Hellrider opens its own window and puts
+a d20 icon next to your clock; closing the window keeps it running, and
+the only way to stop it is that icon -> Quit.
+
+Nothing here talks to the internet: no account, no cloud, no telemetry.

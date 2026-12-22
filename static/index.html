@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#202a3a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Hellrider</title>
+<link rel="icon" type="image/png" href="/static/icon.png">
+<link rel="apple-touch-icon" href="/static/icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/themes.css">
+  <script>try{var d=document.documentElement.dataset;d.theme=localStorage.getItem("hr.theme")||"styx";d.style=localStorage.getItem("hr.style")||"clay";var z=localStorage.getItem("hr.text");if(z)document.documentElement.dataset.text=z;}catch(e){}</script>
+</head>
+<body>
+
+<header id="topbar">
+  <div class="tb-row tb-row1">
+    <button id="statusdot" class="dot dot-amber" title="Diagnostics" aria-label="Engine status and diagnostics"></button>
+    <div id="brand">HELLRIDER</div>
+    <div id="health" class="health" title="Audio health — tap for diagnostics" role="button" tabindex="0">
+      <span class="h-item" data-role="capture"><i></i><b>mic</b></span>
+      <span class="h-item" data-role="broadcast"><i></i><b>cable</b></span>
+      <span class="h-item" data-role="monitor"><i></i><b>phones</b></span>
+      <span class="h-item h-under" id="h-under"><i></i><b><span id="h-under-n">0</span> drops</b></span>
+      <span class="h-item" data-svc="goxlr"><i></i><b>goxlr</b></span>
+      <span class="h-item" data-svc="ytm"><i></i><b>music</b></span>
+      <span class="h-item" data-svc="bot"><i></i><b>bot</b></span>
+    </div>
+
+    <div id="hears" class="hears" data-color="steel" title="What is going out to Discord right now">
+      <span class="hears-label">Discord hears</span>
+      <span class="hears-main"><span class="ac-dot" aria-hidden="true"></span><span id="hears-text">No filter</span></span>
+      <span id="hears-sub" class="hears-sub hidden"></span>
+    </div>
+
+    <div id="meters">
+      <div class="meter-line"><span class="meter-tag">IN</span><canvas id="meter-in" width="440" height="18"></canvas><span id="gate-lamp" class="gate-lamp hidden" aria-label="Noise gate"></span></div>
+      <div class="meter-line"><span class="meter-tag">OUT</span><canvas id="meter-out" width="440" height="18"></canvas></div>
+    </div>
+    <div id="latency" class="latency" title="Delay this app adds, microphone to Discord"><span id="latency-ms">—</span><span class="latency-unit">ms</span></div>
+
+    <button id="gear" class="pill pill-icon" data-color="violet" title="Settings" aria-label="Settings">
+      <span class="cap"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7zm7.4-2.6c.05-.3.07-.6.07-.9s-.02-.6-.07-.9l2-1.6a.5.5 0 0 0 .12-.64l-1.9-3.3a.5.5 0 0 0-.6-.22l-2.37.95a7.3 7.3 0 0 0-1.55-.9l-.36-2.53A.5.5 0 0 0 14.25 2h-4.5a.5.5 0 0 0-.5.42l-.35 2.53c-.56.23-1.08.53-1.56.9l-2.36-.95a.5.5 0 0 0-.61.22l-1.9 3.3a.5.5 0 0 0 .12.64l2 1.6c-.04.3-.06.6-.06.9s.02.6.06.9l-2 1.6a.5.5 0 0 0-.12.64l1.9 3.3c.13.22.4.3.6.22l2.37-.95c.48.37 1 .67 1.56.9l.35 2.53c.04.24.25.42.5.42h4.5c.25 0 .46-.18.5-.42l.36-2.53c.55-.23 1.07-.53 1.55-.9l2.36.95c.22.08.48 0 .61-.22l1.9-3.3a.5.5 0 0 0-.12-.64l-2-1.6z"/></svg></span>
+    </button>
+  </div>
+
+  <div class="tb-row tb-row2">
+    <button id="bypass" class="pill pill-lg" data-color="steel" title="Back to your own voice  (Space)">
+      <span class="cap"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-4 4.9V20h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-4.1A5 5 0 0 1 7 11a1 1 0 1 1 2 0 3 3 0 0 0 6 0 1 1 0 1 1 2 0z"/></svg></span>
+      <span class="pill-body">
+        <span class="pill-title">NO FILTER</span>
+        <span class="pill-sub" id="bypass-sub">your own voice</span>
+      </span>
+    </button>
+
+    <button id="morph" class="pill" data-color="magenta" title="MORPH: every switch uses the long crossfade  (M)">
+      <span class="pill-body"><span class="pill-title">MORPH</span></span>
+      <span class="cap"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 17c4 0 5-10 9-10s5 10 9 10 M3 7c4 0 5 10 9 10s5-10 9-10"/></svg></span>
+    </button>
+
+    <button id="preview" class="pill" data-color="violet" title="Hear yourself in the headphones  (P)">
+      <span class="pill-body"><span class="pill-title">PREVIEW</span></span>
+      <span class="cap"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 0 0-9 9v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H5a7 7 0 0 1 14 0h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-5a9 9 0 0 0-9-9z"/></svg></span>
+    </button>
+
+    <button id="stopall" class="pill" data-color="crimson" title="Stop every playing sound  (Esc)">
+      <span class="pill-body"><span class="pill-title">STOP ALL</span></span>
+      <span class="cap"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect fill="currentColor" x="5" y="5" width="14" height="14" rx="3"/></svg></span>
+    </button>
+  </div>
+
+  <div id="offline" class="offline hidden">ENGINE OFFLINE — RECONNECTING</div>
+  <nav id="apptabs" class="apptabs" aria-label="Sections">
+    <button class="apptab on" data-app="music" data-color="crimson">Music</button>
+    <button class="apptab" data-app="mixer" data-color="teal">Mixer</button>
+    <button class="apptab" data-app="goxlr" data-color="amber">GoXLR</button>
+    <button class="apptab hidden" data-app="hellrider" data-color="azure">Voice changer</button>
+    <button class="apptab hidden" data-app="session" data-color="magenta">Session</button>
+    <button id="tabs-more" class="apptab tab-more" data-color="steel" title="Show or hide tabs" aria-label="Show or hide tabs" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm6 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm6 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z"/></svg></button>
+  </nav>
+</header>
+
+<nav id="segments" class="segments" aria-label="Panel">
+  <button class="seg seg-on" data-color="azure" data-tab="voices"><span>Voices</span><span id="count-voices" class="seg-count"></span></button>
+  <button class="seg" data-color="ember" data-tab="sounds"><span>Sounds</span><span id="count-sounds" class="seg-count"></span></button>
+  <button class="seg" data-color="magenta" data-tab="scenes"><span>Scenes</span><span id="count-scenes" class="seg-count"></span></button>
+</nav>
+
+<div id="content">
+<main id="main" class="apppage" data-app="hellrider">
+  <section id="panel-voices" class="panel" data-color="azure">
+    <div class="panel-head">
+      <span class="panel-rail" aria-hidden="true"></span>
+      <h2>Voices</h2>
+      <span class="panel-hint"><span id="mode-hint">tap to switch</span></span>
+    </div>
+    <div id="voice-list" class="list"></div>
+  </section>
+
+  <section id="panel-sounds" class="panel" data-color="ember">
+    <div class="panel-head">
+      <span class="panel-rail" aria-hidden="true"></span>
+      <h2>Soundboard</h2>
+      <button id="open-scenes" class="mini-pill" title="Show the scenes column  (S)">Scenes</button>
+      <button id="addsound" class="mini-pill">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M11 5a1 1 0 1 1 2 0v6h6a1 1 0 1 1 0 2h-6v6a1 1 0 1 1-2 0v-6H5a1 1 0 1 1 0-2h6z"/></svg>
+        Add sounds
+      </button>
+      <input id="file-input" type="file" multiple accept=".wav,.flac,.ogg,.mp3,audio/*" hidden>
+    </div>
+    <div id="nowplaying" class="nowplaying hidden" aria-label="Now playing"></div>
+    <div id="dropzone" class="dropzone hidden">Drop audio files to add them</div>
+    <div id="upload-progress" class="upload-progress hidden"></div>
+    <div id="sound-list" class="list"></div>
+  </section>
+
+  <section id="panel-scenes" class="panel" data-color="magenta">
+    <div class="panel-head">
+      <span class="panel-rail" aria-hidden="true"></span>
+      <h2>Scenes</h2>
+      <button id="addscene" class="mini-pill">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M11 5a1 1 0 1 1 2 0v6h6a1 1 0 1 1 0 2h-6v6a1 1 0 1 1-2 0v-6H5a1 1 0 1 1 0-2h6z"/></svg>
+        New
+      </button>
+      <button id="close-scenes" class="icon-btn" title="Hide the scenes column" aria-label="Hide scenes">✕</button>
+    </div>
+    <div id="scene-list" class="list"></div>
+  </section>
+</main>
+
+<section id="page-music" class="apppage on" data-app="music" data-color="crimson">
+  <div class="panel">
+    <div class="panel-head mu-find">
+      <button id="mu-back" class="icon-btn hidden" title="Back" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 6l-6 6 6 6"/></svg></button>
+      <form id="mu-search" class="mu-search" autocomplete="off">
+        <input id="mu-q" type="search" placeholder="Search songs, albums, artists, playlists" aria-label="Search YouTube Music">
+        <button class="mini-pill primary" type="submit">Search</button>
+      </form>
+    </div>
+    <div class="page-body">
+      <div id="mu-kinds" class="radio-row hidden">
+        <button class="radio-pill on" data-kind="songs">Songs</button>
+        <button class="radio-pill" data-kind="albums">Albums</button>
+        <button class="radio-pill" data-kind="artists">Artists</button>
+        <button class="radio-pill" data-kind="playlists">Playlists</button>
+      </div>
+      <div id="mu-browse" class="mu-browse"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Up next</h2></div>
+    <div class="page-body"><div id="mu-queue" class="pl-list"></div></div>
+  </div>
+</section>
+
+<section id="page-goxlr" class="apppage" data-app="goxlr" data-color="amber">
+  <div class="panel gx-panel">
+    <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>GoXLR Utility</h2><span id="gx-status" class="panel-hint"></span><button id="gx-popout" class="mini-pill">Pop out</button><button id="gx-reload" class="mini-pill">Reload</button></div>
+    <iframe id="gx-frame" title="GoXLR Utility" allow="clipboard-write"></iframe>
+  </div>
+  <div id="gx-native" class="hidden"></div>
+</section>
+
+<section id="page-mixer" class="apppage" data-app="mixer" data-color="teal">
+  <div class="panel">
+    <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Windows mixer</h2><span class="panel-hint">what each app plays to and listens to</span></div>
+    <div class="page-body"><div id="mx-list" class="mx-list"></div></div>
+  </div>
+  <div class="mx-side">
+    <div class="panel">
+      <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Devices</h2><span class="panel-hint">what Windows plays to and records from</span></div>
+      <div class="page-body"><div id="mx-devices" class="mx-list"></div><div class="set-note">Tap <b>default</b> to send Windows’ sound to a device, <b>calls</b> to give it to Discord and friends (Windows keeps that one separately). Hellrider’s own three devices are set in Settings → Audio and never follow these.</div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Remembered</h2><span class="panel-hint">applied automatically when the app starts</span></div>
+      <div class="page-body"><div id="mx-rules" class="mx-list"></div><div class="set-note">A device you choose for an app is remembered here by itself; a volume with the star. <b>Remove</b> forgets both.</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="page-session" class="apppage" data-app="session" data-color="magenta">
+  <div class="panel">
+    <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Start D&amp;D session</h2><button id="rt-run-start" class="mini-pill primary">Run</button></div>
+    <div class="page-body rt-body">
+      <textarea id="rt-start" class="rt-text" spellcheck="false" rows="12"></textarea>
+      <div class="ed-actions"><select id="rt-pick-start" class="rt-pick"></select><button id="rt-save-start" class="mini-pill">Save</button><button id="rt-test-start" class="mini-pill">Test run (unsaved)</button></div>
+      <div id="rt-log-start" class="rt-log hidden"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>End D&amp;D session</h2><button id="rt-run-end" class="mini-pill primary">Run</button></div>
+    <div class="page-body rt-body">
+      <textarea id="rt-end" class="rt-text" spellcheck="false" rows="12"></textarea>
+      <div class="ed-actions"><select id="rt-pick-end" class="rt-pick"></select><button id="rt-save-end" class="mini-pill">Save</button><button id="rt-test-end" class="mini-pill">Test run (unsaved)</button></div>
+      <div id="rt-log-end" class="rt-log hidden"></div>
+    </div>
+  </div>
+  <div class="panel rt-help">
+    <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Actions</h2><span class="panel-hint">one per line · # starts a comment · quotes around names with spaces</span></div>
+    <div class="page-body"><div id="rt-actions" class="rt-actions"></div></div>
+  </div>
+</section>
+</div>
+
+<div id="music" class="music hidden" data-color="crimson" role="region" aria-label="Music player"></div>
+
+<div id="scrim" class="scrim hidden"></div>
+
+<aside id="settings" class="sheet hidden" data-color="violet" aria-label="Settings">
+  <div class="sheet-head">
+    <h2>Settings</h2>
+    <button class="mini-pill sheet-close" data-close="settings" aria-label="Close settings">Close</button>
+  </div>
+  <div class="sheet-body" id="settings-body"></div>
+</aside>
+
+<aside id="diag" class="sheet hidden" data-color="steel" aria-label="Diagnostics">
+  <div class="sheet-head">
+    <h2>Diagnostics</h2>
+    <button class="mini-pill sheet-close" data-close="diag" aria-label="Close diagnostics">Close</button>
+  </div>
+  <div class="sheet-body" id="diag-body"></div>
+</aside>
+
+<div id="toasts"></div>
+
+<script src="/static/goxlr.js"></script>
+<script src="/static/music.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

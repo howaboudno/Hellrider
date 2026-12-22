@@ -1,0 +1,7 @@
+{
+  "name": "hellrider-discord",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Declares the plugin's .js files as ES modules. UlanziDeck ships Node 20, which treats a .js file as CommonJS without this and refuses the imports; Node 22.7 and later guess, which is how this went unnoticed at first. There are no dependencies and nothing to install."
+}

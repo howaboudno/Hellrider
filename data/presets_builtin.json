@@ -1,0 +1,851 @@
+{
+  "presets": [
+    {
+      "id": "goblin",
+      "name": "Goblin",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 7,
+            "formant_semitones": 5
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 2500,
+            "gain_db": 4,
+            "q": 1.0
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 8,
+            "type": "tanh",
+            "mix": 0.4
+          }
+        },
+        {
+          "type": "hpf",
+          "params": {
+            "freq": 180
+          }
+        }
+      ],
+      "icon": "grin"
+    },
+    {
+      "id": "ogre",
+      "name": "Ogre / Giant",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -6,
+            "formant_semitones": -7
+          }
+        },
+        {
+          "type": "detune_layer",
+          "params": {
+            "semitones": -12,
+            "level_db": -20,
+            "delay_ms": 3
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 180,
+            "gain_db": 4,
+            "q": 0.8
+          }
+        },
+        {
+          "type": "lpf",
+          "params": {
+            "freq": 7500
+          }
+        }
+      ],
+      "icon": "boulder"
+    },
+    {
+      "id": "devil",
+      "name": "Devil",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -4,
+            "formant_semitones": -3
+          }
+        },
+        {
+          "type": "detune_layer",
+          "params": {
+            "semitones": -12,
+            "level_db": -10,
+            "delay_ms": 4
+          }
+        },
+        {
+          "type": "ring_mod",
+          "params": {
+            "freq": 52,
+            "mix": 0.12
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 10,
+            "type": "fold",
+            "mix": 0.3
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.4,
+            "damping": 0.6,
+            "mix": 0.07
+          }
+        }
+      ],
+      "icon": "horns"
+    },
+    {
+      "id": "dragon",
+      "name": "Dragon",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -7,
+            "formant_semitones": -5
+          }
+        },
+        {
+          "type": "detune_layer",
+          "params": {
+            "semitones": -12,
+            "level_db": -12,
+            "delay_ms": 8
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 12,
+            "type": "tanh",
+            "mix": 0.28
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 110,
+            "gain_db": 5,
+            "q": 0.7
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 2800,
+            "gain_db": 4,
+            "q": 1.0
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.6,
+            "damping": 0.5,
+            "predelay_ms": 25,
+            "mix": 0.14
+          }
+        }
+      ],
+      "icon": "flame"
+    },
+    {
+      "id": "ghost",
+      "name": "Ghost",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -2,
+            "formant_semitones": 0
+          }
+        },
+        {
+          "type": "whisperize",
+          "params": {
+            "amount": 0.45
+          }
+        },
+        {
+          "type": "hpf",
+          "params": {
+            "freq": 320
+          }
+        },
+        {
+          "type": "tremolo",
+          "params": {
+            "rate_hz": 4.5,
+            "depth": 0.25,
+            "shape": "sine"
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.55,
+            "damping": 0.5,
+            "mix": 0.18
+          }
+        },
+        {
+          "type": "gain",
+          "params": {
+            "db": 4
+          }
+        }
+      ],
+      "icon": "ghost"
+    },
+    {
+      "id": "construct",
+      "name": "Construct / Golem",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -4,
+            "formant_semitones": -3
+          }
+        },
+        {
+          "type": "vocoder",
+          "params": {
+            "carrier": "saw",
+            "carrier_hz": 90,
+            "bands": 24,
+            "mix": 0.55
+          }
+        },
+        {
+          "type": "ring_mod",
+          "params": {
+            "freq": 115,
+            "mix": 0.12
+          }
+        },
+        {
+          "type": "bandpass",
+          "params": {
+            "low": 180,
+            "high": 6800
+          }
+        }
+      ],
+      "icon": "cog"
+    },
+    {
+      "id": "sending",
+      "name": "Sending / Telepathy",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 1,
+            "formant_semitones": 1
+          }
+        },
+        {
+          "type": "lpf",
+          "params": {
+            "freq": 5000
+          }
+        },
+        {
+          "type": "delay",
+          "params": {
+            "time_ms": 120,
+            "feedback": 0.15,
+            "mix": 0.15,
+            "filter_hz": 2800
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.45,
+            "damping": 0.6,
+            "mix": 0.12
+          }
+        }
+      ],
+      "icon": "eye"
+    },
+    {
+      "id": "child",
+      "name": "Child",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 2,
+            "formant_semitones": 6
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 3200,
+            "gain_db": 2,
+            "q": 1.2
+          }
+        },
+        {
+          "type": "hpf",
+          "params": {
+            "freq": 200
+          }
+        }
+      ],
+      "icon": "sprout"
+    },
+    {
+      "id": "crone",
+      "name": "Crone",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 1,
+            "formant_semitones": 3
+          }
+        },
+        {
+          "type": "tremolo",
+          "params": {
+            "rate_hz": 6.5,
+            "depth": 0.1,
+            "shape": "sine"
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 6,
+            "type": "tanh",
+            "mix": 0.15
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 1800,
+            "gain_db": 3,
+            "q": 1.4
+          }
+        }
+      ],
+      "icon": "moon"
+    },
+    {
+      "id": "radio",
+      "name": "Distant / Radio",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "bandpass",
+          "params": {
+            "low": 400,
+            "high": 3200
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 12,
+            "type": "hard",
+            "mix": 0.5
+          }
+        },
+        {
+          "type": "bitcrush",
+          "params": {
+            "bits": 12,
+            "downsample": 1,
+            "mix": 0.2
+          }
+        }
+      ],
+      "icon": "radio"
+    },
+    {
+      "id": "drowned",
+      "name": "Drowned / Underwater",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "lpf",
+          "params": {
+            "freq": 900
+          }
+        },
+        {
+          "type": "chorus",
+          "params": {
+            "rate_hz": 0.9,
+            "depth_ms": 14,
+            "voices": 3,
+            "mix": 0.6
+          }
+        },
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -2,
+            "formant_semitones": -1
+          }
+        }
+      ],
+      "icon": "waves"
+    },
+    {
+      "id": "celestial",
+      "name": "Celestial",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 0,
+            "formant_semitones": 2
+          }
+        },
+        {
+          "type": "detune_layer",
+          "params": {
+            "semitones": 1,
+            "level_db": -12,
+            "delay_ms": 22
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.6,
+            "damping": 0.42,
+            "predelay_ms": 6,
+            "mix": 0.5
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 6000,
+            "gain_db": 3,
+            "q": 0.8
+          }
+        }
+      ],
+      "icon": "halo"
+    },
+    {
+      "id": "swarm",
+      "name": "Swarm / Insects",
+      "group": "General fantasy",
+      "chain": [
+        {
+          "type": "ring_mod",
+          "params": {
+            "freq": 180,
+            "mix": 0.5
+          }
+        },
+        {
+          "type": "stutter",
+          "params": {
+            "rate_hz": 28,
+            "duty": 0.6,
+            "mix": 0.4
+          }
+        },
+        {
+          "type": "bandpass",
+          "params": {
+            "low": 700,
+            "high": 6500
+          }
+        },
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 4,
+            "formant_semitones": 3
+          }
+        },
+        {
+          "type": "gain",
+          "params": {
+            "db": 10
+          }
+        }
+      ],
+      "icon": "bug"
+    },
+    {
+      "id": "zariel",
+      "name": "Zariel",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -2,
+            "formant_semitones": -1
+          }
+        },
+        {
+          "type": "ring_mod",
+          "params": {
+            "freq": 430,
+            "mix": 0.07
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 2200,
+            "gain_db": 4,
+            "q": 1.1
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.7,
+            "damping": 0.35,
+            "predelay_ms": 25,
+            "mix": 0.28
+          }
+        }
+      ],
+      "icon": "sword"
+    },
+    {
+      "id": "lulu",
+      "name": "Lulu",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 6,
+            "formant_semitones": 7
+          }
+        },
+        {
+          "type": "chorus",
+          "params": {
+            "rate_hz": 1.1,
+            "depth_ms": 5,
+            "voices": 2,
+            "mix": 0.25
+          }
+        },
+        {
+          "type": "lpf",
+          "params": {
+            "freq": 9000
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.3,
+            "mix": 0.12
+          }
+        }
+      ],
+      "icon": "heart"
+    },
+    {
+      "id": "maggie",
+      "name": "Mad Maggie",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 2,
+            "formant_semitones": 3
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 9,
+            "type": "fold",
+            "mix": 0.35
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 1400,
+            "gain_db": 5,
+            "q": 1.6
+          }
+        },
+        {
+          "type": "hpf",
+          "params": {
+            "freq": 200
+          }
+        }
+      ],
+      "icon": "flask"
+    },
+    {
+      "id": "imp",
+      "name": "Imp / Quasit",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": 10,
+            "formant_semitones": 8
+          }
+        },
+        {
+          "type": "bandpass",
+          "params": {
+            "low": 500,
+            "high": 7000
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 7,
+            "type": "tanh",
+            "mix": 0.3
+          }
+        },
+        {
+          "type": "stutter",
+          "params": {
+            "rate_hz": 14,
+            "duty": 0.85,
+            "mix": 0.15
+          }
+        }
+      ],
+      "icon": "pitchfork"
+    },
+    {
+      "id": "amnizu",
+      "name": "Bone Devil / Amnizu",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -6,
+            "formant_semitones": -4
+          }
+        },
+        {
+          "type": "noise_gate",
+          "params": {
+            "threshold_db": -38
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 2800,
+            "gain_db": 3,
+            "q": 1.3
+          }
+        },
+        {
+          "type": "lpf",
+          "params": {
+            "freq": 7000
+          }
+        }
+      ],
+      "icon": "scroll"
+    },
+    {
+      "id": "warmachine",
+      "name": "War Machine Comms",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "bandpass",
+          "params": {
+            "low": 350,
+            "high": 2900
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 16,
+            "type": "hard",
+            "mix": 0.6
+          }
+        },
+        {
+          "type": "ring_mod",
+          "params": {
+            "freq": 41,
+            "mix": 0.15
+          }
+        },
+        {
+          "type": "bitcrush",
+          "params": {
+            "bits": 8,
+            "downsample": 3,
+            "mix": 0.35
+          }
+        }
+      ],
+      "icon": "shield"
+    },
+    {
+      "id": "soulcoin",
+      "name": "Soul Coin",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "whisperize",
+          "params": {
+            "amount": 0.7
+          }
+        },
+        {
+          "type": "detune_layer",
+          "params": {
+            "semitones": -5,
+            "level_db": -8,
+            "delay_ms": 31
+          }
+        },
+        {
+          "type": "detune_layer",
+          "params": {
+            "semitones": 3,
+            "level_db": -10,
+            "delay_ms": 47
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.9,
+            "damping": 0.25,
+            "mix": 0.55
+          }
+        },
+        {
+          "type": "hpf",
+          "params": {
+            "freq": 300
+          }
+        }
+      ],
+      "icon": "coin"
+    },
+    {
+      "id": "hellrider",
+      "name": "Hellrider",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -3,
+            "formant_semitones": -2
+          }
+        },
+        {
+          "type": "bandpass",
+          "params": {
+            "low": 280,
+            "high": 5200
+          }
+        },
+        {
+          "type": "distortion",
+          "params": {
+            "drive": 10,
+            "type": "tanh",
+            "mix": 0.35
+          }
+        },
+        {
+          "type": "reverb",
+          "params": {
+            "size": 0.4,
+            "mix": 0.15
+          }
+        }
+      ],
+      "icon": "helmet"
+    },
+    {
+      "id": "mortal",
+      "name": "Elturel Survivor",
+      "group": "Descent into Avernus",
+      "chain": [
+        {
+          "type": "spectral",
+          "params": {
+            "pitch_semitones": -1,
+            "formant_semitones": 0
+          }
+        },
+        {
+          "type": "peak",
+          "params": {
+            "freq": 300,
+            "gain_db": 2,
+            "q": 0.8
+          }
+        },
+        {
+          "type": "gain",
+          "params": {
+            "db": 2
+          }
+        }
+      ],
+      "icon": "person"
+    }
+  ]
+}

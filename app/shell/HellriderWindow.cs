@@ -1,0 +1,416 @@
+// Hellrider's window: a small native Windows program around the WebView2 page.
+//
+// It replaces a window hosted inside the Python process, which drew its own
+// title bar and asked Python to start each drag. That chain could lose the
+// mouse-up (a move with no button held) and shared a process with the audio
+// engine. Here the frame is the operating system's: moving, resizing, Snap and
+// Win+arrows never reach any code of ours, and this process knows nothing
+// about Python, so nothing that happens to the engine can hold the window.
+//
+// Hellrider builds this file on first use with the C# compiler that ships
+// with Windows (app/window.py), so it stays within C# 5.
+//
+//   HellriderWindow.exe --url U --state F --data D [--log F] [--reload]
+//   HellriderWindow.exe --state F --quit
+//
+// One window per state file: a second launch signals the first and leaves.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+static class Program
+{
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+
+    [DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int pid);
+
+    public static Dictionary<string, string> Options = new Dictionary<string, string>();
+    public static string[] Args;
+    public static Mutex Lock;
+
+    // FNV-1a: a stable name for this state file, across runs and processes.
+    static string Key(string text)
+    {
+        uint h = 2166136261;
+        foreach (char c in text.ToLowerInvariant()) { h ^= c; h *= 16777619; }
+        return h.ToString("x8");
+    }
+
+    public static EventWaitHandle Signal(string name)
+    {
+        return new EventWaitHandle(false, EventResetMode.AutoReset,
+                                   "Local\\Hellrider.Window." + Key(Options["state"]) + "." + name);
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        Args = args;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--")) continue;
+            bool value = i + 1 < args.Length && !args[i + 1].StartsWith("--");
+            Options[args[i].Substring(2)] = value ? args[++i] : "1";
+        }
+        if (!Options.ContainsKey("state")) return 64;
+
+        bool first;
+        Lock = new Mutex(true, "Local\\Hellrider.Window." + Key(Options["state"]) + ".lock", out first);
+        bool quit = Options.ContainsKey("quit");
+        if (!first)
+        {
+            AllowSetForegroundWindow(-1);
+            string what = quit ? "quit" : Options.ContainsKey("reload") ? "reload" : "show";
+            using (EventWaitHandle e = Signal(what)) e.Set();
+            return 0;
+        }
+        if (quit || !Options.ContainsKey("url") || !Options.ContainsKey("data")) return 0;
+
+        SetCurrentProcessExplicitAppUserModelID("Hellrider.App");
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new Shell());
+        return 0;
+    }
+}
+
+class Shell : Form
+{
+    const int WM_SYSCOMMAND = 0x0112;
+    const int MF_SEPARATOR = 0x800, MF_CHECKED = 0x8;
+    const int CMD_ON_TOP = 0x1000, CMD_RELOAD = 0x1010;     // below 0xF000: ours, not Windows'
+    const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_CAPTION_COLOR = 35;
+
+    [DllImport("user32.dll")] static extern IntPtr GetSystemMenu(IntPtr hwnd, bool revert);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool AppendMenu(IntPtr menu, int flags, int id, string text);
+    [DllImport("user32.dll")] static extern int CheckMenuItem(IntPtr menu, int id, int flags);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    readonly string url = Program.Options["url"];
+    readonly string statePath = Program.Options["state"];
+    readonly WebView2 view = new WebView2();
+    readonly System.Windows.Forms.Timer saveTimer = new System.Windows.Forms.Timer();
+    readonly System.Windows.Forms.Timer retryTimer = new System.Windows.Forms.Timer();
+    FormWindowState lastState = FormWindowState.Normal;
+    bool quitting;
+
+    public Shell()
+    {
+        Text = "Hellrider";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        BackColor = Color.FromArgb(0x0f, 0x11, 0x15);
+        MinimumSize = new Size(380, 520);
+        StartPosition = FormStartPosition.Manual;
+        Restore();
+
+        view.Dock = DockStyle.Fill;
+        view.DefaultBackgroundColor = BackColor;
+        Controls.Add(view);
+
+        saveTimer.Interval = 800;
+        saveTimer.Tick += delegate { saveTimer.Stop(); Save(); };
+        retryTimer.Interval = 2000;
+        retryTimer.Tick += delegate
+        {
+            retryTimer.Stop();
+            if (view.CoreWebView2 != null) view.CoreWebView2.Navigate(url);
+        };
+        Move += delegate { Touch(); };
+        Resize += delegate
+        {
+            if (WindowState != FormWindowState.Minimized) lastState = WindowState;
+            Touch();
+        };
+        Load += delegate { Listen(); StartView(); };
+    }
+
+    void Touch() { saveTimer.Stop(); saveTimer.Start(); }
+
+    static void Log(string line)
+    {
+        string path;
+        if (!Program.Options.TryGetValue("log", out path)) return;
+        try
+        {
+            File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + line + "\r\n");
+        }
+        catch (IOException) { }
+    }
+
+    // ---- the frame ----------------------------------------------------
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Caption(Color.FromArgb(0x0f, 0x11, 0x15));
+        IntPtr menu = GetSystemMenu(Handle, false);
+        AppendMenu(menu, MF_SEPARATOR, 0, null);
+        AppendMenu(menu, TopMost ? MF_CHECKED : 0, CMD_ON_TOP, "Always on top");
+        AppendMenu(menu, 0, CMD_RELOAD, "Reload interface");
+    }
+
+    void Caption(Color c)
+    {
+        int dark = c.GetBrightness() < 0.5f ? 1 : 0;        // light letters on a dark bar, and the other way round
+        int caption = c.R | (c.G << 8) | (c.B << 16);       // 0x00BBGGRR
+        DwmSetWindowAttribute(Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, 4);
+        DwmSetWindowAttribute(Handle, DWMWA_CAPTION_COLOR, ref caption, 4);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_SYSCOMMAND)
+        {
+            int command = (int)((long)m.WParam & 0xFFF0);
+            if (command == CMD_ON_TOP)
+            {
+                TopMost = !TopMost;
+                CheckMenuItem(GetSystemMenu(Handle, false), CMD_ON_TOP, TopMost ? MF_CHECKED : 0);
+                Save();
+                return;
+            }
+            if (command == CMD_RELOAD)
+            {
+                Reload();
+                return;
+            }
+        }
+        base.WndProc(ref m);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        Save();
+        // the X and Alt+F4 say UserClosing; a plain WM_CLOSE from elsewhere says None
+        bool hide = e.CloseReason == CloseReason.UserClosing || e.CloseReason == CloseReason.None;
+        if (hide && !quitting)
+        {
+            e.Cancel = true;                                // the tray brings it back
+            Hide();
+        }
+        base.OnFormClosing(e);
+    }
+
+    void Reveal()
+    {
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = lastState;
+        Activate();
+        SetForegroundWindow(Handle);
+    }
+
+    void Reload()
+    {
+        if (view.CoreWebView2 != null) view.CoreWebView2.Navigate(url);
+    }
+
+    // Other launches of this program speak through named events.
+    void Listen()
+    {
+        EventWaitHandle show = Program.Signal("show"), reload = Program.Signal("reload"),
+                        quit = Program.Signal("quit");
+        WaitHandle[] all = { show, reload, quit };
+        Thread t = new Thread(delegate ()
+        {
+            for (;;)
+            {
+                int which = WaitHandle.WaitAny(all);
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (which == 2) { quitting = true; Close(); return; }
+                    if (which == 1) Reload();
+                    Reveal();
+                });
+                if (which == 2) return;
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    // ---- the page -----------------------------------------------------
+
+    async void StartView()
+    {
+        try
+        {
+            string extra = "--disable-features=ElasticOverscroll";
+            string port;
+            if (Program.Options.TryGetValue("debug-port", out port))
+                extra += " --remote-debugging-port=" + port;
+            view.CreationProperties = new CoreWebView2CreationProperties
+            {
+                UserDataFolder = Program.Options["data"],
+                AdditionalBrowserArguments = extra,
+            };
+            await view.EnsureCoreWebView2Async(null);
+        }
+        catch (Exception e)
+        {
+            if (quitting) return;                           // told to go while starting: not a failure
+            Log("no WebView2: " + e.Message);
+            Environment.Exit(2);                            // Hellrider falls back to the browser
+        }
+        CoreWebView2 core = view.CoreWebView2;
+        if (quitting || core == null) return;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
+        core.Settings.AreDevToolsEnabled = Program.Options.ContainsKey("debug-port");
+        core.NewWindowRequested += delegate (object s, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            e.Handled = true;
+            External(e.Uri);
+        };
+        core.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (!Ours(e.Uri)) { e.Cancel = true; External(e.Uri); }
+        };
+        core.NavigationCompleted += delegate (object s, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+            Log("page did not load (" + e.WebErrorStatus + ") - trying again");
+            retryTimer.Stop();
+            retryTimer.Start();
+        };
+        core.ProcessFailed += delegate (object s, CoreWebView2ProcessFailedEventArgs e)
+        {
+            Log("WebView2 process failed: " + e.ProcessFailedKind);
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Respawn();
+            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited
+                     || e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+                Reload();
+        };
+        // the theme chosen in Settings: "caption #rrggbb" colours the title bar
+        core.WebMessageReceived += delegate (object s, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                string said = e.TryGetWebMessageAsString();
+                int rgb;
+                if (said != null && said.Length == 15 && said.StartsWith("caption #", StringComparison.Ordinal)
+                    && int.TryParse(said.Substring(9), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb))
+                    Caption(Color.FromArgb(rgb >> 16, (rgb >> 8) & 255, rgb & 255));
+            }
+            catch (ArgumentException) { }                   // not text: not for us
+        };
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.hellriderShell = true;");
+        core.Navigate(url);
+    }
+
+    bool Ours(string target)
+    {
+        Uri a, b;
+        if (!Uri.TryCreate(target, UriKind.Absolute, out a) || !Uri.TryCreate(url, UriKind.Absolute, out b))
+            return false;
+        return a.Scheme == "about" || (a.Host == b.Host && a.Port == b.Port);
+    }
+
+    static void External(string target)
+    {
+        Uri u;
+        if (!Uri.TryCreate(target, UriKind.Absolute, out u)) return;
+        if (u.Scheme != "http" && u.Scheme != "https") return;
+        try { Process.Start(u.AbsoluteUri); }
+        catch (Exception e) { Log("could not open " + target + ": " + e.Message); }
+    }
+
+    // The engine under the page died. A fresh process beats a blank window.
+    void Respawn()
+    {
+        StringBuilder line = new StringBuilder();
+        foreach (string a in Program.Args) line.Append('"').Append(a).Append("\" ");
+        Program.Lock.ReleaseMutex();
+        Process.Start(Application.ExecutablePath, line.ToString());
+        quitting = true;
+        Close();
+    }
+
+    // ---- where the window was -----------------------------------------
+
+    static int Number(Dictionary<string, string> d, string key, int fallback)
+    {
+        string text;
+        int value;
+        if (d.TryGetValue(key, out text)
+            && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            return value;
+        return fallback;
+    }
+
+    void Restore()
+    {
+        Dictionary<string, string> s = new Dictionary<string, string>();
+        try
+        {
+            foreach (string line in File.ReadAllLines(statePath))
+            {
+                int at = line.IndexOf('=');
+                if (at > 0) s[line.Substring(0, at)] = line.Substring(at + 1).Trim();
+            }
+        }
+        catch (IOException) { }
+
+        Rectangle work = Screen.PrimaryScreen.WorkingArea;
+        int w = Number(s, "w", 1500), h = Number(s, "h", 900);
+        int x = Number(s, "x", int.MinValue), y = Number(s, "y", int.MinValue);
+        Rectangle wanted = new Rectangle(x == int.MinValue ? work.X : x, y == int.MinValue ? work.Y : y, w, h);
+        // a monitor unplugged since: the title bar has to land on one that is there
+        Rectangle grip = new Rectangle(wanted.X, wanted.Y, wanted.Width, 40);
+        bool visible = x != int.MinValue;
+        if (visible)
+        {
+            visible = false;
+            foreach (Screen screen in Screen.AllScreens)
+                if (screen.WorkingArea.IntersectsWith(grip)) { work = screen.WorkingArea; visible = true; }
+        }
+        w = Math.Min(Math.Max(w, MinimumSize.Width), work.Width);
+        h = Math.Min(Math.Max(h, MinimumSize.Height), work.Height);
+        if (!visible)
+        {
+            x = work.X + (work.Width - w) / 2;
+            y = work.Y + (work.Height - h) / 2;
+        }
+        else
+        {
+            x = Math.Max(work.X, Math.Min(wanted.X, work.Right - w));
+            y = Math.Max(work.Y, Math.Min(wanted.Y, work.Bottom - h));
+        }
+        Bounds = new Rectangle(x, y, w, h);
+        TopMost = Number(s, "on_top", 0) != 0;
+        if (Number(s, "maximized", 0) != 0) WindowState = FormWindowState.Maximized;
+        lastState = WindowState;
+    }
+
+    void Save()
+    {
+        Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        if (r.Width <= 0 || r.Height <= 0) return;
+        string text = string.Format(CultureInfo.InvariantCulture,
+            "x={0}\r\ny={1}\r\nw={2}\r\nh={3}\r\nmaximized={4}\r\non_top={5}\r\n",
+            r.X, r.Y, r.Width, r.Height,
+            lastState == FormWindowState.Maximized ? 1 : 0, TopMost ? 1 : 0);
+        try
+        {
+            string fresh = statePath + ".new";
+            File.WriteAllText(fresh, text);
+            File.Copy(fresh, statePath, true);
+            File.Delete(fresh);
+        }
+        catch (IOException e) { Log("could not save the window position: " + e.Message); }
+    }
+}

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,minimal-ui,viewport-fit=cover" />
+  <title>Hellrider Session</title>
+  <link rel="stylesheet" href="../../libs/css/uspi.css">
+  <style>
+    #hr-status { display:block; padding: 2px 0 6px; font-size: 11px; color:#8a8f98; }
+    .hr-note { padding: 4px 0 8px; font-size: 11px; color:#8a8f98; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="uspi-wrapper hidden">
+    <form id="property-inspector">
+      <div class="uspi-item">
+        <div class="uspi-item-label">Routine</div>
+        <select class="uspi-item-value select" name="which">
+          <option value="start">Start D&D session</option>
+          <option value="end">End D&D session</option>
+        </select>
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Hellrider on</div>
+        <input class="uspi-item-value" name="host" type="text" placeholder="127.0.0.1">
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Port</div>
+        <input class="uspi-item-value" name="port" type="text" placeholder="8787">
+      </div>
+    </form>
+    <div class="hr-note">Runs the routine from Settings → Session — the bot, the music, the tabs. Lit while a routine is running; pressing it again while it runs does nothing.</div>
+  </div>
+
+  <script src="../../libs/js/constants.js"></script>
+  <script src="../../libs/js/eventEmitter.js"></script>
+  <script src="../../libs/js/timers.js"></script>
+  <script src="../../libs/js/utils.js"></script>
+  <script src="../../libs/js/ulanziApi.js"></script>
+  <script>const HR_KIND = "";</script>
+  <script src="../common.js"></script>
+</body>
+</html>

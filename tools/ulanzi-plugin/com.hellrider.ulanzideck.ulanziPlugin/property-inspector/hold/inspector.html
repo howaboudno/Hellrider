@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,minimal-ui,viewport-fit=cover" />
+  <title>Hellrider Voice (hold)</title>
+  <link rel="stylesheet" href="../../libs/css/uspi.css">
+  <style>
+    #hr-status { display:block; padding: 2px 0 6px; font-size: 11px; color:#8a8f98; }
+    .hr-note { padding: 4px 0 8px; font-size: 11px; color:#8a8f98; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="uspi-wrapper hidden">
+    <form id="property-inspector">
+      <div class="uspi-item">
+        <div class="uspi-item-label">Voice</div>
+        <select class="uspi-item-value select" id="hr-target" name="preset"></select>
+      </div>
+      <span id="hr-status"></span>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Morph (ms)</div>
+        <input class="uspi-item-value" name="fade" type="text" placeholder="0">
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Hellrider on</div>
+        <input class="uspi-item-value" name="host" type="text" placeholder="127.0.0.1">
+      </div>
+
+      <div class="uspi-item">
+        <div class="uspi-item-label">Port</div>
+        <input class="uspi-item-value" name="port" type="text" placeholder="8787">
+      </div>
+    </form>
+    <div class="hr-note">Hold the key to wear the voice; let go and you are yourself again - or back in the voice you were already using. Leave the morph blank for an instant change, or give it 600–1000 ms to slide into the voice.</div>
+  </div>
+
+  <script src="../../libs/js/constants.js"></script>
+  <script src="../../libs/js/eventEmitter.js"></script>
+  <script src="../../libs/js/timers.js"></script>
+  <script src="../../libs/js/utils.js"></script>
+  <script src="../../libs/js/ulanziApi.js"></script>
+  <script>const HR_KIND = "preset";</script>
+  <script src="../common.js"></script>
+</body>
+</html>

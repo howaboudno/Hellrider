@@ -1,0 +1,661 @@
+# Changelog
+
+Versions are git tags; `tools\rollback.bat` restores the program files of
+any of them (your `data\` is never touched).
+
+## Unreleased — deck plugin 1.9.0
+
+- **Followed playlists.** YouTube Music Desktop only passes on playlists you
+  can edit. Playlists by other people can now be added on the Music tab
+  (**Followed playlists > Add**, by link, several at once), from a search, or
+  while one plays. They then work wherever a playlist is picked: Music tab,
+  scenes, routines and the deck's Playlist key.
+- **Deck: Playlist key.** Pick one of your YouTube Music playlists; a press
+  plays it (optionally shuffled), and pressed again while it plays it skips
+  to the next song, pauses / resumes, or starts over, your choice. Lit while
+  that playlist plays, with its name on the key. Takes the place of the old
+  Music mood key (moods went in 3.5). Trigger: `/trigger/playlist/<id>`.
+- **Deck: new key images.** Plain icons for what each key does instead of
+  the Hellrider d20 on every key, or a D&D look (gold on leather, the
+  Session key a d20). **Key style** on any key's settings page switches the
+  whole deck; `install_ulanzi_plugin.py --theme dnd` makes D&D the default
+  and also applies to the Discord plugin. Reinstall the plugin:
+  `tools\install_ulanzi_plugin.py`.
+
+## v3.6.1 — 2026-12-12 — Join from the player; update.bat moves in
+
+- The whole player has a **Join** / **Leave** button on the right: the music
+  bot into your voice channel (switched on if it is off) or out again. The
+  small player has none.
+- The settings icon is its old size again (3.5 drew it at 9 px).
+- `update.bat` no longer writes over the installed program: the unzipped new
+  version installs itself, copies the old one's voices, sounds and settings
+  (`data\`, `samples\`), and starts in its place, with the desktop shortcut
+  and *Start with Windows*. The old folder is not changed and comes back if
+  the new one will not start.
+- Hellrider Lite is no more. `update.bat` takes over from a Lite install and
+  removes it, and removes any other Lite on the PC with its shortcuts and
+  Windows start; what was made in one is kept in a zip.
+
+## v3.6.0 — 2026-12-12 — The bot is the way
+
+- The player is whole on the Music tab and small on every other tab.
+- Music to Discord: the bot only. The microphone route and the "Send the
+  music to Discord" switch are gone; the music goes out while the bot is in
+  a voice channel. The player's *Discord* slider now really sets the bot's
+  level (it used to set the old route's).
+- Settings: Music and Bot are one tab.
+- Restart the bot, and restart Hellrider entirely (window and tray too) from
+  Settings, the System tab or the tray; the bot goes back into its channel.
+  Settings offers it after changes that need it.
+- Music tab: **Listen again** and **Mixes for you**, from what you play.
+
+## v3.5.1 — 2026-12-10 — update.bat
+
+- `update.bat` in an unzipped new version stops the installed Hellrider,
+  replaces its program files and starts it again. Voices, sounds and settings
+  stay; the replaced files are kept in `previous-version\` and come back by
+  themselves when the new version does not start.
+- Starting one copy no longer stops another whose folder name begins the same
+  (Hellrider and Hellrider-Lite).
+
+## v3.5.0 — 2026-12-10 — An audio interface first
+
+- Tabs: Music, Mixer and GoXLR. The Hellrider tab is now **Voice changer**;
+  it and Session are shown on request (the ⋯ button).
+- Music: the player floats on every tab, and folds. Like, add to playlist and
+  start a mix from any song, the one playing included; play next, queue,
+  remove; playlists, albums and artists open.
+- Likes of other songs and playlists use your own Google account: gear >
+  Music > Likes and playlists.
+- The music is no longer paused by Hellrider misjudging a play, and the
+  player follows YouTube Music at once instead of up to 5 seconds later.
+- Moods are gone.
+
+## v3.4.2 — 2026-12-10 — Pairing with YouTube Music works again
+
+- YouTube Music only pairs with an app whose version is three numbers, and
+  "3.4" is two. Hellrider now always sends it three.
+
+## v3.4.1 — 2026-12-10 — The music bot has sound again
+
+- Fresh installs got davey 0.2, which discord.py 2.7.1 cannot use: the bot's
+  ring lit up in Discord but nobody could hear it. Held at 0.1.x.
+
+## v3.4 — 2026-12-10 — The GoXLR built in, for everybody
+
+- A new install runs the GoXLR Mini itself, with no GoXLR Utility. Where the
+  Utility was never used it starts from default profiles of its own.
+- A full-size GoXLR is left to the Utility.
+- The switch for it: gear > Music > GoXLR fader.
+
+## v3.3 — 2026-12-10 — For a friend
+
+- The top bar says **No filter** instead of *DM voice*.
+- `tools\package_friend.py` builds the whole of Hellrider as one zip for
+  somebody else: nothing of this desk in it, no deck plugins, its own guide.
+- `install.bat` offers to install Python, makes a desktop shortcut, and says
+  what is still missing.
+
+## v3.2 — 2026-12-10 — Themes
+
+- **Settings → Theme.** Four styles (Clay, Neumorphic, Glass, Liquid
+  glass) and eight palettes, in any combination, per device. New palettes:
+  River Styx (the default), Infernal Engine, Demon Ichor, Adamantine and
+  Elturel; Midnight, Avernus and Graphite stay.
+- The window's title bar and the level meters follow the palette.
+
+## v3.1 — 2026-12-10 — Clay
+
+- **New look: claymorphism.** Soft pastel shapes with rounded corners on
+  the dark ground, each in its section's colour. What is live has the full
+  colour and a pale ring; a chosen tab or option is pale with a bar.
+- **Phone:** the Settings button no longer falls off the top bar.
+
+## v3.0 — 2026-12-10 — Hellrider runs the GoXLR
+
+- **No GoXLR Utility needed.** Hellrider opens the GoXLR itself, and the
+  GoXLR tab is its own: Mixer, Microphone, Routing, Lights, Profiles.
+  The Utility's profiles are used as they are.
+- **Starts at logon**, through a Windows task rather than the Startup
+  folder, which Windows holds back for a minute or so.
+- **Faders stay in step** with their volumes across a restart of the PC.
+- **Mixer:** each app's own output and input.
+- `tools\switch_build.py` switches to this build and back.
+
+## v2.18 — 2026-11-26 — music moods, and a UX pass
+
+**Moods: your own D&D labels on songs.** *Combat, Boss, Tension,
+Exploration, Tavern, Sad, Avernus* to start with - rename, recolour, add or
+delete them under **Edit moods**. A mood is a label, not a playlist: one song
+can carry several, nothing is filed twice, and YouTube Music never sees any
+of it (`data\music_moods.json`, part of the backup).
+- **Tag** a song with the tag button: under the music strip while it plays,
+  next to every search result and recently played song. Tap a mood to add or
+  remove it; the button takes the colour of the song's first mood.
+- **Play** a mood by tapping it on the Music tab (now the first thing there):
+  its songs play shuffled, one after another, with no repeat until each has
+  had its turn. Tap it again for another song from it. Next and previous
+  (strip, deck, dial) stay inside the mood; playing anything else, or
+  picking another song in YouTube Music's window, ends it. YouTube Music
+  cannot be handed a list of songs, so Hellrider starts each next one itself,
+  just before the current one ends.
+- **"No mood yet"**: the songs you played lately that have no mood are
+  counted under the moods; **Sort them** tags them in one go, or the cross
+  stops asking about one.
+- **Deck:** a new **Music mood** key (pick the mood; lit while it plays,
+  shows the mood's name). Reinstall the plugin: `tools\install_ulanzi_plugin.py`.
+- **Routines:** `music mood "Tavern"`. **Triggers:** `/trigger/mood/<id or name>`.
+
+**UX pass** (the laws you gave):
+- The music strip no longer shows a red warning while the bot is simply not
+  in a channel - that is its normal state. It says so in one line, with a
+  **Join my channel** button.
+- Settings → Audio: block size, exclusive and safe mode moved under
+  **Fine-tune** - the three latency presets already set them. It opens by
+  itself when your settings match none of the presets.
+- Long explanations in Settings show their first sentence; **More** shows
+  the rest (about a third less to read on every tab).
+- The Music tab now reads moods, search, up next, playlists, recently played
+  - the order they are used in at the table.
+
+## v2.17 — 2026-11-26 — design rules
+
+The interface follows a set of design rules from now on:
+- **Colours in OKLCH.** Every item colour keeps its hue, but all ten now have
+  the same lightness per role, so no colour shouts louder than another (amber
+  and moss were brighter than the rest, crimson and indigo darker).
+- **Gradients mix in OKLCH,** so blue-to-cyan or orange-to-yellow no longer
+  dull in the middle.
+- **Borders are translucent,** so they sit right on every surface and theme.
+- **Raised layers are lighter:** the settings sheet and toasts now stand out
+  by being lighter than the page, not by a shadow you can hardly see.
+- **Icon strokes follow the text beside them:** thinner next to regular text,
+  heavier next to bold, and they grow with the Larger-text setting.
+- **Icon swaps blur:** play/pause, a remembered mixer level, a changed item
+  icon - the old icon blurs out as the new one comes in.
+- Rounded corners inside rounded corners are concentric (album art, mixer
+  rows, now-playing rows, playlist rows, editor sections, toasts).
+- Full-height views use the dynamic viewport height.
+
+## v2.16 — 2026-11-17 — the "Start playback" lock
+
+**Fixed for real: after a boot the deck's play did nothing and YouTube Music
+showed a "Start playback" bubble until you clicked in it.** v2.15 had the
+wrong cause. Read from YouTube Music Desktop's own code: when *Continue where
+you left off* and *...paused* are both on, it opens its player with
+Chromium's autoplay rule "needs a click in this page first", so every play
+from outside - deck, Hellrider, its companion API - is refused until somebody
+clicks inside its window. With the setting off it uses "no click needed".
+
+Hellrider now turns *Continue where you left off* off (only that one setting,
+only in that combination, logged) and takes over its job: it remembers the
+last song (`data\ytm_resume.json`), and a play while YouTube Music has
+nothing loaded starts that song. Like before, the song starts from the top.
+
+Also fixed: the test suite's spawned Hellriders no longer touch the real
+YouTube Music settings.
+
+Not yet verified on a real boot - you were in a call. It takes effect from
+YouTube Music Desktop's next start; restart both or reboot.
+
+## v2.15 — 2026-11-17 — play means play, also after a boot
+
+**Fixed: after a boot the YouTube Music controls did nothing until you
+clicked inside YouTube Music Desktop.** The command arrived and YouTube Music
+accepted it, but did not play. At startup it restores your last song paused
+and never played, and on that song a plain play - which is what both *play*
+and *play/pause* come down to inside it - often does not take: measured, the
+first play after a fresh start stuck in 4 of 6 tries, on "buffering" at 0:00
+for good or simply ignored. Pressing play again only repeats it. A pause
+followed by a play got it going every time, and that is what Hellrider now
+does: it watches every play, and if the music has not started within 3
+seconds it sends a pause and a play. A pause or a skip pressed meanwhile is
+respected; a volume change is not mistaken for one.
+
+It was not a boot problem as such - it happens on every fresh start of
+YouTube Music Desktop, which is just what a boot is. Verified on the real
+player with six fresh starts, pressing the deck's play/pause each time: six
+times music, four of them needing the rescue. Such a first play takes about
+7 seconds instead of 2.
+
+Every play is now logged with how it ended, so a play that goes nowhere can
+no longer happen silently.
+
+## v2.14 — 2026-11-06 — a real window
+
+**The window is now a native Windows program.** It was hosted inside the
+Python process with a title bar the page drew itself, and each drag travelled
+page → Python → helper thread → Windows. A mouse-up that beat that message
+left a move running with no button held, which is the window sticking to
+itself, and every window event ran in the same process as the audio engine.
+
+Now it has Windows' own title bar and runs in its own 48 MB process, so
+moving, resizing, Snap Layouts and Win+arrows are plain Windows behaviour with
+no code of ours involved. Tested by suspending every thread of a running
+Hellrider and then dragging, corner-resizing, snapping and maximizing its
+window with real mouse and keyboard input.
+
+- **Always on top** moved to the title bar's right-click menu, beside a new
+  **Reload interface**. The half-screen button is gone: Win+Left and Win+Right
+  do it.
+- A page that crashes or stops responding reloads by itself.
+- Links to other sites open in your browser.
+- Position, size and preferences carried over.
+- Nothing new to install: it compiles on first start with the C# compiler
+  built into Windows. Without WebView2 Hellrider uses your browser.
+
+## v2.13 — 2026-11-06 — no prompt left behind at boot
+
+**Fixed: a command prompt stayed open after every PC boot.** The Startup
+folder held a batch file saying `start "" /min run.bat`, and `start` runs a
+batch file under `cmd /K`, which keeps the prompt open after the script ends.
+Autostart is now a shortcut to the windowless `pythonw.exe` running
+`toolsoot.pyw`, so no console ever exists. An existing batch file is
+replaced the next time Hellrider starts.
+
+## v2.12 — 2026-10-21 — the bot joins only when told
+
+**Fixed: the music bot walked into the D&D voice channel on every PC boot.**
+Hellrider starts with Windows; the bot's power switch stays on from the last
+`bot join` until a `bot off`; and every time the bot logged in it went
+straight to its home channel - the log shows it joining within a second of
+every start for a week, streaming whatever was playing.
+
+Now the bot joins a voice channel **only when told**: *Join now* in the
+app, `bot join` in a routine, or the deck's bot key. Every run starts out of
+every channel, and switching the bot on is not an order either.
+
+- Once told, it stays told: if Discord drops it, it goes back to the
+  channel it was **sent to** - before, it went to the home channel even
+  when `bot join` had found you somewhere else.
+- Picking a home channel in Settings no longer moves the bot; it is only
+  where `bot join` goes when you are not in a voice channel.
+- *Leave* / `bot leave` keeps it out, as before.
+
+The bot can still come online at boot (the power switch is unchanged), so
+the deck key joins in about a second instead of waiting ten for a login.
+
+## v2.11 — 2026-10-17 — every detent counts
+
+**Fixed: twenty clicks of a D200X knob moved the level by one or two.**
+Three things stacked up, and all three are fixed:
+
+- **The root cause, in Hellrider.** `/trigger/volume/music` added each delta
+  to YouTube Music's volume *as Hellrider last polled it* — up to a second
+  old while music plays. Every detent of a fast turn read the same number
+  and wrote "that + 2". Now a knob's value belongs to Hellrider while it is
+  being turned (`app/dial.py`): each delta is added to the last value asked
+  for, under a lock. It hands back to the reading only once YouTube Music
+  *reports* the value that was written — measured, that report can lag the
+  write by more than five seconds, so a timer would have dragged a late
+  detent back to the old volume. A reading that is neither stale nor ours
+  is somebody else's change, and wins.
+- **Parallel requests.** The endpoint runs on a thread pool, so even
+  Hellrider's own levels could read-modify-write over each other. The read
+  and the write now happen inside one lock.
+- **The plugin fired one request per detent, all at once,** into YouTube
+  Music's rate-limited companion server and in no particular order. Each
+  knob now keeps one request in flight and adds up whatever is turned
+  meanwhile; YouTube Music is written at most every 0.35 s, with the latest
+  total. A fast spin is a few requests instead of twenty, and none is lost.
+- **Found on the way, against the real YouTube Music:** a detent arriving
+  while a write was out could start a second one 2 ms later, and the third
+  was refused ("Rate limit exceeded, retry in 1 second") — the volume never
+  got there. The write slot now stays taken until the write is back, the gap
+  counts from a write's start, and a refusal is retried after the wait the
+  server asks for.
+
+Verified against the real YouTube Music with music paused: twenty parallel
+detents from 29 landed on 49, and one more turned while it still reported
+30 landed on 50, not 31.
+
+**New: Speed-up** on both knob actions — *Gentle* (up to 3x when spun
+fast, the default), *Strong* (up to 6x) or *Off* — on top of the existing
+**Knob step**, which is now honoured to the decimal (0.5 dB steps add up).
+
+**New: two logs of every detent**, with millisecond timestamps and matching
+numbers: the plugin's (UlanziDeck's `logs\com.hellrider.ulanzideck.log`:
+each detent, every field UlanziDeck sent with it, each send, each answer)
+and Hellrider's `logs\dial.log` (each request arriving, what it was added
+to, what reached the target). See troubleshooting.md.
+
+Hellrider desk plugin 1.6.0.
+
+## v2.10 — 2026-10-15 — one Discord route, and a mute key that mutes
+
+**Removed: the Discord client inside Hellrider** (everything v2.8 added).
+`app/discordrpc.py`, `/trigger/discord/*`, `/api/discord/me`,
+`/api/discord/voice-channels`, `/api/discord/authorize`, the `discord …`
+routine lines, Settings → *You in Discord*, and the five Discord keys in the
+Hellrider desk plugin (back to sixteen actions, v1.5.0). Your own Discord on
+the deck is the standalone **Hellrider Discord** plugin's job alone. The
+settings tab is called *Bot* again, and a leftover `discord_client` block was
+taken out of `data\settings.json`. The music bot is untouched.
+
+**Fixed, standalone plugin 1.1.0: mute and deafen did nothing.** The keys
+sent `SET_VOICE_SETTINGS_2`, which works without authorising and which
+Discord faithfully echoes back through `VOICE_SETTINGS_UPDATE_2` - so the
+keys lit up, and the v2.8 and v2.9 checks passed, because they checked the
+echo. But it is a flag Discord keeps for that one application; the
+microphone never moves. Measured properly this time, by reading Discord's
+own `GET_VOICE_SETTINGS` before and after: only `SET_VOICE_SETTINGS`
+changes the real state, and `VOICE_SETTINGS_UPDATE` reports it. The keys now
+use those, and light only from Discord's real state.
+
+What that changes, and two of Discord's rules that come with it:
+
+- Mute and deafen need the one-time *Allow* like the other three. There
+  never was a no-set-up tier for them; v2.8 and v2.9 said there was, and
+  that was wrong. Deafening does not switch mute on either - that claim came
+  from the same misread.
+- A mute or deafen set from the deck lasts while UlanziDeck is running. Quit
+  it and Discord puts your microphone back - measured.
+- Only one program may control Discord's voice settings at a time; if
+  another Discord plugin holds them, these two keys flash red.
+
+## v2.9 — 2026-10-14 — the Discord keys, without Hellrider in the way
+
+The five Discord keys from v2.8 again, as a **standalone UlanziDeck
+plugin**: nothing else installed, nothing else running - no Hellrider, no
+helper, no server, and no npm either.
+
+- It works because UlanziDeck runs a plugin whose `CodePath` is a **.js**
+  file as a **Node** process (a `.html` one gets a webview), and Node can
+  open `\\.\pipe\discord-ipc-N`. The webview kind cannot, which is why the
+  v2.8 keys had to ask Hellrider.
+- **Mute and deafen need only an application id**; camera, leave and join
+  need one *Allow* in Discord, asked for in any key's settings panel. The id,
+  the secret and the tokens live in `%APPDATA%\Hellrider Discord\` so
+  reinstalling the plugin does not lose them.
+- Two things the real deck taught us, both of which pass on a developer
+  machine and fail on the one that matters: UlanziDeck ships **Node 20**,
+  which refuses `import` in a `.js` file without a `package.json` saying
+  `"type": "module"` (Node 22.7+ guesses, and hides it), and has **no global
+  `WebSocket`** (that came in 22) - hence a hand-written websocket client,
+  tested against a real server, fragmented frames and all.
+- `install_ulanzi_plugin.py` now installs both plugins (`--only desk` /
+  `--only discord`), and `--out` gives each its own subfolder.
+- The v2.8 route is untouched: the in-app keys, `/trigger/discord/*` and the
+  `discord …` routine lines are what the phone and the session routines
+  drive, which a deck plugin cannot be.
+
+## v2.8 — 2026-10-14 — your own Discord on the deck
+
+Five keys for the Discord window on your own desktop, because the Discord
+plugins for UlanziDeck are not good: **mute**, **deafen**, **camera**,
+**leave the voice channel** and **join one particular channel**. Hellrider
+reaches Discord down the local RPC pipe it opens for games, so the keys show
+what Discord actually is — press mute in Discord and the key lights too, and
+a toggle then does the right thing instead of the opposite.
+
+- **Mute and deafen need nothing set up at all.** Measured against the real
+  client rather than guessed: `SET_VOICE_SETTINGS_2` writes `self_mute` /
+  `self_deaf` and a `VOICE_SETTINGS_UPDATE_2` subscription pushes both back,
+  and Discord grants those to anything that handshakes. The handshake wants a
+  real application id, which is decoded out of the music bot's token, so
+  there is nothing to paste.
+- **Leaving, joining and the camera** answer 4006 until Discord has been
+  allowed once: Settings → **Discord** → *You in Discord* takes the client
+  secret and does the dance (`https://localhost/` as the redirect). The token
+  refreshes itself afterwards. `rpc.video.write` is a scope Discord keeps for
+  approved apps, so it is asked for first and dropped if refused — the camera
+  key may still say "invalid scope" while the rest works.
+- New triggers `/trigger/discord/mute|deafen/{on|off|toggle}`,
+  `/trigger/discord/video`, `/trigger/discord/leave`,
+  `/trigger/discord/join/{channel_id}`, and `/api/discord/me` /
+  `/api/discord/voice-channels` (the join key's settings page lists your
+  channels by name — from Discord once authorised, from the music bot before
+  that, since the ids are the same).
+- Routine lines `discord mute on`, `discord deafen toggle`, `discord video`,
+  `discord leave`, `discord join "The Table"` — so *End D&D session* can drop
+  you out of voice.
+- Settings' **Bot** tab is now **Discord**: the music bot and you, in one
+  place.
+
+## v2.7.1 — 2026-10-08 — what the hardware showed
+
+Three things only a real track could reveal, caught by pointing the plugin
+at the running Hellrider and reading back what it sends:
+
+- The cover arrives as a 120 px thumbnail, sized for the music strip's
+  56 px row, and the dial slot draws it at 200. `/api/music/art` now takes
+  the largest thumbnail YouTube Music lists and asks Google for it at
+  400 px (the size is a parameter in those URLs).
+- Covers are cropped square instead of squashed — YouTube Music gives out
+  16:9 thumbnails as readily as square ones.
+- With no cover at all, the paused bars were drawn on top of the fallback
+  music note. The note just dims now.
+
+## v2.7 — 2026-10-08 — now playing on the dial strip
+
+- The long strip on a D200X turned out not to be a key at all: it is the
+  **dial area**, three 126×140 slots, one above each knob, and UlanziDeck
+  refuses a plugin dropped on it. The SDK does have a sanctioned way in —
+  `setFeedbackLayout` / `setFeedback` — which the vendored SDK copy was too
+  old to carry. Upgraded to the current one (it also brings `setState`,
+  `setImage` and `setTitle`).
+- **Now playing (dial)**: put it on a knob and the slot above shows the
+  cover with a progress bar (a music note when there is no cover, two bars
+  when paused) and the track underneath. Turning the knob rides the music
+  volume, pushing it plays or pauses. The slot layout can be the built-in
+  cover-plus-line or two lines of text, and the second line can be the
+  artist or what is next in the queue.
+- The full-width strip stays UlanziDeck's own widget. Writing its background
+  image is nearly free (0.3 → 0.5 % of its CPU at one write a second) but it
+  only re-reads that file when you change pages, so it cannot be live. Said
+  here so nobody tries it again.
+
+## v2.6 — 2026-10-08 — the long key is a now-playing display
+
+- **Now playing**, a fifteenth deck action built for the two-cell-wide key
+  at the bottom of a D200 / D200X: the cover, the track, the artist, *next*
+  from the queue, and a progress bar. It is not an icon with a word on it —
+  the plugin draws the whole key on a canvas and pushes it as an image
+  (`setBaseDataIcon`). A **Key shape** setting switches between the wide key
+  and an ordinary square one, where the cover becomes a wash behind the
+  words. Pressing it plays/pauses, or next, or previous, or nothing.
+- `GET /api/music/art` serves the current track's cover through Hellrider.
+  A cover loaded straight from Google would taint the canvas the key is
+  drawn on, and then it could not be read back out of it.
+- The key is redrawn only when something visible changed — the track, the
+  queue, play/pause, or the progress bar by a whole step — about 26 redraws
+  a song instead of one a second.
+- Long titles wrap to a second line rather than being cut at the cover.
+
+## v2.5 — 2026-10-08 — the whole desk on the deck
+
+- The UlanziDeck plugin grew from six keys to **fourteen**: MORPH, PREVIEW,
+  the noise gate, music (play/pause, next, previous, and it can print the
+  track on the key), the Start / End session routines, the Discord bot, a
+  **Volume** key that is also a D200X **knob**, and Restart audio.
+- **The keys follow Hellrider.** The plugin holds a websocket to each
+  Hellrider it is pointed at, so a key lights up because MORPH is on, that
+  voice is the one in use, the clip is playing, a routine is running, the
+  bot is in a channel — however it got that way: the app, the phone, a
+  routine. Hellrider not running means the keys sit dark and light the
+  moment it comes up.
+- New triggers for all of it: `/trigger/morph/toggle`,
+  `/trigger/preview/toggle`, `/trigger/gate/{on|off|toggle}`,
+  `/trigger/bot/{on|off|join|leave|toggle}`,
+  `/trigger/volume/{target}?delta=|?to=`, `/trigger/engine/restart`, and
+  `/trigger/state`, which hands a controller everything it needs to light
+  its keys in one GET. Toggles answer with the state they left behind.
+- A knob sends a change per detent, so the level applies at once but
+  `settings.json` is written two seconds after your hand stops.
+- `/trigger/bot/...` runs through the routine runner, so a key does exactly
+  what a routine's `bot join` does instead of a second, subtly different
+  path.
+- The trigger map lists all of it; in Lite the keys that need music, the
+  bot or routines answer 404 rather than half-working.
+
+## v2.4 — 2026-10-08 — a deck key you can hold
+
+- **Hellrider plugin for UlanziDeck** (Ulanzi D200 / D200X), installed with
+  `tools\install_ulanzi_plugin.py`: six keys — **Voice (hold)**, Voice
+  (tap), Sound, Scene, Your own voice, Stop all sounds. The settings panel
+  of each lists your own voices, clips and scenes by name, read from the
+  running Hellrider.
+- **Voice (hold)** is the point of it. UlanziDeck's built-in Website and
+  Hotkey actions fire once per press; a plugin is told about the press and
+  the release separately, so the voice is worn only while the key is down.
+  If the release is lost the voice is dropped after 30 s rather than left
+  on, and on a deck that reports only clicks the key degrades to a toggle.
+- Releasing a held voice now gives back **the voice you were in before**
+  instead of always going dry — holding the goblin in the middle of a
+  narrator scene lands you back in the narrator (`/trigger/preset/<id>/hold/up`).
+- The trigger URLs and the presets / sounds / scenes listings answer with
+  `Access-Control-Allow-Origin: *`, so a deck plugin or a page can tell
+  "done" from "Hellrider is not running". Nothing else does.
+
+## v2.3 — 2026-09-24 — devices in the mixer, and a Lite edition for friends
+
+- **Mixer → Devices**: every playback and recording endpoint with its own
+  volume and mute, and one click to choose what Windows plays to, records
+  from, and gives to calls (Windows keeps that one separately) — the
+  EarTrumpet feature, inside Hellrider. Hellrider's own three devices are
+  addressed by name, so changing a default never moves them. The list is
+  refreshed only while a Mixer tab is open (it costs ~110 ms to read).
+- Auto-detect now falls back to **Windows' own default** microphone and
+  headphones when the GoXLR / VB-Cable names are not on the PC — a fresh
+  install on someone else's machine comes up working. The cable never
+  falls back: it has to be the virtual cable Discord listens to.
+- **Hellrider Lite**: the voice changer, the soundboard and the mixer,
+  with YouTube Music, the Discord bot, the GoXLR link and the session
+  routines left out, plus a setup guide written for someone who has never
+  installed Python. `tools\package_lite.py` builds a complete standalone
+  folder (and a zip) beside this one; the source tree is only read, so the
+  installation it is built from is untouched. `lite.flag` next to
+  `run.bat`, `--lite` or `HELLRIDER_LITE=1` all switch an install over,
+  and the UI follows: two tabs, five settings tabs, no music strip.
+- 99 tests: the device rows and their chips, the endpoint API, and a Lite
+  instance answering (not crashing) where a part is missing while a full
+  instance beside it is unchanged.
+
+## v2.2 — 2026-09-24 — the window sizes and snaps
+
+- The window can be **resized** again: frameless on Windows had left it
+  without a sizing border, so nothing but maximize changed its size. Edges
+  and corners drag, **Win+Left / Win+Right / Win+Up / Win+Down** work,
+  dropping it against a screen edge snaps it, and hovering the maximize
+  button offers Snap Layouts.
+- New **half-screen button** in the title bar: Hellrider on one half of the
+  monitor it is on, the other half on the next press — Discord beside it on
+  a 1080p second screen.
+- Dragging the title bar is now Windows' own move (it hands over once the
+  pointer really moves, so clicks and double-clicks still work), which is
+  what makes drag-to-edge snapping possible.
+- The layout follows: from **900 px** (half of 1080p) the app keeps its
+  two-column desktop layout with a tighter top bar, list rows and mixer
+  rows, and the scenes column moves underneath the two instead of
+  squeezing in beside them. Phones keep the segment bar.
+- A remembered size is trimmed to the screen it opens on, and undoing a
+  maximize no longer shaves 14 px off the window every time.
+- The window's handle is now resolved inside Hellrider's own process. It
+  used to be looked up by title, which can return the shell's proxy window
+  — or a second Hellrider.
+
+## v2.1 — 2026-09-22 — routines drive the bot, docs, cleanup
+
+- **Session routines and the bot**: `bot join` switches the bot on if it
+  is off, waits until it is online and joins the channel *you* are in
+  (Settings → Bot → tap your name) or its home channel; `bot off` leaves
+  and switches it off; new `bot on`. The default End routine now says
+  `bot off` (a stored copy of the old default is upgraded once).
+- A bot told to **leave** stays out (parked) instead of rejoining its
+  home channel three seconds later. Two joins at once (start-up settling
+  and a routine) wait for each other instead of one being refused; a
+  join that times out is reported instead of passing as success.
+- Settings → **Music** split into **Music** and **Bot**; the Bot tab gains
+  "that's me" and an encoder bitrate choice.
+- The settings button and the section tabs are always on screen: the
+  wide-screen top bar wraps, and the tabs share the row only from 2600 px.
+- Now-playing dock: per-copy volume and loop, and the stop button's fade,
+  were calling endpoints that did not exist — added.
+- Mixer: queued volume/mute changes for an app are all applied, whatever
+  order they were queued in; the YouTube Music poll wakes right after a
+  command so play/pause shows without the poll lag; the launcher's
+  process scan is cached (it was part of every state push).
+- Documentation: user guide, architecture, API and settings references,
+  this changelog; setup / troubleshooting / stream-deck brought up to
+  date. Tests: API against a spawned app, bot semantics, settings drift,
+  top-bar layout at seven widths, the Session picker (62 → 84 tests).
+
+## v2.0 — 2026-09-22 — one window
+
+- Section tabs: **Hellrider · Music · GoXLR · Mixer · Session**.
+- Music tab: YouTube Music search (songs, albums, playlists, artists),
+  recently played, your playlists, the queue.
+- GoXLR tab: the Utility's own web UI embedded (pop-out, reload).
+- Mixer tab: every app with an audio session on any active playback
+  device, per GoXLR channel, with meter / volume / mute and **Remember**
+  rules re-applied whenever the app starts.
+- Session tab: Start / End D&D session routines — plain-text actions
+  (bot, music, voice, scene, sound, preview, morph, GoXLR profile, open,
+  close urls, close program, run, wait, say), step-by-step log, Stream
+  Deck URLs `/trigger/session/start|end`.
+- Startup manager: starts the GoXLR Utility service and YouTube Music
+  (hidden) if they are not running, closes the Utility's viewer window.
+- Health strip gains goxlr · music · bot lamps.
+
+## v1.6 — 2026-09-21 — GoXLR fader, taskbar icon, correction storms
+
+- GoXLR Utility link: the Music fader sets YouTube Music's volume, its
+  mute button mutes YouTube Music; the mic profile's gate/compressor are
+  shown read-only. Hellrider never writes to the GoXLR. The music tap
+  refuses to capture the headphone channel.
+- Taskbar icon is the d20 (own AppUserModelID + WM_SETICON).
+- Clock-correction storms traced to GIL stalls (full GC every 30 s, 5 ms
+  switch interval): 1 ms switch interval, young-generation GC only, a
+  full sweep every 15 min when idle. The toast fires only above 30/min,
+  at most every 10 min, and can be turned off.
+
+## v1.5 — 2026-09-21 — own window
+
+- Hellrider's own window (pywebview / WebView2): frameless, stay on top,
+  minimize, maximize, hide to tray; closing hides. Geometry remembered.
+- d20 icon for tray, window and favicon.
+- Bot: stereo FIFO race fixed (silence after re-join); starved / quiet
+  frame diagnostics in the strip.
+- Volume slider paced for the companion server's rate limit; toasts
+  bottom-right, smaller, at most three, shift beside an open sheet.
+- Settings sheet split into tabs.
+
+## v1.4 — 2026-09-21 — Discord music bot
+
+- The music as its own participant: stereo Opus at the channel's bitrate,
+  home channel with rejoin, one join at a time.
+- *You hear* and *Discord* levels independent: source-volume compensation,
+  optional monitor mode (Hellrider plays the music in the headphones,
+  mute-for-me).
+- Tokens masked in the UI.
+
+## v1.3 — 2026-09-20 — YouTube Music
+
+- Companion-server client: pairing, transport, volume, playlists, queue;
+  scenes can start a playlist.
+- WASAPI loopback tap of a GoXLR channel into the Discord feed with
+  ducking under the voice; Stream Deck URLs for the music.
+
+## v1.2 — 2026-09-20 — polish
+
+- Microphone noise gate with *Learn room noise*; a recordable test line
+  and per-voice audition (headphones only); now-playing dock (loop,
+  fade-out, live volume); waveform seek; Recent voices; health strip and
+  device toasts; the active voice's level bar; session log; themes
+  (Midnight / Avernus / Graphite); phone reconnect hardening; drag
+  reorder only from the row itself; audition padding fix.
+
+## v1.1 — 2026-09-20 — background launch
+
+- `run.bat` starts Hellrider without a console window (base pythonw +
+  venv launcher variables), stops earlier instances first; the log is
+  served in the UI; browser memory fix (meters coalesced, hidden tabs
+  opt out); git tags and `tools\rollback.bat`.
+
+## v1.0 — 2026-09-10 … 19 — the voice changer
+
+- The engine (WASAPI streams, rings with drift correction, crossfades,
+  watchdog), 22 presets with pitch/formant shifting, the soundboard,
+  scenes, the web UI on PC and phone, Stream Deck triggers, hotkeys,
+  backups.
