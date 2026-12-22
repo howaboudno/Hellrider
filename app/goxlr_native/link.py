@@ -45,7 +45,7 @@ def use_native(cfg: dict | None) -> bool:
     if sim_folder():
         return True
     return (clean(cfg)["native"] and not os.environ.get("HELLRIDER_NO_AUDIO")
-            and paths.DATA == paths.ROOT / "data")
+            and paths.is_real())
 
 
 FULL_SIZE = 0x8FE0            # product id; the Mini's is 0x8FE4

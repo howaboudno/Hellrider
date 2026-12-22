@@ -1,7 +1,7 @@
 """Hellrider — local voice changer & soundboard for Discord."""
 
 APP_NAME = "Hellrider"
-VERSION = "3.6.1"
+VERSION = "3.7.0"
 
 SR = 48000            # internal sample rate (D12)
 DEFAULT_BLOCK = 256   # frames per block (D14)

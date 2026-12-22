@@ -14,15 +14,23 @@ headphones), VB-Audio Virtual Cable out to Discord, YouTube Music Desktop
 and the GoXLR Utility. Python 3.13, 48 kHz mono float32 inside, ~20–60 ms
 of added latency depending on the profile.
 
-## Quick start
+## Install
 
-1. `install.bat` (once; as administrator so the phone's firewall rule is added)
-2. Install VB-Cable and set it to 48 kHz — `docs/setup.md` §2–3 (one-time)
-3. `run.bat` — starts in the background and opens Hellrider's own window;
-   the tray icon keeps it alive, tray → Quit stops it
-4. Discord: input device = `CABLE Output`, Krisp / AGC / echo **off**,
-   input sensitivity manual and all the way left — `docs/setup.md` §6
-5. Phone: same Wi-Fi, scan the QR in Settings → Phone
+1. Download **Hellrider-Setup.exe** from
+   [the latest release](https://github.com/howaboudno/Hellrider/releases/latest)
+   and run it. It is not signed, so Windows may say "Windows protected your
+   PC": choose *More info*, then *Run anyway*. Everything it needs is inside.
+2. Install VB-Cable and set it to 48 kHz: `docs/setup.md` §2–3 (one-time).
+3. Discord: input device = `CABLE Output`, Krisp / AGC / echo **off**, input
+   sensitivity manual and all the way left: `docs/setup.md` §6.
+4. Phone: same Wi-Fi, scan the QR in Settings → System.
+
+New versions: gear → **System** → **Version**. The versions marked
+*Pre-release* are test versions; they install beside the normal one as
+"Hellrider Test".
+
+From source: `install.bat` once, then `run.bat` (Python 3.12 or 3.13).
+How a release is made: [docs/releasing.md](docs/releasing.md).
 
 ## The window
 

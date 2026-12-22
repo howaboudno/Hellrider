@@ -660,7 +660,7 @@ def test_a_test_copy_never_gets_the_hardware(monkeypatch):
     monkeypatch.delenv("HELLRIDER_GOXLR_SIM", raising=False)
     monkeypatch.delenv("HELLRIDER_NO_AUDIO", raising=False)
     assert not L.use_native({"native": True})                  # tests run on a scratch data folder
-    monkeypatch.setattr(L.paths, "DATA", L.paths.ROOT / "data")
+    monkeypatch.setattr(L.paths, "DATA", L.paths.HOME / "data")
     assert L.use_native({}) and not L.use_native({"native": False})
     monkeypatch.setenv("HELLRIDER_NO_AUDIO", "1")
     assert not L.use_native({"native": True})

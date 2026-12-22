@@ -1,0 +1,203 @@
+"""Hellrider-Setup.exe and the Update button, for real, on a Windows machine
+that may be thrown away (GitHub Actions). Installs, starts, updates, survives a
+broken update, starts with Windows, uninstalls.
+
+    python tests/setup/try_setup.py            after tools/setup/build.py
+
+Not part of `pytest tests`: it touches this Windows account's own Hellrider.
+"""
+
+import hashlib
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+DIST = ROOT / "dist"
+M = json.loads((DIST / "update.json").read_text(encoding="utf-8"))
+TEST = M["channel"] != "stable"
+HOME = Path(os.environ["LOCALAPPDATA"]) / "Programs" / ("Hellrider Test" if TEST else "Hellrider")
+PORT, WEB = 8791, 8792
+URL = f"http://127.0.0.1:{PORT}"
+
+
+def step(text):
+    print(f"\n=== {text}", flush=True)
+
+
+def call(path, post=False):
+    req = urllib.request.Request(URL + path, data=b"" if post else None, method="POST" if post else "GET")
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.load(r)
+
+
+def wait(what, seconds, fn):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < seconds:
+        try:
+            if v := fn():
+                print(f"{what}: {time.monotonic() - t0:.1f} s", flush=True)
+                return v
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.25)
+    for log in ("logs/update.log", "logs/hellrider.log"):
+        if (HOME / log).exists():
+            print(f"--- {log}\n" + (HOME / log).read_text(encoding="utf-8", errors="replace")[-4000:])
+    raise SystemExit(f"FAILED: {what} (waited {seconds} s)")
+
+
+def ps(script):
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def task():
+    return ps("$t = Get-ScheduledTask -TaskName Hellrider -ErrorAction SilentlyContinue; if ($t) { $t.Actions[0].Execute }")
+
+
+def pythons():
+    return int(ps("@(Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
+                  "Where-Object { $_.CommandLine -match 'app\\.main' }).Count"))
+
+
+class Releases(http.server.SimpleHTTPRequestHandler):
+    """GitHub's two answers, from a folder on this PC."""
+    folder, releases = None, []
+
+    def do_GET(self):
+        if "/releases" in self.path and "/files/" not in self.path:
+            latest = self.releases[-1:]
+            body = json.dumps(latest[0] if self.path.endswith("/latest") else self.releases).encode()
+        else:
+            body = (self.folder / self.path.rsplit("/", 1)[1]).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+def release(folder, build, broken=False):
+    """This very version again with a higher build number."""
+    name = f"{M['version']}-b{build}"
+    src = folder / name
+    shutil.copytree(DIST / "stage" / "versions" / M["program"]["folder"], src)
+    info = json.loads((src / "build.json").read_text(encoding="utf-8"))
+    (src / "build.json").write_text(json.dumps({**info, "build": build}), encoding="utf-8")
+    if broken:
+        for f in (src / "app" / "__pycache__").glob("main.*"):
+            f.unlink()
+        (src / "app" / "main.py").write_text("raise SystemExit('broken on purpose')\n")
+    z = Path(shutil.make_archive(str(folder / f"program-{name}"), "zip", src))
+    m = {**M, "build": build, "notes": "a test", "program": {
+        "folder": name, "name": z.name, "size": z.stat().st_size, "sha256": hashlib.sha256(z.read_bytes()).hexdigest()}}
+    (folder / f"update-{build}.json").write_text(json.dumps(m))
+    url = f"http://127.0.0.1:{WEB}/files/"
+    Releases.releases.append({"tag_name": f"{M['channel']}-b{build}", "draft": False, "assets": [
+        {"name": "update.json", "browser_download_url": f"{url}update-{build}.json"},
+        {"name": z.name, "browser_download_url": url + z.name},
+        {"name": M["runtime"]["name"], "browser_download_url": url + M["runtime"]["name"]}]})
+
+
+def main():
+    tmp = Path(tempfile.mkdtemp())
+    step("an older Hellrider to copy from")
+    old = tmp / "old one"
+    (old / "app").mkdir(parents=True)
+    (old / "app" / "main.py").write_text("")
+    (old / "data" / "sounds").mkdir(parents=True)
+    (old / "data" / "webview").mkdir()
+    (old / "data" / "webview" / "cache").write_text("x")
+    (old / "data" / "sounds" / "roar.wav").write_bytes(b"RIFF")
+    (old / "data" / "settings.json").write_text(json.dumps({"port": PORT, "hotkeys": {"enabled": False}}))
+    before = "C:\\Windows\\System32\\cmd.exe"
+    ps(f"Register-ScheduledTask -TaskName Hellrider -Force -Action (New-ScheduledTaskAction -Execute '{before}')")
+
+    step("install")
+    setup = DIST / ("Hellrider-Test-Setup.exe" if TEST else "Hellrider-Setup.exe")
+    t0 = time.monotonic()
+    subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART", f"/FROM={old}",
+                    f"/LOG={tmp / 'setup.log'}"], check=True, timeout=600)
+    print(f"installed in {time.monotonic() - t0:.0f} s")
+    assert (HOME / "data" / "sounds" / "roar.wav").exists(), (tmp / "setup.log").read_text(errors="replace")[-3000:]
+    assert not (HOME / "data" / "webview").exists()
+    assert json.loads((HOME / "data" / "settings.json").read_text())["port"] == PORT
+
+    step("start")
+    os.environ.update(HELLRIDER_NO_AUDIO="1", HELLRIDER_UPDATE_API=f"http://127.0.0.1:{WEB}")
+    exe = str(HOME / "Hellrider.exe")
+    subprocess.Popen([exe])
+    v = wait("first start", 90, lambda: call("/api/app/version"))
+    assert v["build"] == M["build"] and v["version"] == M["version"], v
+    subprocess.Popen([exe])                       # the shortcut again: no second Hellrider
+    time.sleep(5)
+    assert pythons() == 1, pythons()
+    page = urllib.request.urlopen(URL, timeout=5).read()
+    assert b"Hellrider" in page
+    window = HOME / "versions" / M["program"]["folder"] / "bin" / "HellriderWindow.exe"
+    assert window.exists()
+
+    step("a restart, and how long a warm start takes")
+    call("/api/app/restart", post=True)
+    time.sleep(3)
+    wait("restarted", 60, lambda: call("/api/app/version"))
+
+    step("update")
+    Releases.folder = tmp / "web"
+    Releases.folder.mkdir()
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", WEB), Releases)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    good, bad = M["build"] + 1, M["build"] + 2
+    release(Releases.folder, good)
+    u = call("/api/update/check", post=True)
+    assert u["available"] and u["available"]["build"] == good, u
+    assert u["available"]["size"] < 20e6, "an update without a new runtime has to be small"
+    print("size of the update:", u["available"]["size"])
+    assert call("/api/update/install", post=True)["ok"]
+    wait("updated", 120, lambda: call("/api/app/version")["build"] == good)
+    r = wait("result told", 30, lambda: call("/api/update")["result"])
+    assert r["ok"], r
+    assert json.loads((HOME / "data" / "settings.json").read_text())["port"] == PORT
+
+    step("a broken update goes back")
+    release(Releases.folder, bad, broken=True)
+    assert call("/api/update/check", post=True)["available"]["build"] == bad
+    assert call("/api/update/install", post=True)["ok"]
+    wait("the update was tried", 60, lambda: "going back" in (HOME / "logs" / "update.log").read_text())
+    wait("the old one is back", 60, lambda: call("/api/app/version")["build"] == good)
+    r = wait("result told", 30, lambda: call("/api/update")["result"])
+    assert r["ok"] is False, r
+    assert pythons() == 1, pythons()
+
+    step("start with Windows")
+    req = urllib.request.Request(URL + "/api/settings", data=b'{"autostart": true}', method="PUT",
+                                 headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=60).read()
+    wait("the logon task", 30, lambda: task().lower() == exe.lower())
+    subprocess.run(["powershell", "-NoProfile", "-File", str(ROOT / "tools" / "stop.ps1"), "-Port", str(PORT), "-Root", str(HOME)])
+    # the task's program with the task's argument, as at a logon (the task itself would lack this test's environment)
+    subprocess.Popen([exe, "--boot"])
+    wait("started like at logon", 60, lambda: call("/api/app/version"))
+
+    step("uninstall")
+    un = next(HOME.glob("unins*.exe"))
+    subprocess.run([str(un), "/VERYSILENT", "/SUPPRESSMSGBOXES"], check=True, timeout=300)
+    wait("the program is gone", 60, lambda: not (HOME / "Hellrider.exe").exists() and not (HOME / "versions").exists())
+    assert (HOME / "data" / "settings.json").exists(), "the settings must stay"
+    assert (task() == before) if TEST else (task() == ""), task()
+    assert pythons() == 0
+    print("\nALL GOOD")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,7 @@
 # Stops any running Hellrider instance before a fresh start (run.bat failsafe).
 # Only touches python processes that are (a) running app.main from THIS
 # folder, or (b) squatting on the app's port. Nothing else on the machine.
-param([int]$Port = 8787, [switch]$DryRun, [string]$Root = '')
+param([int]$Port = 8787, [switch]$DryRun, [string]$Root = '', [switch]$Window)
 
 if (-not $Root) { $Root = Join-Path $PSScriptRoot '..' }
 $root = (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\').ToLower()
@@ -29,6 +29,14 @@ foreach ($pr in $procs) {
 foreach ($id in $ours.Keys) {
     if ($DryRun) { Write-Host "[dry-run] would stop PID $id`: $($ours[$id])"; continue }
     try { Stop-Process -Id $id -Force -ErrorAction Stop; $stopped++ } catch {}
+}
+
+if ($Window) {      # and its window program (Hellrider-Setup.exe: the files are about to go)
+    foreach ($pr in @(Get-CimInstance Win32_Process -Filter "Name='HellriderWindow.exe'")) {
+        if ("$($pr.ExecutablePath)".ToLower() -match ('^' + $inRoot) -and -not $DryRun) {
+            try { Stop-Process -Id $pr.ProcessId -Force -ErrorAction Stop; $stopped++ } catch {}
+        }
+    }
 }
 
 try {

@@ -53,6 +53,8 @@ def _libraries() -> Path | None:
 def _stale() -> bool:
     if not EXE.exists():
         return True
+    if paths.build():               # made together with this version (tools/setup/build.py)
+        return False
     built = EXE.stat().st_mtime
     return SOURCE.stat().st_mtime > built or MANIFEST.stat().st_mtime > built
 

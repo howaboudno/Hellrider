@@ -3,7 +3,19 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
-## Unreleased — deck plugin 1.9.0
+## v3.7.0 — 2026-12-22 — One setup program, and an Update button
+
+- **Hellrider-Setup.exe** installs everything, Python included. No
+  administrator, no `install.bat`, no separate Python. It copies your voices,
+  sounds and settings from the Hellrider you use now and leaves that folder
+  as it is.
+- **Settings > System > Version** looks for a new version, shows what
+  changed and installs it. Everything keeps playing during the download. If
+  the new version does not start, the old one comes back by itself.
+- The desktop shortcut brings Hellrider forward when it already runs,
+  instead of restarting it.
+
+## Also new — deck plugin 1.9.0
 
 - **Followed playlists.** YouTube Music Desktop only passes on playlists you
   can edit. Playlists by other people can now be added on the Music tab

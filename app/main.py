@@ -167,14 +167,40 @@ def startup_folder() -> Path:
 
 
 TASK = "Hellrider"
+TASK_KEPT = "logon-task-before.xml"      # in data/: whose task a test version took over
+
+
+def starter(boot: bool = True) -> tuple[str, str, str]:
+    """(program, arguments, folder) that start this Hellrider with no console."""
+    if paths.INSTALLED and (paths.HOME / "Hellrider.exe").exists():
+        return str(paths.HOME / "Hellrider.exe"), "--boot" if boot else "", str(paths.HOME)
+    return str(Path(sys.base_prefix) / "pythonw.exe"), f'"{paths.ROOT / "tools" / "boot.pyw"}"', str(paths.ROOT)
+
+
+def is_test_version() -> bool:
+    return paths.build().get("channel", "stable") != "stable"
 
 
 def logon_task(enabled: bool) -> bool:
     """A Task Scheduler task at logon. Windows runs it at once, while it holds
     the Startup folder back (48-77 s measured). Needs no administrator.
     -> whether it is as asked."""
+    kept = paths.DATA / TASK_KEPT
     remove = "Unregister-ScheduledTask -TaskName $env:HR_TASK -Confirm:$false -ErrorAction SilentlyContinue;"
-    create = ("$ErrorActionPreference = 'Stop';"
+    keep = ""
+    if is_test_version():                # borrow the task; give it back when switched off
+        keep = ("$old = Get-ScheduledTask -TaskPath '\\' -TaskName $env:HR_TASK -ErrorAction SilentlyContinue;"
+                "if ($old -and -not (Test-Path -LiteralPath $env:HR_KEPT) -and"
+                " \"$(@($old.Actions)[0].Execute)\" -ne $env:HR_TARGET) {"
+                " [IO.File]::WriteAllText($env:HR_KEPT, (Export-ScheduledTask -TaskPath '\\' -TaskName $env:HR_TASK)) };")
+        remove = ("$now = Get-ScheduledTask -TaskPath '\\' -TaskName $env:HR_TASK -ErrorAction SilentlyContinue;"
+                  "if ($now -and \"$(@($now.Actions)[0].Execute)\" -ne $env:HR_TARGET) { exit 0 };"   # not ours
+                  + remove +
+                  "if (Test-Path -LiteralPath $env:HR_KEPT) {"
+                  " Register-ScheduledTask -TaskName $env:HR_TASK -Xml ([IO.File]::ReadAllText($env:HR_KEPT)) -Force | Out-Null;"
+                  " Remove-Item -LiteralPath $env:HR_KEPT };")
+    target, arguments, folder = starter()
+    create = (keep + "$ErrorActionPreference = 'Stop';"
               "$u = \"$env:USERDOMAIN\\$env:USERNAME\";"
               "$a = New-ScheduledTaskAction -Execute $env:HR_TARGET -Argument $env:HR_ARGS -WorkingDirectory $env:HR_ROOT;"
               "$t = New-ScheduledTaskTrigger -AtLogOn -User $u;"
@@ -186,8 +212,8 @@ def logon_task(enabled: bool) -> bool:
               " -Description 'Starts Hellrider, which runs the GoXLR' -Force | Out-Null")
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", create if enabled else remove],
                        capture_output=True, text=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW,
-                       env=dict(os.environ, HR_TASK=TASK, HR_TARGET=str(Path(sys.base_prefix) / "pythonw.exe"),
-                                HR_ARGS=f'"{paths.ROOT / "tools" / "boot.pyw"}"', HR_ROOT=str(paths.ROOT)))
+                       env=dict(os.environ, HR_TASK=TASK, HR_TARGET=target, HR_ARGS=arguments,
+                                HR_ROOT=folder, HR_KEPT=str(kept)))
     if enabled and r.returncode:
         log.warning("no logon task (%s) - using the Startup folder", (r.stderr or "").strip()[:200])
         return False
@@ -197,7 +223,7 @@ def logon_task(enabled: bool) -> bool:
 def apply_autostart(enabled: bool) -> None:
     """Start with Windows: the logon task, or the Startup folder where Windows
     refuses one. Only the real install makes a task (never a dev or test copy)."""
-    real = paths.DATA == paths.ROOT / "data"
+    real = paths.is_real()
     if real and logon_task(enabled) and enabled:
         startup_entry(False)
         log.info("starts with Windows (logon task)")
@@ -217,15 +243,13 @@ def startup_entry(enabled: bool) -> None:
         link.unlink(missing_ok=True)
         log.info("autostart disabled")
         return
+    target, arguments, folder = starter()
     script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:HR_LINK);"
               "$s.TargetPath = $env:HR_TARGET; $s.Arguments = $env:HR_ARGS;"
               "$s.WorkingDirectory = $env:HR_ROOT; $s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                    check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
-                   env=dict(os.environ, HR_LINK=str(link),
-                            HR_TARGET=str(Path(sys.base_prefix) / "pythonw.exe"),
-                            HR_ARGS=f'"{paths.ROOT / "tools" / "boot.pyw"}"',
-                            HR_ROOT=str(paths.ROOT)))
+                   env=dict(os.environ, HR_LINK=str(link), HR_TARGET=target, HR_ARGS=arguments, HR_ROOT=folder))
     log.info("autostart enabled (%s)", link)
 
 
@@ -368,7 +392,7 @@ def main():
         from .ytmusic import unlock_play
         resume_file = str(paths.DATA / "ytm_resume.json")      # the song a play resumes
         try:
-            if paths.DATA == paths.ROOT / "data":           # the real install, not a --data dev/test copy
+            if paths.is_real():           # the real install, not a --data dev/test copy
                 unlock_play(resume_file=resume_file)
         except Exception as e:
             log.warning("could not check YouTube Music Desktop's settings: %s", e)
@@ -439,8 +463,13 @@ def main():
     mixer = Mixer()                                   # both editions: the Windows mixer
     engine.state_extras["urls"] = {"lan": lan_url, "local": local_url, "port": port}   # phone / Stream Deck base
 
+    from .updater import Updater
+    updater = Updater(on_change=engine._bump)
+    engine.state_extras["update"] = updater.snapshot
+
     from .api import create_app
     extras = {
+        "updater": updater,
         "hotkeys": hotkeys,
         "apply_autostart": apply_autostart,
         "lan_url": lan_url,
@@ -502,6 +531,7 @@ def main():
         done.set()
         log.info("shutting down")
         mixer.stop()
+        updater.stop()
         for part in (goxlr, bot, ytm):            # None in the Lite edition
             if part is not None:
                 part.stop()
@@ -511,11 +541,12 @@ def main():
 
     holder = {"tray": None}
 
-    def restart_app():
+    def restart_app(relaunch: bool = True):
         """Quit everything - engine, bot, server, window, tray - and start again.
-        The bot goes back into the channel it was in."""
+        The bot goes back into the channel it was in. relaunch=False: something
+        else starts the next one (tools/apply_update.py)."""
         def go():
-            log.info("restarting Hellrider")
+            log.info("restarting Hellrider" if relaunch else "quitting for the update")
             back = bot.wanted if (bot is not None and not bot.parked and bot.joined) else None
             try:
                 storage.atomic_write_json(paths.DATA / "restart.json", {"bot": back, "t": time.time()})
@@ -524,9 +555,10 @@ def main():
             env = dict(os.environ)
             if sys.prefix != sys.base_prefix and "__PYVENV_LAUNCHER__" not in env:
                 env["__PYVENV_LAUNCHER__"] = str(Path(sys.prefix) / "Scripts" / Path(sys.executable).name)
-            subprocess.Popen([sys.executable, "-c", _RELAUNCH, str(os.getpid()), *relaunch_command()],
-                             cwd=str(paths.ROOT), env=env, close_fds=True,
-                             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
+            if relaunch:
+                subprocess.Popen([sys.executable, "-c", _RELAUNCH, str(os.getpid()), *relaunch_command()],
+                                 cwd=str(paths.ROOT), env=env, close_fds=True,
+                                 creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
             time.sleep(0.5)                 # the answer to the button still has to get out
             if holder["tray"] is not None:
                 holder["tray"].stop()       # the main thread then quits as with tray > Quit
@@ -537,6 +569,8 @@ def main():
         threading.Thread(target=go, name="restart-app", daemon=True).start()
 
     extras["restart_app"] = restart_app
+    if paths.is_real() or os.environ.get("HELLRIDER_UPDATE_API"):
+        updater.start()
 
     def set_safe_mode(on: bool):
         engine.settings["safe_mode"] = bool(on)
@@ -561,6 +595,7 @@ def main():
 
         win = appwindow.AppWindow(f"{local_url}/?t={int(time.time())}", engine.settings,
                                   on_failed=browser_instead)
+        extras["show_window"] = win.show
         tray = holder["tray"] = Tray(engine, local_url, on_quit=shutdown, on_safe_mode=set_safe_mode,
                                      on_open=win.show, on_restart=restart_app)
         win.open()

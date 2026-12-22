@@ -1154,3 +1154,13 @@ body.no-voice :is(#bypass, #morph, #preview, #stopall) { display: none; }
 .restart-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px 10px 16px; border-radius: 20px;
   background: var(--row); color: var(--on-ctl); box-shadow: var(--row-sh); --text: var(--on-ctl); --text2: var(--on-ctl2); }
 .restart-bar > span { flex: 1 1 220px; font-size: 14px; }
+
+/* ---- settings: the Update button */
+.update-now { font-size: 15px; font-weight: 600; margin: 2px 0 8px; }
+.update-notes { white-space: pre-line; max-height: 240px; overflow-y: auto; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5;
+  background: var(--row); color: var(--on-ctl); }
+.update-error { font-weight: 600; }
+.update-bar { height: 8px; border-radius: 4px; overflow: hidden; background: var(--row); }
+.update-bar > i { display: block; height: 100%; background: currentColor; transition: width .2s; }
+#gear { position: relative; }
+#gear.has-news::after { content: ""; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: oklch(0.72 0.19 45); }

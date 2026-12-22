@@ -25,6 +25,7 @@ from conftest import free_port, spawn_app, wait_port  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BROWSERS = [
+    "/usr/bin/google-chrome",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",

@@ -251,6 +251,7 @@ function onState(s) {
   updateActiveMarks();
   renderMusic();
   gxOnState(s.goxlr);
+  onUpdateState(s.update);
   if (document.body.dataset.app === "session") renderRoutineLog();
   if (!$("#diag").classList.contains("hidden")) renderDiag();
 }
@@ -1670,8 +1671,60 @@ function settingsControls(c, section) {
 
 }
 
+/* ---- the Update button (app/updater.py) */
+const megabytes = n => n >= 1e8 ? `${Math.round(n / 1e6)} MB` : `${Math.max(0.1, n / 1e6).toFixed(1)} MB`;
+let updateToldFor = null, updateToldResult = false, updateBefore = "";
+function onUpdateState(u) {
+  if (!u) return;
+  $("#gear").classList.toggle("has-news", !!u.available);
+  if (u.result && !updateToldResult) {
+    updateToldResult = true;
+    if (u.result.ok) toast(`Hellrider is now version ${u.result.version}`);
+    else toast(`The update to ${u.result.version} did not work, so Hellrider went back to ${u.version}. Your settings are as they were.`, "error", 20000);
+    api("/api/update/seen", "POST");
+  }
+  if (u.available && updateToldFor !== u.available.build) {
+    updateToldFor = u.available.build;
+    toast(`Hellrider ${u.available.version} is out. Settings > System has the Update button.`, "ok", 9000);
+  }
+  const now = JSON.stringify([u.status, u.progress, u.error, u.available, u.checked_at]);
+  if (now !== updateBefore) { updateBefore = now; const box = $("#update-box"); if (box) paintUpdate(box, u); }
+}
+function paintUpdate(box, u) {
+  box.textContent = "";
+  const say = (text, cls = "set-note") => { const n = el("div", cls, text); box.appendChild(n); return n; };
+  const act = el("div", "ed-actions");
+  say(`Version ${u.version}${u.title ? ` · test version “${u.title}”` : ""}${u.build ? ` · build ${u.build}` : ""}`, "update-now");
+  if (!u.supported) { say("This copy was not installed with Hellrider-Setup.exe, so it does not update itself."); return; }
+  if (u.error) say(u.error, "set-note update-error").setAttribute("role", "alert");
+  if (u.status === "downloading" || u.status === "installing") {
+    say(u.status === "installing" ? "Restarting into the new version…" : `Downloading… ${u.progress} %. Everything keeps working meanwhile.`);
+    const bar = el("div", "update-bar"), fill = el("i"); fill.style.width = `${u.progress}%`;
+    bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", "Download"); bar.setAttribute("aria-valuenow", u.progress);
+    bar.appendChild(fill); box.appendChild(bar);
+    return;
+  }
+  if (u.available) {
+    say(`Version ${u.available.version} (build ${u.available.build}) is ready to install, ${megabytes(u.available.size)}. What changed:`);
+    say(u.available.notes || "Nothing was written down.", "update-notes");
+    const go = el("button", "mini-pill primary", `Update to ${u.available.version}`);
+    go.onclick = async () => { go.disabled = true; const r = await api("/api/update/install", "POST"); if (!r || !r.ok) go.disabled = false; };
+    act.appendChild(go);
+    box.appendChild(act);
+    say("Hellrider restarts at the end: your voice and the music are gone from Discord for about ten seconds. Your voices, sounds and settings stay. If the new version does not start, this one comes back.");
+    return;
+  }
+  const look = el("button", "mini-pill", u.status === "checking" ? "Looking…" : "Check for updates"); look.disabled = u.status === "checking";
+  look.onclick = async () => { const r = await api("/api/update/check", "POST"); if (r && r.ok && !r.available && !r.error) toast("This is the newest version"); };
+  act.appendChild(look); box.appendChild(act);
+  if (u.checked_at) say(`Last looked ${new Date(u.checked_at * 1000).toLocaleString()}.`);
+}
+
 function settingsSystem(c, section) {
   const { s } = c;
+  const upd = section("Version"), updBox = el("div"); updBox.id = "update-box"; upd.appendChild(updBox);
+  paintUpdate(updBox, state.engine.update || { version: "?", supported: false });
+
   /* backup */
   const bsec = section("Backup");
   const bact = el("div", "ed-actions");
@@ -1719,7 +1772,7 @@ function settingsSystem(c, section) {
   const tm = el("button", "mini-pill", "Stream Deck URLs"); tm.onclick = () => window.open("/api/trigger-map", "_blank");
   const dg = el("button", "mini-pill", "Diagnostics & log"); dg.onclick = () => { closeSheets(); openSheet("diag"); };
   sact.append(tt, rst, rapp, tm, dg); ssec.appendChild(sact);
-  ssec.appendChild(el("div", "set-note", "Hellrider runs in the background — there is no window to close by accident. Quit it from the tray icon next to the clock; run.bat starts it again."));
+  ssec.appendChild(el("div", "set-note", "Hellrider runs in the background — there is no window to close by accident. Quit it from the tray icon next to the clock; the Hellrider shortcut starts it again."));
 
   /* phone */
   const qsec = section("Phone");

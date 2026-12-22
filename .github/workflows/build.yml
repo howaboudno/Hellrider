@@ -1,0 +1,95 @@
+name: Build Hellrider
+
+# Every push to a step-* branch: tests, then a test version (a pre-release).
+# "Run workflow" with publish ticked: the version everybody gets, from the
+# branch chosen there. That is the one publish step.
+on:
+  push:
+    branches: ["step-*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish this branch as THE new version for everybody"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: tools/setup/requirements-lock.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: pip install -r tools/setup/requirements-lock.txt pytest==9.2.0 httpx
+      - run: python -m pytest tests -q -p no:cacheprovider --ignore=tests/setup --durations=10
+        env: { PYTHONUTF8: "1" }
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    outputs:
+      tag: ${{ steps.name.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - id: name
+        shell: python
+        run: |
+          import os, pathlib
+          branch, n = "${{ github.ref_name }}", "${{ github.run_number }}"
+          publish = "${{ inputs.publish }}" == "true"
+          channel = "stable" if publish else "test-" + branch.removeprefix("step-")
+          title = pathlib.Path("tools/setup/test-title.txt")
+          title = "" if publish or not title.exists() else title.read_text(encoding="utf-8").strip()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"channel={channel}\ntag={channel}-b{n}\ntitle={title}\n")
+      - uses: actions/cache@v4
+        with:
+          path: build
+          key: runtime-${{ hashFiles('tools/setup/requirements-lock.txt', 'tools/setup/python-version.txt', 'tools/setup/runtime-revision.txt', 'tools/setup/build.py') }}
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - run: python tools/setup/build.py --build ${{ github.run_number }} --channel "${{ steps.name.outputs.channel }}" --title "${{ steps.name.outputs.title }}"
+        env: { PYTHONUTF8: "1" }
+      - name: Install, update, roll back and uninstall it for real
+        run: |
+          pip install psutil==7.2.2
+          python tests/setup/try_setup.py
+        env: { PYTHONUTF8: "1" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          retention-days: 7
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/update.json
+            dist/notes.md
+
+  release:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: dist }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          kind="--prerelease --latest=false"
+          [ "${{ inputs.publish }}" = "true" ] && kind="--latest"
+          version=$(python3 -c "import json; print(json.load(open('dist/update.json'))['version'])")
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/update.json --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Hellrider $version ($TAG)" --notes-file dist/notes.md $kind

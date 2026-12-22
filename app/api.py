@@ -25,6 +25,7 @@ from starlette.datastructures import UploadFile
 from . import VERSION, paths, storage, ytfollowed
 from .dial import Dial, DialError, setup_dial_log
 from .logging_setup import ring_log
+from .updater import UpdateError
 from .ws import Hub
 
 log = logging.getLogger("api")
@@ -57,6 +58,7 @@ def create_app(engine, extras: dict) -> FastAPI:
     runner = extras.get("runner")
     launcher = extras.get("launcher")
     account = extras.get("account")
+    updater = extras.get("updater")
     hub = Hub(engine, ytm, bot, mixer)
 
     @asynccontextmanager
@@ -262,6 +264,49 @@ def create_app(engine, extras: dict) -> FastAPI:
         if go is None:
             return JSONResponse({"ok": False, "error": "this Hellrider cannot restart itself"}, 409)
         go()
+        return {"ok": True}
+
+    @app.get("/api/app/version")
+    def get_app_version():
+        """Which Hellrider this is: tools/boot.pyw and an update ask."""
+        b = paths.build()
+        return {"app": "Hellrider", "version": VERSION, "build": b.get("build"), "channel": b.get("channel")}
+
+    @app.post("/api/app/show")
+    def post_app_show():
+        """Bring the window forward (the desktop shortcut, while Hellrider runs)."""
+        show = extras.get("show_window")
+        if show is None:
+            return JSONResponse({"ok": False, "error": "this Hellrider has no window of its own"}, 409)
+        show()
+        return {"ok": True}
+
+    @app.get("/api/update")
+    def get_update():
+        return updater.snapshot() if updater else {"supported": False}
+
+    @app.post("/api/update/check")
+    def post_update_check():
+        """Look on GitHub for a newer version, now."""
+        return {"ok": True, **updater.check()} if updater else {"ok": False, "supported": False}
+
+    @app.post("/api/update/install")
+    def post_update_install():
+        """Download the version found, restart into it, and go back if it does
+        not start. The sound is gone for a few seconds while it restarts."""
+        go = extras.get("restart_app")
+        if not updater or go is None:
+            return JSONResponse({"ok": False, "error": "this Hellrider cannot update itself"}, 409)
+        try:
+            return {"ok": True, **updater.install(lambda: go(relaunch=False))}
+        except UpdateError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 409)
+
+    @app.post("/api/update/seen")
+    def post_update_seen():
+        """The interface has told how the last update ended."""
+        if updater:
+            updater.seen()
         return {"ok": True}
 
     @app.post("/api/discord/leave")
