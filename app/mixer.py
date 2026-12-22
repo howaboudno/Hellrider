@@ -33,13 +33,14 @@ log = logging.getLogger("mixer")
 
 POLL_S = 0.5
 DEVICE_POLL_S = 3.0          # endpoints + their volumes cost ~100 ms: only while someone looks
-PINNED = ("discord.exe", "youtube-music-desktop-app.exe", "firefox.exe", "chrome.exe", "msedge.exe")
-FRIENDLY = {"discord.exe": "Discord", "youtube-music-desktop-app.exe": "YouTube Music",
+PINNED = ("discord.exe", "hellrider-music", "youtube-music-desktop-app.exe", "firefox.exe", "chrome.exe", "msedge.exe")
+FRIENDLY = {"hellrider-music": "YouTube Music", "discord.exe": "Discord", "youtube-music-desktop-app.exe": "YouTube Music",
             "firefox.exe": "Firefox", "chrome.exe": "Chrome", "msedge.exe": "Edge",
             "steam.exe": "Steam", "explorer.exe": "Windows", "valorant-win64-shipping.exe": "Valorant",
             "pythonw.exe": "Hellrider", "python.exe": "Hellrider", "system": "System sounds"}
 
 # sound that is nobody's, and Hellrider itself (its devices are in Settings -> Audio)
+PLAYER = "hellrider-music"        # player.NAME: Hellrider's own YouTube Music player
 NOT_ROUTABLE = ("system", "pythonw.exe", "python.exe")
 ROUTE_KIND = {"output": "playback", "input": "recording"}
 
@@ -53,7 +54,8 @@ def _channel_of(device_name: str) -> str | None:
 
 
 class Mixer:
-    def __init__(self):
+    def __init__(self, player=None):
+        self.player = player                     # player.Player: its sound is known by process, not by .exe
         self.sessions: list[dict] = []
         self.devices: list[dict] = []
         self.error = ""
@@ -72,6 +74,9 @@ class Mixer:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._load()
+        if player is not None:
+            player.choose((self._rules.get(PLAYER) or {}).get("output_name") or "")
+            self._player_home = player.output if not name else ""
         self._thread = threading.Thread(target=self._run, name="mixer", daemon=True)
         self._thread.start()
 
@@ -93,6 +98,8 @@ class Mixer:
             return
         if remove:
             old = self._rules.pop(exe, None) or {}
+            if exe == PLAYER and self.player is not None:
+                self.player.choose("")
             for what in ROUTE_KIND:              # a remembered device goes back to Windows' default
                 if what in old:
                     self._pending += [(what, s["pid"], "") for s in self.sessions if s["exe"] == exe]
@@ -135,6 +142,9 @@ class Mixer:
 
     def _set_route(self, app: dict, what: str, device_id: str, remember: bool) -> None:
         """On the worker: give one app a device."""
+        if app["exe"] == PLAYER:
+            self._route_player(app, device_id if what == "output" else "")
+            return
         try:
             self._app_devices.set(app["pid"], ROUTE_KIND[what], device_id)
         except Exception as e:
@@ -155,9 +165,26 @@ class Mixer:
             app["rule"] = self._rules.get(app["exe"])
             self._save()
 
+    def _route_player(self, app: dict, device_id: str) -> None:
+        """Hellrider's own player is told by name, in its page (player.py says why)."""
+        name = next((d["name"] for d in self.devices if d["id"] == device_id), "")
+        self.player.choose(name)
+        rule = self._rules.setdefault(PLAYER, {})
+        rule.pop("output", None)
+        rule.pop("output_name", None)
+        if name:
+            rule.update(output=device_id, output_name=name)
+        elif not rule:
+            del self._rules[PLAYER]
+        app["output"], app["rule"], self.route_error = device_id, self._rules.get(PLAYER), ""
+        self._save()
+
     def _route(self, app: dict) -> None:
         """On the worker, for every app each round: its rule, the first time it
         is seen; what Windows has for it, now and then; and queued changes."""
+        if app["exe"] == PLAYER:
+            app["output"] = (self._rules.get(PLAYER) or {}).get("output", "")
+            return
         if self._app_devices is None or not app["routable"]:
             return
         pid, rule = app["pid"], self._rules.get(app["exe"]) or {}
@@ -311,6 +338,7 @@ class Mixer:
                     for pid, was in self._routes.items():        # changed in Windows itself?
                         if self._app_devices is not None:
                             was.update({w: self._app_devices.get(pid, k) for w, k in ROUTE_KIND.items()})
+                own = self.player.pids() if self.player is not None else ()
                 seen = {}
                 controls = {}                               # pid -> the volumes of all its sessions
                 out = []
@@ -321,6 +349,8 @@ class Mixer:
                         exe = (proc.name() if proc else "system").lower()
                         if exe.startswith("@") or (not proc and not exe.endswith(".exe")):
                             exe = "system"
+                        if pid in own:
+                            exe = PLAYER
                         vol = s.SimpleAudioVolume
                         if vol is None:
                             continue
@@ -366,6 +396,8 @@ class Mixer:
                         if not proc or s.State != 1:
                             continue
                         pid, exe = proc.pid, proc.name().lower()
+                        if pid in own:                      # only looking at the device list
+                            continue
                         item = seen.get((exe, pid))
                         if item is None:                    # it records but plays nothing: no volume to show
                             name = FRIENDLY.get(exe) or exe.removesuffix(".exe").title()
@@ -386,7 +418,7 @@ class Mixer:
                     for kind, _, value in self._take_pending(item["pid"]):
                         try:
                             if kind in ROUTE_KIND:
-                                if self._app_devices is not None:
+                                if self._app_devices is not None or item["exe"] == PLAYER:
                                     self._set_route(item, kind, value, remember=True)
                                 continue
                             for vol in controls.get(item["pid"], []):

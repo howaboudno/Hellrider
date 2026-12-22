@@ -333,6 +333,7 @@ function renderMusic() {
   // what needs saying
   const notes = []; let bad = false;
   if (!d || !d.paired) notes.push("Not connected to YouTube Music.");
+  else if (!d.connected && d.source === "builtin") { notes.push(d.error || "YouTube Music is starting…"); bad = !!d.error; }
   else if (!d.connected) { notes.push(d.error || "YouTube Music Desktop is not running."); bad = true; }
   else if (!d.authed) { notes.push(d.error || "Not authorised — pair again in Settings → Music."); bad = true; }
   const bot = d && d.bot;
@@ -674,11 +675,38 @@ function settingsLibrary(section) {
   sec.appendChild(acts);
 }
 
+/* ---------------------------------------------------------------- settings: who plays */
+
+function settingsPlayer(sec, mu, md) {
+  const own = md.source === "builtin", want = mu.player || "builtin";
+  const sel = document.createElement("select"); sel.id = "music-player";
+  for (const [v, t] of [["builtin", "Hellrider itself"], ["desktop", "the YouTube Music Desktop app"]]) { const o = el("option", "", t); o.value = v; o.selected = v === want; sel.appendChild(o); }
+  sel.onchange = async () => { await api("/api/settings", "PUT", { music: { player: sel.value } }); wantRestart("app"); };
+  sec.appendChild(field("YouTube Music is played by", sel));
+  if (!own) return;
+  const out = md.output || {};
+  sec.appendChild(el("div", "set-note" + (md.connected ? "" : " warn"), md.connected ? (md.signed_in ? "Ready, signed in." : "Ready, but not signed in: YouTube Music then plays advertisements and does not know your playlists.") : (md.error || "Starting…")));
+  if (out.state === "missing" || out.state === "error") sec.appendChild(el("div", "set-note warn", `It cannot play on “${out.wanted}”: ${out.error}. It uses Windows’ default device meanwhile.`));
+  const acts = el("div", "ed-actions"), res = el("div", "set-note"); res.id = "player-check";
+  const chk = el("button", "mini-pill", "Check the player");
+  chk.onclick = async () => {
+    chk.disabled = true; res.textContent = "Checking…";
+    const r = await api("/api/music/player/check", "POST"); chk.disabled = false; res.textContent = "";
+    if (!r || !r.ok) { res.textContent = (r && r.error) || "No answer"; return; }
+    for (const [k, v] of Object.entries(r.parts || {})) res.appendChild(el("div", v ? "" : "warn", `${v ? "✓" : "✗"} ${k}`));
+    if (r.error || !Object.keys(r.parts || {}).length) res.appendChild(el("div", "warn", r.error || "The player is still starting"));
+  };
+  const show = el("button", "mini-pill", "Show its window"); show.onclick = () => api("/api/music/player/show", "POST");
+  const again = el("button", "mini-pill", "Start it again"); again.onclick = async () => { toast("Starting the player again"); await api("/api/music/player/restart", "POST"); renderSettings(); };
+  acts.append(chk, show, again); sec.append(acts, res);
+}
+
 /* ---------------------------------------------------------------- settings: the Google account */
 
 function settingsAccount(section) {
   const sec = section("Likes and playlists"); sec.id = "account-section";
   const a = account();
+  if (a.by === "page") { sec.appendChild(el("div", "set-note", "Works with your YouTube Music sign-in above. You can like any song and add it to your playlists.")); return; }
   if (a.connected) {
     sec.appendChild(el("div", "set-note", "Signed in to Google. You can like any song and add it to your playlists."));
     const out = el("button", "mini-pill", "Sign out"); out.onclick = async () => { await api("/api/music/account/disconnect", "POST"); toast("Signed out of Google"); renderSettings(); };

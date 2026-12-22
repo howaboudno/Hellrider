@@ -389,15 +389,23 @@ def main():
             engine.music.cfg["token"] = tok
             storage.write_settings(paths.SETTINGS_JSON, engine.settings)
 
+        own_player = engine.music.cfg["player"] == "builtin" and not lite
         from .ytmusic import unlock_play
         resume_file = str(paths.DATA / "ytm_resume.json")      # the song a play resumes
         try:
-            if paths.is_real():           # the real install, not a --data dev/test copy
+            if paths.is_real() and not own_player:           # the real install, not a --data dev/test copy
                 unlock_play(resume_file=resume_file)
         except Exception as e:
             log.warning("could not check YouTube Music Desktop's settings: %s", e)
-        ytm = YTMusic(settings.get("music", {}).get("token"), save_token, on_change=engine._bump,
-                      resume_file=resume_file)
+        player = None
+        if own_player:
+            from .player import HostedMusic, PageAccount, Player
+            player = Player(paths.DATA)
+            player.set_home(engine.music.cfg["device"])       # where the bot listens
+            ytm = HostedMusic(player, on_change=engine._bump, resume_file=resume_file)
+        else:
+            ytm = YTMusic(settings.get("music", {}).get("token"), save_token, on_change=engine._bump,
+                          resume_file=resume_file)
         engine.ytm = ytm
         ytm.on_volume = lambda vol, muted: engine.music.set_source_volume(vol, muted)
         ytm.pin_volume = 100 if settings.get("music", {}).get("monitor") else None
@@ -448,23 +456,26 @@ def main():
         search = Search()
         ytm.on_track = search.note_playing
         from .ytaccount import Account
-        account = ytm.account = Account(paths.DATA / "google.json", on_change=ytm._touch)
+        account = Account(paths.DATA / "google.json", on_change=ytm._touch)
+        if player is not None:
+            account = PageAccount(ytm, account)
+        ytm.account = account
         from .ytfollowed import Followed
         ytm.followed = Followed(paths.DATA / "playlists_followed.json", on_change=ytm._touch)
         from .ytlibrary import Library
-        ytm.library = Library(paths.DATA, on_change=ytm._touch)
+        ytm.library = Library(paths.DATA, on_change=ytm._touch, player=player)
         if not os.environ.get("HELLRIDER_NO_AUDIO"):
             ytm.library.start()
         routines = RoutineStore()
         runner = Runner(engine, ytm=ytm, bot=bot, goxlr=goxlr, search=search)
-        launcher = Launcher(settings.get("launcher"), native_goxlr=native)
+        launcher = Launcher(settings.get("launcher"), native_goxlr=native, own_player=own_player)
         engine.state_extras["routine"] = runner.snapshot
         engine.state_extras["launcher"] = launcher.snapshot
         if not os.environ.get("HELLRIDER_NO_AUDIO"):
             launcher.start_all()
 
     from .mixer import Mixer
-    mixer = Mixer()                                   # both editions: the Windows mixer
+    mixer = Mixer(player=getattr(ytm, "player", None))        # both editions: the Windows mixer
     engine.state_extras["urls"] = {"lan": lan_url, "local": local_url, "port": port}   # phone / Stream Deck base
 
     from .updater import Updater
@@ -498,6 +509,7 @@ def main():
                     return
         threading.Thread(target=late_network, name="late-network", daemon=True).start()
 
+    done = threading.Event()                          # shutting down
     import uvicorn
     # log_config=None: uvicorn logs through the root logger (our file), not a
     # handler on sys.stderr - there is no stderr when launched by pythonw.exe.
@@ -505,6 +517,10 @@ def main():
                             log_config=None, ws_ping_interval=20, ws_ping_timeout=20)
     server = uvicorn.Server(config)
     threading.Thread(target=server.run, name="uvicorn", daemon=True).start()
+
+    if getattr(ytm, "player", None) and (not os.environ.get("HELLRIDER_NO_AUDIO") or os.environ.get("HELLRIDER_PLAYER")):
+        # last, and a moment later: the GoXLR, the engine and the page go first
+        threading.Timer(2.0, lambda: None if done.is_set() else ytm.player.start()).start()
 
     log.info("UI: %s  phone: %s  (%s)", local_url, lan_url,
              "console" if has_console() else "background, no console")
@@ -526,8 +542,6 @@ def main():
         threading.Thread(target=open_ui,
                          args=(local_url, port, app.state.hub.local_clients),
                          name="open-ui", daemon=True).start()
-
-    done = threading.Event()
 
     def shutdown():
         if done.is_set():           # tray Quit and the window loop's finally both call this

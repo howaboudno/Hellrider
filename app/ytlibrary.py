@@ -45,7 +45,8 @@ def _rows(raw) -> list[dict]:
 
 
 class Library:
-    def __init__(self, folder: Path, on_change=None, program=None):
+    def __init__(self, folder: Path, on_change=None, program=None, player=None):
+        self._player = player                               # player.Player, which uses the same sign-in
         self._cache = folder / "ytm_library.json"
         self._profile = folder / "ytmusic"
         self._out = folder / "ytm_library.new.tmp"
@@ -109,6 +110,16 @@ class Library:
 
     def sign_out(self) -> None:
         self._end_program()
+        playing = self._player is not None and self._player.status != "off"
+        if playing:
+            self._player.stop()                             # it holds the profile open
+        try:
+            self._forget()
+        finally:
+            if playing:
+                self._player.start()
+
+    def _forget(self) -> None:
         with self._lock:                                    # whatever ran has ended
             self.signed_in, self._playlists, self.at, self.error = False, [], 0.0, ""
             self._save()
@@ -137,6 +148,8 @@ class Library:
             try:
                 self._take(what, self._ask(what))
                 self.error = ""
+                if what == "signin" and self._player is not None:
+                    self._player.reload()                   # it is signed in now too
                 log.info("library %s: %d playlists in %.1f s", what, len(self._playlists), time.monotonic() - t0)
                 return True
             except _Closed:

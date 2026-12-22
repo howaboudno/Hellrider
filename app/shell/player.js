@@ -174,6 +174,63 @@
     likes.set(id, status);
     const s = store(); if (s) try { s.dispatch({ type: "SET_VIDEO_LIKE_STATUS", payload: { videoId: id, likeStatus: Object.keys(LIKE).find(k => LIKE[k] === status) } }); } catch { /* only its own buttons */ }
   }
+  async function rate(id, on) {
+    if (!signKey()) throw new Sorry("Sign in to YouTube Music first: gear > Music");
+    await ask(on ? "like/like" : "like/removelike", { target: { videoId: id } });
+    likes.set(id, on ? 2 : 1);
+  }
+  /* which of these are liked: the queue answer carries each song's own like button */
+  async function liked(ids) {
+    const out = {};
+    if (!signKey() || !ids.length) return out;
+    const r = await ask("music/get_queue", { videoIds: ids.slice(0, 50) });
+    for (const x of r.queueDatas || []) {
+      const v = songIn(x.content); if (!v) continue;
+      let hit = null;
+      const seek = (o, d) => { if (hit !== null || !o || typeof o !== "object" || d > 8) return; if (o.likeStatus in LIKE) { hit = LIKE[o.likeStatus]; return; } for (const k in o) seek(o[k], d + 1); };
+      seek(v.menu, 0);
+      if (likes.has(v.videoId)) hit = likes.get(v.videoId);
+      if (hit !== null) out[v.videoId] = hit === 2;
+    }
+    return out;
+  }
+  async function playlistAdd(d) {
+    if (!signKey()) throw new Sorry("Sign in to YouTube Music first: gear > Music");
+    const r = await ask("browse/edit_playlist", { playlistId: String(d.playlistId).replace(/^VL/, ""), actions: [{ action: "ACTION_ADD_VIDEO", addedVideoId: d.videoId, dedupeOption: "DEDUPE_OPTION_SKIP" }] });
+    if (r.status && r.status !== "STATUS_SUCCEEDED") throw new Sorry("YouTube Music did not add the song");
+  }
+  async function playlistCreate(d) {
+    if (!signKey()) throw new Sorry("Sign in to YouTube Music first: gear > Music");
+    const r = await ask("playlist/create", { title: String(d.title).slice(0, 150), privacyStatus: "PRIVATE" });
+    if (!r.playlistId) throw new Sorry("YouTube Music did not make the playlist");
+    return { id: r.playlistId };
+  }
+  /* the songs of a playlist, the private ones and "Liked music" included */
+  async function tracks(d) {
+    const out = [], want = Math.min(500, d.limit || 200);
+    let r = await ask("browse", { browseId: "VL" + String(d.playlistId).replace(/^VL/, "") });
+    for (let page = 0; page < 6; page++) {
+      let more = null;
+      const walk = (o, depth) => {
+        if (!o || typeof o !== "object" || depth > 24) return;
+        const v = o.musicResponsiveListItemRenderer;
+        if (v) {
+          const id = (v.playlistItemData || {}).videoId, col = i => (((v.flexColumns || [])[i] || {}).musicResponsiveListItemFlexColumnRenderer || {}).text;
+          const pics = (((v.thumbnail || {}).musicThumbnailRenderer || {}).thumbnail || {}).thumbnails || [];
+          const fixed = (((v.fixedColumns || [])[0] || {}).musicResponsiveListItemFixedColumnRenderer || {}).text;
+          if (id) out.push({ type: "song", videoId: id, title: text(col(0)), subtitle: text(col(1)), duration: text(fixed) || null, thumb: pics.length ? pics[pics.length - 1].url : null });
+          return;
+        }
+        if (o.continuationCommand && o.continuationCommand.token) more = o.continuationCommand.token;
+        else if (o.nextContinuationData) more = o.nextContinuationData.continuation;
+        for (const k in o) if (k !== "suggestions" && k !== "menu") walk(o[k], depth + 1);
+      };
+      walk(r.contents || r.onResponseReceivedActions || r.continuationContents, 0);
+      if (!more || out.length >= want) break;
+      r = await ask("browse", { continuation: more });
+    }
+    return { tracks: out.slice(0, want) };
+  }
   const likedNow = () => { const p = needPlayer(), id = (p.getVideoData() || {}).video_id, s = store(); return id ? likeOf(s && s.getState(), id) : -1; };
 
   const ORDERS = {
@@ -214,6 +271,9 @@
       s.dispatch({ type: "ADD_ITEMS", payload: { nextQueueItemId: q.nextQueueItemId, index: Math.min(n, d.index ?? n), items, shuffleEnabled: q.shuffleEnabled, shouldAssignIds: true } });
     },
     queueRemove: i => needStore().dispatch({ type: "REMOVE_ITEM", payload: Number(i) }),
+    rate: d => rate(d.videoId, !!d.like),
+    liked: d => liked(d.ids || []),
+    playlistAdd, playlistCreate, tracks,
     output: async name => { output = { wanted: String(name || ""), state: "default", error: "" }; await applyOutput(); },
     check: () => check(),
   };

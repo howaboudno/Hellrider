@@ -44,6 +44,8 @@ TRANSPORT = {"play", "pause", "playPause", "next", "previous", "seekTo", "playQu
 
 
 class YTMusic:
+    source = "desktop"                 # "builtin": app/player.py
+
     def __init__(self, token: str | None, on_token, on_change=None, resume_file: str | None = None):
         self.token = token
         self._on_token = on_token          # persist a new token
@@ -73,9 +75,16 @@ class YTMusic:
         self._state_at = 0.0               # monotonic time of the last news from the player
         self._limited = False              # /state refuses a faster poll than POLL_LIMITED
         self._rt = None                    # the live connection (socket.io), while it is up
+        self._begin()
+
+    def _begin(self) -> None:
         self._thread = threading.Thread(target=self._loop, name="ytmusic", daemon=True)
         self._thread.start()
         threading.Thread(target=self._realtime, name="ytmusic-live", daemon=True).start()
+
+    def _more_key(self) -> tuple:
+        """What else the UI shows of it (app/player.py)."""
+        return ()
 
     # ------------------------------------------------------------ http
 
@@ -213,7 +222,7 @@ class YTMusic:
                int(pl.get("videoProgress") or 0), pl.get("volume"), pl.get("muted"),
                q.get("selectedItemIndex"), len(q.get("items") or []), q.get("repeatMode"),
                len(self.playlists), tuple(r["id"] for r in self.followed.rows()) if self.followed else (),
-               tuple(self.library.snapshot().values()) if self.library else (),
+               tuple(self.library.snapshot().values()) if self.library else (), self._more_key(),
                tuple(sorted(self.pairing.items(), key=lambda kv: kv[0])))
         if key != self._last_key:
             self._last_key = key
@@ -506,7 +515,7 @@ class YTMusic:
                           "duration": it.get("duration"), "videoId": it.get("videoId"),
                           "selected": bool(it.get("selected"))})
         return {
-            "connected": self.connected, "paired": bool(self.token), "authed": self.authed,
+            "source": self.source, "connected": self.connected, "paired": bool(self.token), "authed": self.authed,
             "error": self.error if not self.authed or not self.connected else "",
             "pairing": dict(self.pairing),
             "track": {

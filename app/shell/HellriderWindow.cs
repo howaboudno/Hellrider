@@ -13,6 +13,7 @@
 //   HellriderWindow.exe --url U --state F --data D [--log F] [--reload]
 //   HellriderWindow.exe --state F --quit
 //   HellriderWindow.exe --library signin|read ...   (see LibraryForm)
+//   HellriderWindow.exe --player ...                (see PlayerForm)
 //
 // One window per state file: a second launch signals the first and leaves.
 
@@ -65,7 +66,8 @@ static class Program
             bool value = i + 1 < args.Length && !args[i + 1].StartsWith("--");
             Options[args[i].Substring(2)] = value ? args[++i] : "1";
         }
-        if (Options.ContainsKey("library")) return Library();
+        if (Options.ContainsKey("library")) return Hosted(new string[] { "data", "out", "script" });
+        if (Options.ContainsKey("player")) return Hosted(new string[] { "data", "script" });
         if (!Options.ContainsKey("state")) return 64;
 
         bool first;
@@ -87,14 +89,15 @@ static class Program
         return 0;
     }
 
-    static int Library()
+    static int Hosted(string[] needs)
     {
-        foreach (string need in new string[] { "data", "out", "script" })
+        foreach (string need in needs)
             if (!Options.ContainsKey(need)) return 64;
         SetCurrentProcessExplicitAppUserModelID("Hellrider.App");
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new LibraryForm());
+        if (Options.ContainsKey("player")) Application.Run(new PlayerForm());
+        else Application.Run(new LibraryForm());
         return Environment.ExitCode;
     }
 }
@@ -572,5 +575,198 @@ class LibraryForm : Form
         try { File.WriteAllText(Program.Options["out"], said, new UTF8Encoding(false)); }
         catch (IOException e) { Shell.Log("library: " + e.Message); Finish(4); return; }
         Finish(0);
+    }
+}
+
+// The page that plays the music: music.youtube.com, unseen, with the user's own
+// sign-in (the browser profile LibraryForm signs in to).
+//
+//   HellriderWindow.exe --player --data D --script S [--log L] [--debug-port N]
+//
+// app/player.py talks to it in lines. In: "page <json>" for player.js, "show",
+// "hide", "reload", "quit"; the end of the input means Hellrider is gone. Out:
+// "page <json>" from player.js, "browser <pid>", "loaded", "failed <why>",
+// "crashed <what>", "hidden". Exit codes: 0 asked to, 2 no WebView2, 6 the
+// browser part ended.
+class PlayerForm : Form
+{
+    const string Home = "https://music.youtube.com/";
+    readonly WebView2 view = new WebView2();
+    readonly StreamWriter said = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+    readonly System.Windows.Forms.Timer again = new System.Windows.Forms.Timer();
+    bool leaving;
+
+    public PlayerForm()
+    {
+        said.AutoFlush = true;
+        Text = "YouTube Music - Hellrider";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        Bounds = new Rectangle(-32000, -32000, 1100, 760);
+        Opacity = 0;
+        view.Dock = DockStyle.Fill;
+        Controls.Add(view);
+        again.Interval = 5000;
+        again.Tick += delegate { again.Stop(); if (view.CoreWebView2 != null) view.CoreWebView2.Reload(); };
+        Load += delegate { Start(); };
+    }
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams p = base.CreateParams;
+            p.ExStyle |= 0x80;                      // a tool window: not in Alt+Tab
+            return p;
+        }
+    }
+
+    void Say(string line)
+    {
+        try { said.WriteLine(line.Replace('\n', ' ').Replace('\r', ' ')); }
+        catch (IOException) { Leave(0); }
+        catch (ObjectDisposedException) { }
+    }
+
+    void Leave(int code)
+    {
+        if (leaving) return;
+        leaving = true;
+        Environment.ExitCode = code;
+        Close();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!leaving && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;                        // its X only puts it away: the music goes on
+            PutAway();
+        }
+        base.OnFormClosing(e);
+    }
+
+    void PutAway()
+    {
+        Opacity = 0;
+        Location = new Point(-32000, -32000);
+        Say("hidden");
+    }
+
+    void BringOut()
+    {
+        Rectangle at = Screen.PrimaryScreen.WorkingArea;
+        if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+        Location = new Point(at.X + Math.Max(0, (at.Width - Width) / 2), at.Y + Math.Max(0, (at.Height - Height) / 2));
+        Opacity = 1;
+        TopMost = true;
+        BringToFront();
+        TopMost = false;
+    }
+
+    static bool Https(string target)
+    {
+        Uri u;
+        return Uri.TryCreate(target, UriKind.Absolute, out u) && (u.Scheme == "https" || u.Scheme == "about");
+    }
+
+    async void Start()
+    {
+        CoreWebView2 core;
+        try
+        {
+            string script = File.ReadAllText(Program.Options["script"], Encoding.UTF8);
+            view.CreationProperties = LibraryForm.Profile();
+            await view.EnsureCoreWebView2Async(null);
+            core = view.CoreWebView2;
+            // To play on one sound device the page has to be allowed to see them all, and the
+            // browser ties that to the microphone. player.js takes the microphone itself away again.
+            await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Microphone, "https://music.youtube.com",
+                                                       CoreWebView2PermissionState.Allow);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+        }
+        catch (Exception e)
+        {
+            Shell.Log("player: " + e.Message);
+            Say("failed " + e.Message);
+            Leave(2);
+            return;
+        }
+        core.Settings.AreDevToolsEnabled = Program.Options.ContainsKey("debug-port");
+        core.Settings.IsPasswordAutosaveEnabled = false;
+        core.Settings.IsGeneralAutofillEnabled = false;
+        core.PermissionRequested += delegate (object s, CoreWebView2PermissionRequestedEventArgs e)
+        {
+            e.State = CoreWebView2PermissionState.Deny;
+        };
+        core.NewWindowRequested += delegate (object s, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; };
+        core.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (!Https(e.Uri)) e.Cancel = true;
+        };
+        core.NavigationCompleted += delegate (object s, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (e.IsSuccess) { Say("loaded"); return; }
+            if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+            Shell.Log("player: page did not load (" + e.WebErrorStatus + ")");
+            Say("failed " + e.WebErrorStatus);
+            again.Start();
+        };
+        core.WebMessageReceived += delegate (object s, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            if (!e.Source.StartsWith(Home, StringComparison.Ordinal)) return;
+            string text;
+            try { text = e.TryGetWebMessageAsString(); }
+            catch (ArgumentException) { return; }
+            if (text != null) Say("page " + text);
+        };
+        core.ProcessFailed += delegate (object s, CoreWebView2ProcessFailedEventArgs e)
+        {
+            Shell.Log("player: " + e.ProcessFailedKind);
+            Say("crashed " + e.ProcessFailedKind);
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Leave(6);
+            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited
+                     || e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) core.Reload();
+        };
+        Say("browser " + core.BrowserProcessId);
+        var listen = new Thread(Listen);
+        listen.IsBackground = true;
+        listen.Start();
+        core.Navigate(Home);
+    }
+
+    void Listen()
+    {
+        try
+        {
+            var from = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+            string line;
+            while ((line = from.ReadLine()) != null)
+            {
+                string order = line;
+                BeginInvoke((MethodInvoker)delegate { Order(order); });
+            }
+        }
+        catch (IOException) { }
+        catch (InvalidOperationException) { return; }    // the window has gone already
+        try { BeginInvoke((MethodInvoker)delegate { Leave(0); }); }
+        catch (InvalidOperationException) { }
+    }
+
+    void Order(string line)
+    {
+        if (leaving || view.CoreWebView2 == null) return;
+        if (line.StartsWith("page ", StringComparison.Ordinal))
+        {
+            if (view.CoreWebView2.Source.StartsWith(Home, StringComparison.Ordinal))
+                view.CoreWebView2.PostWebMessageAsString(line.Substring(5));
+        }
+        else if (line == "show") BringOut();
+        else if (line == "hide") PutAway();
+        else if (line == "reload") view.CoreWebView2.Navigate(Home);
+        else if (line == "quit") Leave(0);
     }
 }

@@ -851,6 +851,8 @@ class Engine:
         now = self.music.cfg
         if self.ytm is not None:
             self.ytm.pin_volume = 100 if now["monitor"] else None
+            if getattr(self.ytm, "player", None) is not None:
+                self.ytm.player.set_home(now["device"])          # it plays where the bot listens
         if now["device"] != before["device"] or now["monitor"] != before["monitor"]:
             self.follow_music()
         self._bump()

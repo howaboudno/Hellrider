@@ -61,7 +61,8 @@ def find_ytmusic() -> str | None:
 
 
 class Launcher:
-    def __init__(self, cfg: dict | None, native_goxlr: bool = False):
+    def __init__(self, cfg: dict | None, native_goxlr: bool = False, own_player: bool = False):
+        self.own_player = own_player         # Hellrider plays YouTube Music itself: leave the other one shut
         self.cfg = clean(cfg)
         self.native_goxlr = native_goxlr     # Hellrider runs the GoXLR: the Utility must stay off
         self.report: dict[str, str] = {}
@@ -79,7 +80,7 @@ class Launcher:
     def _start_all(self):
         if self.cfg["goxlr"] and not self.native_goxlr:
             self.report["goxlr"] = self._start_goxlr()
-        if self.cfg["ytmusic"]:
+        if self.cfg["ytmusic"] and not self.own_player:
             self.report["ytmusic"] = self._start_ytmusic()
         self.version += 1
         self._snap = None
@@ -160,7 +161,7 @@ class Launcher:
         callbacks their GIL time."""
         now = time.monotonic()
         if self._snap is None or now - self._snap_at > SNAPSHOT_TTL:
-            self._snap = {"cfg": self.cfg, "report": self.report,
+            self._snap = {"cfg": self.cfg, "report": self.report, "own_player": self.own_player,
                           "goxlr_running": is_running(GOXLR_EXE),
                           "ytmusic_running": is_running(YTM_EXE),
                           "goxlr_path": self.cfg["goxlr_path"] or find_goxlr(),

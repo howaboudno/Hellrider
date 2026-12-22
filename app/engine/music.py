@@ -40,6 +40,7 @@ DEFAULTS = {
     "monitor_db": 0.0,           #   ... at this level (the in-app "You hear")
     "monitor_mute": False,       #   ... or not at all (mute for me only)
     "token": None,               # YTMDesktop companion token (paired once)
+    "player": "builtin",         # or "desktop": who plays (app/player.py)
 }
 DUCK_ATTACK_S = 0.03
 DUCK_HOLD_S = 0.35
@@ -63,6 +64,8 @@ def clean(cfg: dict | None) -> dict:
                     out[k] = float(min(hi, max(lo, float(cfg[k]))))
                 except (TypeError, ValueError):
                     pass
+        if cfg.get("player") in ("builtin", "desktop"):
+            out["player"] = cfg["player"]
         if "token" in cfg:
             out["token"] = cfg["token"] if isinstance(cfg["token"], str) and cfg["token"] else None
     return out

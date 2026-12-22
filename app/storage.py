@@ -70,6 +70,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "duck_enabled": True, "duck_db": -8.0, "duck_threshold_db": -42.0,
         "monitor": False, "monitor_db": 0.0, "monitor_mute": False,
         "token": None,
+        "player": "builtin",    # builtin: Hellrider plays YouTube Music itself (player.py); desktop: YouTube Music
+                                # Desktop does (needs a restart)
     },
     "discord": {                # music bot (discordbot.py)
         "token": None, "enabled": False, "gain_db": 0.0,

@@ -234,6 +234,23 @@ def create_app(engine, extras: dict) -> FastAPI:
                 "bot": bot.snapshot() if bot else None,
                 "settings": engine.public_settings().get("music", {})}
 
+    @app.post("/api/music/player/{what}")
+    async def post_music_player(what: str):
+        """Hellrider's own YouTube Music player: "check" its parts one by one,
+        "show" its window, or "restart" it."""
+        player = getattr(ytm, "player", None)
+        if player is None:
+            return JSONResponse({"ok": False, "error": "YouTube Music Desktop plays the music now"}, 409)
+        if what == "check":
+            return {"ok": True, **await asyncio.to_thread(player.check)}
+        if what == "show":
+            player.show()
+        elif what == "restart":
+            await asyncio.to_thread(player.restart)
+        else:
+            return JSONResponse({"ok": False, "error": "unknown"}, 404)
+        return {"ok": True}
+
     @app.post("/api/discord/join")
     async def post_discord_join(req: Request):
         """{"channel_id"}: join that voice channel (waits for a join already

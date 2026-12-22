@@ -1455,6 +1455,8 @@ async function settingsMusic(c, section) {
 
   /* YouTube Music */
   const musec = section("YouTube Music");
+  settingsPlayer(musec, mu, md);
+  if (md.source !== "builtin") {
   musec.appendChild(el("div", "set-note", md.paired ? (md.connected && md.authed ? "Paired and connected." : (md.error || "Paired, but YouTube Music is not reachable.")) : "Not paired yet."));
   const pact = el("div", "ed-actions");
   if (!md.paired) {
@@ -1467,6 +1469,7 @@ async function settingsMusic(c, section) {
   }
   musec.appendChild(pact);
   if (!md.paired) musec.appendChild(el("div", "set-note", "One-time: in YouTube Music → Settings → Integrations turn on Companion Server and “Enable companion authorization”, press Connect here, then Allow in YouTube Music."));
+  }
   settingsLibrary(section);
   settingsAccount(section);
 
@@ -1544,7 +1547,7 @@ async function settingsMusic(c, section) {
   const tap = state.engine.music_tap || {};
   df.appendChild(el("div", "set-note" + (tap.state === "running" || tap.state === "off" ? "" : " warn"), tap.state === "running" ? `capturing ${tap.device}` : tap.state === "off" ? "picked up as soon as the bot joins a channel" : (tap.error || tap.state)));
   fsec.appendChild(df);
-  fsec.appendChild(el("div", "set-note", "Set YouTube Music’s output to this channel in the Mixer tab. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider."));
+  fsec.appendChild(el("div", "set-note", md.source === "builtin" ? "Hellrider plays YouTube Music on this channel by itself. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider." : "Set YouTube Music’s output to this channel in the Mixer tab. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider."));
 
   /* ducking */
   const dsec = section("Ducking");
@@ -1756,8 +1759,10 @@ function settingsSystem(c, section) {
   const l2 = el("div", "set-row"); l2.appendChild(el("label", "", "Close the Utility’s own window (Hellrider shows it in the GoXLR tab)"));
   l2.appendChild(makeSwitch(lc.close_goxlr_ui !== false, v => api("/api/settings", "PUT", { launcher: { close_goxlr_ui: v } }))); lsec2.appendChild(l2);
   }
+  if (!la.own_player) {
   const l3 = el("div", "set-row"); l3.appendChild(el("label", "", "Start YouTube Music hidden in its tray icon"));
   l3.appendChild(makeSwitch(lc.ytmusic !== false, v => api("/api/settings", "PUT", { launcher: { ytmusic: v } }))); lsec2.appendChild(l3);
+  }
   const lact = el("div", "ed-actions"); const lnow = el("button", "mini-pill", "Start helpers now"); lnow.onclick = async () => { await api("/api/launcher/start", "POST"); toast("Starting helpers…"); setTimeout(renderSettings, 4000); }; lact.appendChild(lnow); lsec2.appendChild(lact);
   const rep = la.report || {};
   lsec2.appendChild(el("div", "set-note", `${(state.engine.goxlr || {}).native ? "" : `GoXLR service: ${la.goxlr_running ? "running" : "not running"}${rep.goxlr ? " (" + rep.goxlr + ")" : ""} · `}YouTube Music: ${la.ytmusic_running ? "running" : "not running"}${rep.ytmusic ? " (" + rep.ytmusic + ")" : ""}. Paths: ${la.goxlr_path || "?"} · ${la.ytmusic_path || "?"}. With these on you can remove both from Windows startup; YouTube Music hides cleanly if its own “Hide to tray on close” is on.`));
