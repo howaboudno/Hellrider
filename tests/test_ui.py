@@ -233,6 +233,7 @@ def test_theme_tab_changes_the_look_and_remembers_it(app_url, cdp):
       const picks = [...document.querySelectorAll('#settings-body [data-pick]')].map(b => b.dataset.pick);
       document.querySelector('[data-pick=glass]').click();
       document.querySelector('[data-pick=elturel]').click();
+      await until(() => getComputedStyle(document.body).color === 'rgb(17, 24, 39)');      // it fades
       const light = getComputedStyle(document.body).color, chosen = seen();
       document.querySelector('[data-pick=midnight]').click();
       const checked = [...document.querySelectorAll('#settings-body [aria-checked=true]')].map(b => b.dataset.pick);
@@ -404,7 +405,7 @@ def test_the_player_is_on_every_tab(app_url, cdp):
                 playlists: [{ id: 'PL1', title: 'Crypt' }] });
       const seen = [];
       const small = [];
-      for (const t of ['music', 'mixer', 'goxlr']) { setAppTab(t); const b = document.querySelector('#music').getBoundingClientRect(); seen.push(b.height > 40 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth); small.push(document.querySelector('#music').classList.contains('mini')); }
+      for (const t of ['music', 'mixer', 'goxlr']) { setAppTab(t); const fits = () => { const b = document.querySelector('#music').getBoundingClientRect(); return b.height > 40 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }; seen.push(!!(await until(fits, 2000))); small.push(document.querySelector('#music').classList.contains('mini')); }
       setPlayerMini(true); const m = document.querySelector('#music').getBoundingClientRect();
       const mini = m.width < 700 && m.right <= innerWidth && music.el.pp.getClientRects().length > 0;
       setPlayerMini(false); setAppTab('music');
