@@ -27,7 +27,7 @@ SCRIPT = Path(__file__).resolve().parent / "shell" / "library.js"
 FIRST_AFTER = 20.0            # s after the start: not while everything else is starting
 EVERY = 6 * 3600.0
 RETRY = 15 * 60.0             # after a failure
-CLOSED, TOO_LONG = 3, 4       # exit codes of the window program
+CLOSED, TOO_LONG, REFUSED = 3, 4, 5       # exit codes of the window program
 
 
 def _rows(raw) -> list[dict]:
@@ -170,6 +170,9 @@ class Library:
             self._out.unlink(missing_ok=True)
         if what == "signin" and code == CLOSED:
             raise _Closed()
+        if code == REFUSED:
+            raise RuntimeError("Google did not accept the sign-in inside Hellrider's window. Everything else keeps working; "
+                               "playlists by other people can still be added by their link")
         raise RuntimeError("YouTube Music took too long to answer" if code == TOO_LONG
                            else f"The YouTube Music window stopped ({code})")
 

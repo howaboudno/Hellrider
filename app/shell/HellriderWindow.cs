@@ -436,7 +436,8 @@ class Shell : Form
 // "signin" shows a window to sign in to Google in; "read" never shows one. The
 // sign-in stays in the browser profile at D, which nothing else uses; F gets
 // what library.js reports and holds no key. Exit codes: 0 F is written,
-// 3 the window was closed, 4 it took too long, 2 no WebView2.
+// 3 the window was closed, 5 closed after Google refused the sign-in, 4 it took
+// too long, 2 no WebView2.
 class LibraryForm : Form
 {
     const string Home = "https://music.youtube.com/";
@@ -444,6 +445,20 @@ class LibraryForm : Form
     readonly WebView2 view = new WebView2();
     readonly System.Windows.Forms.Timer giveUp = new System.Windows.Forms.Timer();
     bool sent;
+
+    // One browser profile can be open in several programs at once only when all
+    // of them start it with the same arguments (the player window does too).
+    public static CoreWebView2CreationProperties Profile()
+    {
+        return new CoreWebView2CreationProperties
+        {
+            UserDataFolder = Program.Options["data"],
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required" +
+                " --disable-features=CalculateNativeWinOcclusion --disable-background-timer-throttling" +
+                " --disable-renderer-backgrounding --disable-backgrounding-occluded-windows" +
+                (Program.Options.ContainsKey("debug-port") ? " --remote-debugging-port=" + Program.Options["debug-port"] : "")
+        };
+    }
 
     public LibraryForm()
     {
@@ -495,7 +510,7 @@ class LibraryForm : Form
         try
         {
             script = File.ReadAllText(Program.Options["script"], Encoding.UTF8);
-            view.CreationProperties = new CoreWebView2CreationProperties { UserDataFolder = Program.Options["data"] };
+            view.CreationProperties = Profile();
             await view.EnsureCoreWebView2Async(null);
         }
         catch (Exception e)
@@ -521,6 +536,9 @@ class LibraryForm : Form
         };
         core.NavigationCompleted += delegate (object s, CoreWebView2NavigationCompletedEventArgs e)
         {
+            // Google's page saying "this browser or app may not be secure"
+            if (core.Source.StartsWith("https://accounts.google.com/", StringComparison.Ordinal))
+                Environment.ExitCode = core.Source.Contains("/rejected") || core.Source.Contains("disallowed_useragent") ? 5 : 3;
             if (e.IsSuccess && core.Source.StartsWith(Home, StringComparison.Ordinal))
                 core.ExecuteScriptAsync(script);
             else if (!e.IsSuccess && !visible && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
