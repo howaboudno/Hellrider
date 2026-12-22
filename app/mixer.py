@@ -326,6 +326,7 @@ class Mixer:
             return out
 
         last_key = None
+        strangers = set()                                   # other programs' WebView2, already asked about
         while not self._stop.is_set():
             try:
                 # playing first, so that of an app's several sessions the live one
@@ -338,6 +339,7 @@ class Mixer:
                         if self._app_devices is not None:
                             was.update({w: self._app_devices.get(pid, k) for w, k in ROUTE_KIND.items()})
                 own = self.player.pids() if self.player is not None else ()
+                strangers &= {s.ProcessId for _, s in sessions}
                 seen = {}
                 controls = {}                               # pid -> the volumes of all its sessions
                 out = []
@@ -348,6 +350,9 @@ class Mixer:
                         exe = (proc.name() if proc else "system").lower()
                         if exe.startswith("@") or (not proc and not exe.endswith(".exe")):
                             exe = "system"
+                        if exe == "msedgewebview2.exe" and pid not in own and pid not in strangers and self.player is not None:
+                            own = self.player.pids(now=True)     # it may have started this very second
+                            strangers.add(pid)
                         if pid in own:
                             exe = PLAYER
                         vol = s.SimpleAudioVolume

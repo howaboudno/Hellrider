@@ -17,7 +17,11 @@ import json, pathlib, sys, threading, time
 plan = json.loads(pathlib.Path(sys.argv[1]).read_text()); log = open(sys.argv[2], "a")
 def say(o): sys.stdout.write("page " + json.dumps(o) + "\n"); sys.stdout.flush()
 if "code" in plan: sys.exit(plan["code"])
-import os; print("browser", os.getpid(), flush=True); print("loaded", flush=True)
+import os
+if plan.get("broken"):
+    for _ in range(plan["broken"]): print("failed ConnectionAborted", flush=True); time.sleep(0.05)
+    time.sleep(30)
+print("browser", os.getpid(), flush=True); print("loaded", flush=True)
 st = {"player": {"trackState": -1, "volume": 80, "muted": False, "videoProgress": 0, "queue": {"items": [], "repeatMode": 0}}, "video": None, "playlistId": None,
       "signedIn": plan.get("signedIn", False), "output": {"wanted": "", "state": "default", "error": ""}}
 if not plan.get("deaf"): say({"ready": True}); say({"state": st})
@@ -118,6 +122,15 @@ def test_a_page_that_hangs_is_started_again(desk, monkeypatch):
     p = desk.player()
     old = p._proc
     assert until(lambda: p._proc not in (None, old), 15)
+
+
+def test_a_browser_that_cannot_load_anything_is_replaced(desk, monkeypatch):
+    desk.plan(broken=3)
+    p = desk.player(start=False)
+    p.start()
+    assert until(lambda: p._broken >= 3)
+    desk.plan()
+    assert until(lambda: p.status == "ready", 8) and p.restarts == 1 and p.error == ""
 
 
 def test_no_webview2_says_what_to_do(desk):

@@ -39,6 +39,7 @@ SILENT_S = 25.0                       # it reports every 5 s at least; this long
 ANSWER_S = 8.0
 BACKOFF = (1, 3, 8, 20, 60)
 NO_WEBVIEW2 = 2
+BROKEN = ("Unknown", "ConnectionAborted", "ConnectionReset", "UnexpectedError")   # its own trouble, not the internet's
 
 
 def _program() -> list[str] | None:
@@ -65,6 +66,7 @@ class Player:
         self._waiting: dict[int, list] = {}   # id -> [event, answer]
         self._write = threading.Lock()
         self._heard = 0.0
+        self._broken = 0                      # loads in a row that ended in BROKEN
         self._latest: dict | None = None
         self._news = threading.Event()
         self._on = False
@@ -152,7 +154,7 @@ class Player:
         except OSError as e:
             log.warning("the player could not start: %s", e)
             return None
-        self._proc, self._heard, self._browser = p, time.monotonic(), 0
+        self._proc, self._heard, self._browser, self._broken = p, time.monotonic(), 0, 0
         threading.Thread(target=self._watch, args=(p,), name="player-watch", daemon=True).start()
         try:
             for line in p.stdout:
@@ -177,6 +179,10 @@ class Player:
                 log.warning("YouTube Music has not loaded after %d s - reloading", READY_S)
                 self._line("reload")
                 self._set(self.status, "YouTube Music does not load. Is the internet working?")
+            elif self.status != "ready" and (now - t0 > 2 * READY_S or self._broken >= 3):
+                log.warning("still no YouTube Music - a fresh player")
+                self._kill(p)
+                return
             elif self.status == "ready" and quiet > SILENT_S:
                 log.warning("the player has been silent for %d s - starting it again", quiet)
                 self._kill(p)
@@ -231,6 +237,7 @@ class Player:
                     w[0].set()
             elif m.get("ready"):
                 log.info("YouTube Music is ready")
+                self._broken = 0
                 self._set("ready")
                 if self.output:
                     self._post(0, "output", self.output)
@@ -245,6 +252,7 @@ class Player:
             if what == "crashed":
                 self._set("starting")
             elif self.status != "ready":
+                self._broken = self._broken + 1 if rest in BROKEN else 0
                 self._set("starting", "YouTube Music does not load. Is the internet working?")
 
     def _post(self, number: int, cmd: str, data=None) -> bool:
@@ -305,13 +313,13 @@ class Player:
         log.info("check: %s", out)
         return out
 
-    def pids(self) -> frozenset:
+    def pids(self, now: bool = False) -> frozenset:
         """The processes its sound can come from: the browser part and all it
         started. Looked up again now and then, as they come and go."""
         if not self._browser:
             return frozenset()
         at, known = self._pids
-        if time.monotonic() - at > 3.0:
+        if now or time.monotonic() - at > 3.0:
             import psutil
             try:
                 b = psutil.Process(self._browser)

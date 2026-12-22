@@ -591,6 +591,7 @@ class LibraryForm : Form
 class PlayerForm : Form
 {
     const string Home = "https://music.youtube.com/";
+    string start = Home;
     readonly WebView2 view = new WebView2();
     readonly StreamWriter said = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
     readonly System.Windows.Forms.Timer again = new System.Windows.Forms.Timer();
@@ -734,12 +735,15 @@ class PlayerForm : Form
         // for the tests: a folder that stands in for the site, under the site's own name
         string stand;
         if (Program.Options.TryGetValue("simulate", out stand))
+        {
             core.SetVirtualHostNameToFolderMapping("music.youtube.com", stand, CoreWebView2HostResourceAccessKind.Allow);
+            start = Home + "index.html";
+        }
         Say("browser " + core.BrowserProcessId);
         var listen = new Thread(Listen);
         listen.IsBackground = true;
         listen.Start();
-        core.Navigate(stand == null ? Home : Home + "index.html");
+        core.Navigate(start);
     }
 
     void Listen()
@@ -770,7 +774,7 @@ class PlayerForm : Form
         }
         else if (line == "show") BringOut();
         else if (line == "hide") PutAway();
-        else if (line == "reload") view.CoreWebView2.Navigate(Home);
+        else if (line == "reload") view.CoreWebView2.Navigate(start);
         else if (line == "quit") Leave(0);
     }
 }
