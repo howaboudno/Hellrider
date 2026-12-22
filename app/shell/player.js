@@ -143,8 +143,8 @@
   /* ---------------------------------------------------------------- the sound device */
 
   const plain = s => String(s || "").trim().toLowerCase();
-  async function applyOutput() {
-    const tags = [...document.querySelectorAll("video, audio")];
+  async function applyOutput(extra) {
+    const tags = [...new Set([...document.querySelectorAll("video, audio"), ...(extra instanceof HTMLMediaElement ? [extra] : [])])];
     if (!tags.length) return;
     try {
       let sink = "";
@@ -158,8 +158,14 @@
       output = { ...output, state: sink ? "ok" : "default", error: "" };
     } catch (e) { output = { ...output, state: "error", error: String((e && e.message) || e) }; }
   }
+  /* the device first and the sound after: a stream that has started does not always move */
+  const start = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    if (!output.wanted || !this.setSinkId || (output.state === "ok" && this.sinkId)) return start.call(this);
+    return applyOutput(this).then(() => start.call(this));
+  };
   document.addEventListener("play", e => { if (e.target instanceof HTMLMediaElement && e.target.sinkId !== undefined) applyOutput(); }, true);
-  try { navigator.mediaDevices.addEventListener("devicechange", applyOutput); } catch { /* none */ }
+  try { navigator.mediaDevices.addEventListener("devicechange", () => applyOutput()); } catch { /* none */ }
 
   /* ---------------------------------------------------------------- orders */
 
