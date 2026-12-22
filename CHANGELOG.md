@@ -3,6 +3,13 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.1.1 — 2026-12-22 — Tested together
+
+- A scene with music changes the voice at once, also when the music player is
+  still starting.
+- Behind the scenes: every version is now tested as a whole, with the music
+  player, the deck, a GoXLR fader, scenes, routines and a crash halfway.
+
 ## v4.1.0 — 2026-12-22 — The music player looks after itself
 
 - **Falls over, gets up, plays on.** If the player crashes or hangs,
