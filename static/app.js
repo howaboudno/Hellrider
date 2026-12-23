@@ -69,7 +69,7 @@ const UI = {
 const state = {
   engine: null, presets: [], groups: [], sounds: [], categories: [], scenes: [],
   contentRev: -1, wsOk: false,
-  tab: localStorage.getItem("hr.tab") || "voices",
+  tab: "voices",
   openVoice: null, openSound: null, openScene: null,
   editingGroup: null, drag: null,
 };
@@ -1688,9 +1688,22 @@ function settingsControls(c, section) {
 /* ---- the Update button (app/updater.py) */
 const megabytes = n => n >= 1e8 ? `${Math.round(n / 1e6)} MB` : `${Math.max(0.1, n / 1e6).toFixed(1)} MB`;
 let updateToldFor = null, updateToldResult = false, updateBefore = "";
+/* A test version runs beside the daily one: its own name, colour and mark. */
+const isTestVersion = u => !!u && !!u.channel && u.channel !== "stable";
+function markTest(u) {
+  const mark = $("#test-mark"), on = isTestVersion(u);
+  if (mark.classList.contains("hidden") !== on) return;
+  mark.classList.toggle("hidden", !on);
+  document.body.classList.toggle("is-test", on);
+  $("#test-build").textContent = on ? ` ${u.version} · build ${u.build}` : "";
+  mark.title = on ? `Test version${u.title ? ` “${u.title}”` : ""}, not the full release` : "";
+  document.title = on ? "Hellrider Test" : "Hellrider";
+  applyTheme();                                             // the title bar's colour
+}
 function onUpdateState(u) {
   if (!u) return;
   $("#gear").classList.toggle("has-news", !!u.available);
+  markTest(u);
   if (u.result && !u.told && !updateToldResult) {
     updateToldResult = true;
     if (u.result.ok) toast(`Hellrider is now version ${u.result.version}`);
@@ -1782,7 +1795,8 @@ function settingsSystem(c, section) {
   const rapp = el("button", "mini-pill", "Restart Hellrider"); rapp.title = "Quit everything — window, bot, audio — and start again"; rapp.onclick = restartApp;
   const tm = el("button", "mini-pill", "Button links"); tm.title = "An address for everything a button can do"; tm.onclick = () => openOnce("/api/trigger-map");
   const dg = el("button", "mini-pill", "Diagnostics & log"); dg.onclick = () => { closeSheets(); openSheet("diag"); };
-  sact.append(tt, rst, rapp, tm, dg); ssec.appendChild(sact);
+  const pv = el("button", "mini-pill", "Open the preview"); pv.title = "This interface with made-up apps and songs, in your browser. It moves nothing on this PC"; pv.onclick = () => api("/api/preview-page", "POST");
+  sact.append(tt, rst, rapp, tm, dg, pv); ssec.appendChild(sact);
   ssec.appendChild(el("div", "set-note", "Hellrider runs in the background — there is no window to close by accident. Quit it from the tray icon next to the clock; the Hellrider shortcut starts it again."));
 
   settingsSecurity(section);
@@ -2201,7 +2215,7 @@ function applyTheme() {
   /* the browser's bar on a phone, the title bar of Hellrider's own window */
   const ground = PALETTES[now.theme][0];
   document.querySelector('meta[name="theme-color"]').content = ground;
-  try { window.chrome?.webview?.postMessage("caption " + ground); } catch {}
+  try { window.chrome?.webview?.postMessage("caption " + (isTestVersion(state.engine && state.engine.update) ? "#1f5fd0" : ground)); } catch {}
 }
 
 /* ---------------------------------------------------------------- keyboard */
@@ -2236,7 +2250,7 @@ function init() {
   if (location.search) history.replaceState(null, "", location.pathname);
   applyTextSize();
   $$(".seg").forEach(b => b.onclick = () => setTab(b.dataset.tab));
-  setTab(state.tab);
+  setTab(prefs.get("hr.tab", "voices"));
   applyTheme();
   $$(".apptab[data-app]").forEach(b => b.onclick = () => setAppTab(b.dataset.app));
   $("#tabs-more").onclick = () => { const b = $("#tabs-more"); openPop(b, "Tabs", el("div", "pop-title", "Show on this device"), ...appSwitches()); };

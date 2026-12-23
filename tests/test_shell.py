@@ -55,7 +55,7 @@ def windows_of(pid: int) -> list[int]:
         u32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
         title = ctypes.create_unicode_buffer(64)
         u32.GetWindowTextW(hwnd, title, 64)
-        if owner.value == pid and title.value == "Hellrider":
+        if owner.value == pid and title.value == "Hellrider Test":
             found.append(hwnd)
         return True
     u32.EnumWindows(proto(each), 0)
@@ -86,7 +86,7 @@ def until(cond, seconds=15.0):
 class Shell:
     def __init__(self, url, folder: Path, debug_port=None):
         self.state = folder / "window.state"
-        self.args = [str(window.EXE), "--url", url, "--state", str(self.state),
+        self.args = [str(window.EXE), "--name", "Hellrider Test", "--url", url, "--state", str(self.state),
                      "--data", str(folder / "webview"), "--log", str(folder / "window.log")]
         if debug_port:
             self.args += ["--debug-port", str(debug_port)]

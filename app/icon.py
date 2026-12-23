@@ -26,7 +26,8 @@ def _font(size: int):
     return ImageFont.load_default()
 
 
-def d20(size: int = 256) -> Image.Image:
+def d20(size: int = 256, test: bool = False) -> Image.Image:
+    """`test`: blue with a T, so a test version is never taken for the daily one."""
     S = 4                                   # supersampling for clean edges
     n = size * S
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
@@ -39,8 +40,8 @@ def d20(size: int = 256) -> Image.Image:
     yy, xx = np.mgrid[0:n, 0:n]
     d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / R
     d = np.clip(d, 0, 1)
-    inner = np.array([255, 150, 40], dtype=np.float32)      # warm centre
-    outer = np.array([236, 62, 18], dtype=np.float32)       # ember rim
+    inner = np.array([110, 200, 255] if test else [255, 150, 40], dtype=np.float32)      # warm centre
+    outer = np.array([24, 96, 220] if test else [236, 62, 18], dtype=np.float32)         # ember rim
     rgb = (inner[None, None, :] * (1 - d[..., None]) + outer[None, None, :] * d[..., None]).astype(np.uint8)
     grad = Image.fromarray(np.dstack([rgb, np.full((n, n), 255, np.uint8)]), "RGBA")
     mask = Image.new("L", (n, n), 0)
@@ -65,8 +66,8 @@ def d20(size: int = 256) -> Image.Image:
     dr.polygon(tri, outline=black, width=lw)
     dr.polygon(hexa, outline=black, width=int(lw * 1.6))
     # number on the front face
-    f = _font(int(n * 0.22))
-    txt = "20"
+    f = _font(int(n * (0.36 if test else 0.22)))
+    txt = "T" if test else "20"
     bb = dr.textbbox((0, 0), txt, font=f)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
     tcx, tcy = cx, cy + r2 * 0.12
@@ -92,7 +93,7 @@ _cache: dict = {}
 
 def base(size: int = 64) -> Image.Image:
     if size not in _cache:
-        _cache[size] = d20(size)
+        _cache[size] = d20(size, paths.is_test())
     return _cache[size]
 
 
@@ -101,7 +102,7 @@ def write_files() -> Path:
     png = paths.STATIC / "icon.png"
     ico = paths.STATIC / "icon.ico"
     if not png.exists() or not ico.exists():
-        big = d20(256)
+        big = d20(256, paths.is_test())
         big.save(png)
         big.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     return ico

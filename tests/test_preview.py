@@ -1,0 +1,193 @@
+"""The preview page (app/preview): the real interface on made-up data. It has
+to answer everything the interface asks, look like the real answers, and be
+unable to reach anything."""
+
+import http.server
+import json
+import re
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from app import icon, paths, preview  # noqa: E402
+from record_preview import record  # noqa: E402
+from test_ui import BROWSER, CDP, cdp  # noqa: E402, F401
+
+ROOT = Path(__file__).resolve().parent.parent
+MOCK = (ROOT / "app" / "preview" / "mock.js").read_text(encoding="utf-8")
+browser = pytest.mark.skipif(BROWSER is None, reason="no Chromium browser installed")
+
+
+def shape(x):
+    """The keys, all the way down; a list counts as its items together."""
+    if isinstance(x, dict):
+        return {k: shape(v) for k, v in x.items()}
+    if isinstance(x, list):
+        out = {}
+        for v in x:
+            if isinstance(s := shape(v), dict):
+                out.update(s)
+        return out
+    return None
+
+
+def test_recorded_answers_look_like_the_real_ones():
+    old = json.loads((ROOT / "app" / "preview" / "recorded.json").read_text(encoding="utf-8"))
+    new = json.loads(json.dumps(record()))
+    for k in new:
+        if k in ("devices", "mixer", "music"):          # these differ with the machine: the top is enough
+            assert set(old[k]) == set(new[k]), k
+        else:
+            assert shape(old[k]) == shape(new[k]), f"{k} changed: run python tests/record_preview.py"
+    assert set(old["music"]["ytm"]) == set(new["music"]["ytm"]) and set(old["music"]["bot"]) == set(new["music"]["bot"])
+
+
+def test_a_mixer_row_has_every_field():
+    real = re.search(r'item = \{"pid": pid, "exe": exe, "name": name, "volume": round.*?\}', (ROOT / "app" / "mixer.py").read_text(encoding="utf-8"), re.S)[0]
+    made = MOCK[MOCK.index("return { pid, exe, name"):][:400]
+    for k in re.findall(r'"(\w+)":', real):
+        assert re.search(rf"\b{k}\b", made), k
+
+
+def test_every_address_the_interface_uses_has_an_answer():
+    answers = [(m, p.strip("/").split("/")) for m, p in re.findall(r'\["(GET|POST|PUT|DELETE) (/[^"]+)"', MOCK)]
+
+    def fits(asked, there):                              # a part filled in later fits anything
+        return len(asked) == len(there) and all("$" in a or t.startswith(":") or a == t for a, t in zip(asked, there))
+    missing, n = [], 0
+    for f in ("app.js", "music.js", "goxlr.js"):
+        js = (ROOT / "static" / f).read_text(encoding="utf-8")
+        js = re.sub(r'\$\{on \? [^}]*\}', "${on}", js)
+        for path, method in re.findall(r'\b(?:api|fetch)\(["`](/[^"`]+)["`](?:, (?:\{ method: )?"(\w+)")?', js):
+            asked, n = path.split("?")[0].strip("/").split("/"), n + 1
+            if not any(m == (method or "GET") and fits(asked, there) for m, there in answers):
+                missing.append(f"{f}: {method or 'GET'} {path}")
+    assert not missing and n > 80, (n, missing)
+
+
+def test_the_page_carries_everything_itself():
+    html = preview.page()
+    assert "connect-src 'none'" in html and "default-src 'none'" in html
+    assert not re.search(r'(src|href)="(?!data:|#)[^"$]', html.split("<body>")[0])
+    assert "Content-Security-Policy" not in preview.page(hosted=True)
+
+
+def test_a_test_version_has_its_own_name_and_icon(monkeypatch):
+    assert paths.name() == "Hellrider"
+    monkeypatch.setattr(paths, "build", lambda: {"channel": "test-4-preview", "build": 5})
+    assert paths.name() == "Hellrider Test"
+    red, _, blue, _ = icon.d20(64).getpixel((32, 8))
+    tred, _, tblue, _ = icon.d20(64, test=True).getpixel((32, 8))
+    assert red > blue and tblue > tred
+
+
+@pytest.fixture(scope="module")
+def page(tmp_path_factory):
+    return preview.write(tmp_path_factory.mktemp("preview") / "p.html").as_uri()
+
+
+def look(cdp, url, script, width=None):  # noqa: F811
+    cdp.inside.add(url)                                  # it needs no key
+    return cdp.run(url, script, width)
+
+
+@browser
+@pytest.mark.parametrize("width", [1400, 390])
+def test_every_tab_opens_and_nothing_is_missing(page, cdp, width):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), errors = [], wide = [];
+      addEventListener('error', e => errors.push(e.message)); addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+      const at = n => { if (document.documentElement.scrollWidth > innerWidth) wide.push(n); };
+      const filled = {};
+      for (const t of ['music', 'mixer', 'goxlr', 'hellrider', 'session']) {
+        document.querySelector(`.apptab[data-app=${t}]`).click(); await wait(250); at(t);
+        filled[t] = document.querySelector(`.apppage[data-app=${t}]`).innerText.length;
+        if (t === 'goxlr') for (const g of ['mic', 'routing', 'lights', 'profiles', 'mixer']) { document.querySelector(`[data-k=tab-${g}]`).click(); await wait(120); at('goxlr ' + g); }
+      }
+      document.querySelector('#gear').click(); await wait(400);
+      const sets = [...document.querySelectorAll('#settings .set-tab')]; for (const s of sets) { s.click(); await wait(40); }
+      closeSheets(); openSheet('diag'); await wait(150); closeSheets();
+      const themes = THEMES.map(([id]) => { prefs.set('hr.theme', id); applyTheme(); return getComputedStyle(document.body).backgroundColor + document.documentElement.dataset.theme; });
+      document.documentElement.dataset.theme = 'dark'; await wait(30);
+      return { errors, wide, filled, sets: sets.length, themes: new Set(themes).size, theme: document.documentElement.dataset.theme, unknown: HR_PREVIEW.unknown,
+               bad: [...document.querySelectorAll('.toast.error')].map(x => x.textContent), loaded: performance.getEntriesByType('resource').map(r => r.name).filter(n => !n.startsWith('data:')) };
+    })()""", width)
+    assert out["errors"] == [] and out["unknown"] == [] and out["bad"] == [] and out["loaded"] == [], out
+    assert all(n > 100 for n in out["filled"].values()) and out["sets"] == 7 and out["themes"] == 8, out
+    assert out["wide"] == [] and out["theme"] == "graphite", out
+
+
+@browser
+def test_the_marks_fit_the_top_bar(page, cdp):  # noqa: F811
+    """The preview's mark and the test version's, at every width, with the voice buttons beside them."""
+    for width in (1280, 1600, 1800, 1920, 2200, 2560):
+        out = look(cdp, page, """(async () => {
+          const gear = () => { const g = document.querySelector('#gear').getBoundingClientRect(); return [g.right <= innerWidth && g.top < 60, document.querySelector('#topbar').scrollWidth <= innerWidth]; };
+          setAppTab('hellrider'); await new Promise(r => setTimeout(r, 100)); const a = gear();
+          document.querySelector('.sample').remove(); markTest({ channel: 'test-x', version: '10.10.10', build: 1234 });
+          await new Promise(r => setTimeout(r, 100));
+          return [a, gear(), document.title, document.querySelector('#test-mark').offsetWidth > 30];
+        })()""", width)
+        assert out == [[True, True], [True, True], "Hellrider Test", True], (width, out)
+
+
+@browser
+def test_controls_respond(page, cdp):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), r = {};
+      const slide = (n, v) => { n.value = v; n.dispatchEvent(new Event('input')); n.dispatchEvent(new Event('change')); };
+      await api('/api/music/cmd', 'POST', { command: 'setVolume', data: 12 }); await wait(60); r.volume = music.data.player.volume;
+      const song = music.data.track.title; await api('/api/music/cmd', 'POST', { command: 'next' }); await wait(60); r.next = music.data.track.title !== song;
+      setAppTab('mixer'); await wait(200);
+      slide(document.querySelector('#mx-list input[type=range]'), 33); await wait(200); r.app = mx.data.sessions[0].volume;
+      await api('/api/mixer/session', 'PUT', { pid: mx.data.sessions[3].pid, output: 'p-music' }); await wait(60); r.route = mx.data.sessions[3].channel;
+      setAppTab('goxlr'); await wait(200);
+      await gxDo('volume', { channel: 'Music', value: 255 }); await wait(150); r.fader = music.data.player.volume; r.percent = state.engine.goxlr.percent;
+      await gxDo('route', { input: 'Music', output: 'ChatMic', on: true }); await wait(150); r.routing = gx.d.routing.Music.ChatMic;
+      setAppTab('hellrider'); await api('/api/preset/goblin/activate', 'POST'); await wait(60); r.voice = document.querySelector('#hears-text').textContent;
+      await api('/api/sound/camp-fire/play', 'POST', {}); await wait(250); r.playing = document.querySelectorAll('.np-row').length;
+      await api('/api/sounds/stop-all', 'POST'); await wait(250); r.stopped = document.querySelectorAll('.np-row').length;
+      const n = state.scenes.length, d = await api('/api/scenes/storm', 'DELETE'); await wait(60); r.gone = n - state.scenes.length;
+      await api(`/api/undo/${d.undo}`, 'POST'); await wait(60); r.back = state.scenes.length === n;
+      const s = await api('/api/music/search?q=tram&type=songs'); r.found = s.results.length;
+      r.unknown = HR_PREVIEW.unknown;
+      return r;
+    })()""")
+    assert out == {"volume": 12, "next": True, "app": 33, "route": "Music", "fader": 100, "percent": 100, "routing": True, "voice": "Goblin",
+                   "playing": 1, "stopped": 0, "gone": 1, "back": True, "found": 2, "unknown": []}
+
+
+@browser
+def test_it_cannot_reach_anything(page, cdp):  # noqa: F811
+    """Every way out a page has, tried from inside it, against a server that counts."""
+    hits = []
+
+    class Counts(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            self.send_response(200); self.end_headers()
+        do_POST = do_GET
+
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Counts)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    there = f"http://127.0.0.1:{server.server_port}"
+    try:
+        look(cdp, page, """(async () => {
+          const at = '%s', tries = [
+            () => new Image().src = at + '/image', () => navigator.sendBeacon(at + '/beacon', 'x'), () => new EventSource(at + '/events'),
+            () => { const x = new XMLHttpRequest(); x.open('GET', at + '/xhr'); x.send(); }, () => fetch(at + '/fetch'), () => new WebSocket(at.replace('http', 'ws') + '/ws'),
+            () => window.open(at + '/window'), () => { const f = document.createElement('iframe'); f.src = at + '/frame'; document.body.append(f); },
+            () => { const s = document.createElement('script'); s.src = at + '/script'; document.body.append(s); },
+            () => { const f = document.createElement('form'); f.action = at + '/form'; f.method = 'post'; document.body.append(f); f.submit(); },
+            () => { const a = document.createElement('a'); a.href = at + '/link'; document.body.append(a); a.click(); }];
+          for (const t of tries) { try { await t(); } catch {} }
+          await new Promise(r => setTimeout(r, 1000)); return true;
+        })()""" % there)
+    finally:
+        server.shutdown()
+    assert hits == []

@@ -189,6 +189,14 @@ body.app-window input, body.app-window textarea { user-select: text; }
 
 #brand { flex: none; font-weight: 700; font-size: 14px; letter-spacing: .3em; color: var(--dim); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 
+/* a test version, never to be taken for the daily one */
+#test-mark { flex: none; padding: 5px 12px; border-radius: 99px; background: #1f5fd0; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+body.is-test #topbar { border-top: 5px solid #1f5fd0; }
+@media (max-width: 899px) { #test-build { display: none; } }
+@media (min-width: 1600px) { #test-mark { order: 1; } }
+@media (min-width: 1600px) and (max-width: 2199px) { #test-build, body.is-test #brand { display: none !important; } }   /* one row, and tight */
+@media (min-width: 1600px) and (max-width: 1749px) { body.is-test #health { display: none; } }
+
 /* what is going out to Discord — the one state that must never be ambiguous */
 .hears {
   position: relative; overflow: hidden;

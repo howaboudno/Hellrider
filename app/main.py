@@ -134,7 +134,7 @@ def starter(boot: bool = True) -> tuple[str, str, str]:
 
 
 def is_test_version() -> bool:
-    return paths.build().get("channel", "stable") != "stable"
+    return paths.is_test()
 
 
 def logon_task(enabled: bool) -> bool:

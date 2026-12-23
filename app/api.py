@@ -22,7 +22,7 @@ from fastapi.responses import (HTMLResponse, JSONResponse,
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
 
-from . import VERSION, deckplugin, paths, storage, ytfollowed
+from . import VERSION, deckplugin, paths, preview, storage, ytfollowed
 from .engine.soundboard import MAX_BYTES
 from .dial import Dial, DialError, setup_dial_log
 from .guard import Guard, Keys
@@ -331,6 +331,16 @@ def create_app(engine, extras: dict) -> Guard:
     def post_deck_install():
         err = deckplugin.install(keys["deck"], port)
         return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True, **deckplugin.snapshot()}
+
+    @app.post("/api/preview-page")
+    def post_preview_page():
+        """Opens the page with made-up apps and songs (app/preview) in the browser."""
+        try:
+            preview.show()
+        except (OSError, ValueError) as e:
+            log.warning("preview: %s", e)
+            return JSONResponse({"ok": False, "error": "The preview could not be opened"}, 500)
+        return {"ok": True}
 
     @app.post("/api/update/seen")
     def post_update_seen():

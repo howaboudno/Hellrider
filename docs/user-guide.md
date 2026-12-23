@@ -479,8 +479,12 @@ and in the tray menu.
   restoring one leaves the token of this PC alone.
 - **System** — *Start with Windows* (a launcher in the Startup folder);
   *Warn about clock-correction storms*; **Test tone → Discord** (1 s of
-  pink noise at −18 dBFS), **Restart engine**, **Button links**,
+  pink noise at −18 dBFS), **Restart engine**, **Open the preview** (below), **Button links**,
   **Diagnostics & log**.
+- **Open the preview** (also *Hellrider Preview* in the Start menu) — the whole
+  interface in your browser, on made-up apps, songs, voices and a made-up GoXLR.
+  Everything responds and nothing reaches this PC's sound, the GoXLR, Discord or
+  the internet. It is one page without a program behind it; close it when done.
 - **GoXLR Utility** — *Start the GoXLR Utility service if it is not
   running*, *Close the Utility's own window*, **Start it now**, and what
   happened at start.

@@ -47,6 +47,7 @@ Source: "..\stop.ps1"; Flags: dontcopy
 [Icons]
 Name: "{autodesktop}\{#Name}"; Filename: "{app}\Hellrider.exe"
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\Hellrider.exe"
+Name: "{autoprograms}\{#Name} Preview"; Filename: "{app}\Hellrider.exe"; Parameters: "--preview"
 
 [Run]
 Filename: "{app}\Hellrider.exe"; Description: "Start {#Name} now"; Flags: postinstall nowait skipifsilent

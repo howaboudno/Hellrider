@@ -8,7 +8,8 @@ program, then installs, updates, breaks, rolls back and uninstalls it for real
 **A test version.** Push a branch named `step-<something>`. It becomes a
 pre-release tagged `test-<something>-b<number>` with `Hellrider-Test-Setup.exe`.
 That installs as *Hellrider Test*, beside the normal Hellrider, with a copy of
-its settings. A later push to the same branch shows up in that test version's
+its settings, with a blue icon, a blue title bar and a TEST mark, so it is never
+taken for the daily one. A later push to the same branch shows up in that test version's
 Update button. Nobody else is offered it.
 
 **A version for everybody.** Raise `VERSION` in `app/__init__.py`, put what

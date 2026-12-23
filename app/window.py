@@ -121,7 +121,7 @@ class AppWindow:
 
     def _args(self) -> list[str]:
         return [str(EXE), "--url", self.url(), "--state", str(_state()),
-                "--data", str(paths.DATA / "webview"), "--log", str(paths.LOGS / "window.log")]
+                "--data", str(paths.DATA / "webview"), "--log", str(paths.LOGS / "window.log"), "--name", paths.name()]
 
     def _launch(self, extra: list[str]) -> None:
         try:

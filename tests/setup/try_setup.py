@@ -153,6 +153,14 @@ def main():
     assert not (HOME / "data" / "webview").exists()
     assert json.loads((HOME / "data" / "settings.json").read_text())["port"] == PORT
 
+    step("the preview")
+    menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    assert (menu / f"{HOME.name} Preview.lnk").exists(), sorted(p.name for p in menu.glob("*.lnk"))
+    program, runtime = (HOME / "current.txt").read_text().split()
+    subprocess.run([str(HOME / "runtime" / runtime / "python.exe"), "-m", "app.preview", "--to", str(tmp / "preview.html")],
+                   cwd=HOME / "versions" / program, check=True, timeout=60)
+    assert "Hellrider preview" in (tmp / "preview.html").read_text(encoding="utf-8")
+
     step("start")
     os.environ.update(HELLRIDER_NO_AUDIO="1", HELLRIDER_UPDATE_API=f"http://127.0.0.1:{WEB}")
     exe = str(HOME / "Hellrider.exe")

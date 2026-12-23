@@ -3,6 +3,17 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.5.0 — 2026-12-23 — Preview
+
+- **A preview to click through while the real Hellrider keeps working.** "Hellrider
+  Preview" in the Start menu, or Settings > System > Open the preview, shows the
+  whole interface in your browser with made-up apps, songs, voices and a made-up
+  GoXLR. Every slider and button responds, and none of it reaches your sound, the
+  GoXLR, Discord or the internet: the page is not allowed to make any connection.
+- **A test version is easy to tell from the daily one.** "Hellrider Test" has a blue
+  icon with a T, a blue title bar with its own name, its own button on the taskbar,
+  and a TEST mark with the build number at the top of the page.
+
 ## v4.4.0 — 2026-12-23 — Session routines start no programs, tokens are encrypted
 
 - **Session routines cannot run commands, start programs or open files any more.**

@@ -207,4 +207,4 @@ class _Closed(Exception):
 
 def _program() -> list[str] | None:
     from . import window
-    return [str(window.EXE)] if window.available() else None
+    return [str(window.EXE), "--name", paths.name()] if window.available() else None

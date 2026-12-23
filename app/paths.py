@@ -47,6 +47,16 @@ def build() -> dict:
         return {}
 
 
+def is_test() -> bool:
+    """A test version, which installs beside the daily one."""
+    return build().get("channel", "stable") != "stable"
+
+
+def name() -> str:
+    """What the window, the tray and the taskbar call this copy."""
+    return "Hellrider Test" if is_test() else "Hellrider"
+
+
 def use_data_dir(root) -> None:
     """Re-point every data path at `root` (dev/test instances, --data)."""
     global DATA, SOUNDS_DIR, SOUNDS_ORIG_DIR, PRESETS_BUILTIN, PRESETS_USER

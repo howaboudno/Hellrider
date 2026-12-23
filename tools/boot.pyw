@@ -8,7 +8,7 @@ The Startup folder used to hold a batch file saying `start "" /min run.bat`,
 and `start` hands a batch file to `cmd /K` - K for keep: the prompt stayed open
 on the taskbar after every boot, however cleanly run.bat ended.
 
-Standard library only, and no import of the app: with a .venv this runs on the
+Standard library only, and no import of the app (app.preview is the same): with a .venv this runs on the
 base Python, outside the virtual environment, for the same reason run.bat does -
 the venv's own pythonw.exe is only a launcher, and the one in Python 3.13.0
 starts the CONSOLE interpreter by mistake.
@@ -18,6 +18,8 @@ starts the CONSOLE interpreter by mistake.
                         older copy, a test version) is stopped first, because
                         only one can hold the GoXLR.
     boot.pyw --boot     what the logon task does: start it unless one runs.
+    boot.pyw --preview  opens the preview page in the browser (app/preview) and
+                        leaves a running Hellrider alone.
 """
 
 import json
@@ -88,6 +90,11 @@ def start(boot: bool) -> None:
 
 
 def main() -> None:
+    if "--preview" in sys.argv[1:]:
+        sys.path.insert(0, str(ROOT))
+        from app import preview
+        preview.show()
+        return
     p = port()
     at_logon = "--boot" in sys.argv[1:] or not INSTALLED
     if running(p):

@@ -65,16 +65,16 @@ class Tray:
             pystray.MenuItem("Open UI", open_ui, default=True),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Restart engine", restart),
-            pystray.MenuItem("Restart Hellrider", restart_all),
+            pystray.MenuItem(f"Restart {paths.name()}", restart_all),
             pystray.MenuItem("Safe mode", safe_mode, checked=is_safe),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Open data folder", open_data),
             pystray.MenuItem("Open log", open_log),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Quit", quit_),
+            pystray.MenuItem(f"Quit {paths.name()}", quit_),
         )
         self.icon = pystray.Icon("hellrider", make_icon(self.engine.status),
-                                 "Hellrider", menu)
+                                 paths.name(), menu)
 
         def updater():
             last = None
@@ -87,7 +87,7 @@ class Tray:
                     last = st
                     try:
                         self.icon.icon = make_icon(st)
-                        self.icon.title = f"Hellrider — {st.replace('_', ' ')}"
+                        self.icon.title = f"{paths.name()} — {st.replace('_', ' ')}"
                     except Exception:
                         pass
 

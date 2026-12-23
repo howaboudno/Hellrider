@@ -40,6 +40,13 @@ static class Program
 
     public static Dictionary<string, string> Options = new Dictionary<string, string>();
     public static string[] Args;
+
+    // "Hellrider Test" for a test version: its own name and its own place on the taskbar
+    public static string Name
+    {
+        get { return Options.ContainsKey("name") ? Options["name"] : "Hellrider"; }
+    }
+
     public static Mutex Lock;
 
     // FNV-1a: a stable name for this state file, across runs and processes.
@@ -82,7 +89,7 @@ static class Program
         }
         if (quit || !Options.ContainsKey("url") || !Options.ContainsKey("data")) return 0;
 
-        SetCurrentProcessExplicitAppUserModelID("Hellrider.App");
+        SetCurrentProcessExplicitAppUserModelID(Name.Replace(" ", "") + ".App");
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new Shell());
@@ -93,7 +100,7 @@ static class Program
     {
         foreach (string need in needs)
             if (!Options.ContainsKey(need)) return 64;
-        SetCurrentProcessExplicitAppUserModelID("Hellrider.App");
+        SetCurrentProcessExplicitAppUserModelID(Name.Replace(" ", "") + ".App");
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         if (Options.ContainsKey("player")) Application.Run(new PlayerForm());
@@ -126,7 +133,7 @@ class Shell : Form
 
     public Shell()
     {
-        Text = "Hellrider";
+        Text = Program.Name;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.FromArgb(0x0f, 0x11, 0x15);
         MinimumSize = new Size(380, 520);
@@ -465,7 +472,7 @@ class LibraryForm : Form
 
     public LibraryForm()
     {
-        Text = "Sign in to YouTube Music - Hellrider";
+        Text = "Sign in to YouTube Music - " + Program.Name;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ClientSize = new Size(1000, 760);
         StartPosition = FormStartPosition.CenterScreen;
@@ -600,7 +607,7 @@ class PlayerForm : Form
     public PlayerForm()
     {
         said.AutoFlush = true;
-        Text = "YouTube Music - Hellrider";
+        Text = "YouTube Music - " + Program.Name;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
