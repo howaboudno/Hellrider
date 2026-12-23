@@ -59,6 +59,8 @@ app/
   discordbot.py    Discord music bot (discord.py, stereo Opus from the tap's FIFO)
   goxlr.py         GoXLR Utility websocket client (fader -> YouTube Music volume/mute; read-only)
   mixer.py         Windows per-app volume mixer (pycaw) + volume rules
+  listen.py        what the user listens on: output and master volume in the top bar
+  ownlevel.py      how loud the user hears the music, wherever that is set
   appdevices.py    one app's own output / input (undocumented AudioPolicyConfig)
   dial.py          a knob's value while it is turned: every detent added to the last value asked for, writes coalesced; logs/dial.log
   routines.py      Start/End session routines: parser, runner, actions
@@ -352,10 +354,10 @@ the channel's fader and mute do not reach it. Measured on Windows Server 2025:
 
 - the process's slider in Windows' own mixer *does* count, so `mixer.py` keeps
   the player's session at 100 % and unmuted;
-- a process started after the recording began is not heard, so the tap records
-  the browser's own sound process (`Player.process`, found by
-  `audio.mojom.AudioService` in its command line) and starts again when that
-  one changes.
+- the tap records the one process the sound comes from: the browser's own sound
+  process (`Player.process`, found by
+  `audio.mojom.AudioService` in its command line). It starts again when that one
+  changes.
 
 `stereo_read()` gives the bot 20 ms at a time from a reserve of about 60 ms.
 Sound card and Discord share no clock; when the reserve is 10 ms off, 5 ms are

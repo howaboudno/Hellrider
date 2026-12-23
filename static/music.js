@@ -204,7 +204,7 @@ function onMusic(d) {
   const was = music.data && music.data.account && music.data.account.connected;
   const before = music.data && music.data.track && music.data.track.id;
   music.data = d; music.at = performance.now();
-  renderMusic();
+  renderMusic(); updateLinks();
   if (d.account && d.account.connected && !was) { likes.clear(); mpage.sig = {}; if (!$("#settings").classList.contains("hidden")) renderSettings(); }
   if (document.body.dataset.app === "music") renderMusicPage(false, before !== (d.track && d.track.id));
 }

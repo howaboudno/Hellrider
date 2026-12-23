@@ -51,6 +51,8 @@ const ICONS = {
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name] || ICONS.mask}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 const UI = {
+  vol: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>`,
+  volOff: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4zM16 9.5l5 5M21 9.5l-5 5"/></svg>`,
   star: on => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.42l-5.8 3.05 1.1-6.47-4.69-4.58 6.49-.94z" ${on ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"'}/></svg>`,
   chev: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6.7 9.3a1 1 0 0 1 1.4 0L12 13.2l3.9-3.9a1 1 0 1 1 1.4 1.4l-4.6 4.6a1 1 0 0 1-1.4 0L6.7 10.7a1 1 0 0 1 0-1.4z"/></svg>`,
   play: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>`,
@@ -295,10 +297,35 @@ function updateHears(s) {
   if (s.fading) { sub.textContent = "crossfading"; sub.classList.remove("hidden"); }
 }
 
+/* What the user listens on, and how loud (app/listen.py). */
+const pushOut = throttle(v => api("/api/output", "PUT", { volume: v }), 80);
+let outSent = 0;
+function updateOutput(o) {
+  const box = $("#output"), r = $("#out-vol"), b = $("#out-mute");
+  box.classList.toggle("hidden", !o);
+  if (!o) return;
+  box.classList.toggle("muted", !!o.muted);
+  $("#out-name").textContent = o.name.split(" (")[0]; $("#out-name").title = o.name;
+  swapIcon(b, o.muted ? UI.volOff : UI.vol); b.title = o.muted ? "Hear it again" : "Mute what you hear";
+  if (document.activeElement === r && Date.now() - outSent < 1200) return;       // the hand is ahead of the news
+  r.value = o.volume; showOut(o.volume);
+}
+function showOut(v) { $("#out-v").textContent = `${v} %`; $("#out-vol").style.setProperty("--fill", `${v}%`); }
+
+/* the connections: GoXLR, music, bot */
+function updateLinks() {
+  const s = state.engine; if (!s) return;
+  const svc = (name, st, title) => { const it = document.querySelector(`#health .h-item[data-svc="${name}"]`); if (!it) return; it.classList.remove("ok", "warn", "bad"); if (st) it.classList.add(st); it.title = title; };
+  const gxs = s.goxlr || {}; svc("goxlr", gxs.connected ? "ok" : "warn", gxs.connected ? `GoXLR${gxs.native ? "" : " Utility"} connected ` : gxs.error || "GoXLR not connected");
+  const md = music.data || {}; svc("ytm", md.connected ? "ok" : music.data ? "warn" : "", md.connected ? "YouTube Music connected" : "YouTube Music not connected");
+  const bt = md.bot || {}; svc("bot", bt.status === "joined" ? "ok" : bt.status === "online" ? "warn" : bt.status === "error" ? "bad" : "", bt.status === "joined" ? `bot in ${bt.joined.channel}` : `bot ${bt.status || "off"}`);
+}
+
 function updateTop() {
   const s = state.engine;
   if (!s) return;
   updateVoiceBar();
+  updateOutput(s.output);
   const dot = $("#statusdot");
   dot.className = "dot " + (s.status === "running" ? "dot-green" : s.status === "error" ? "dot-red" : "dot-amber");
   dot.title = `Engine: ${s.status.replace("_", " ")} — tap for diagnostics`;
@@ -312,10 +339,7 @@ function updateTop() {
   $("#preview").classList.toggle("on", s.preview.on);
   $("#preview").title = s.preview.on ? `Preview ON (${s.preview.mode}) — tap to stop monitoring  (P)` : "Hear yourself in the headphones  (P)";
   updateHears(s);
-  const svc = (name, st, title) => { const it = document.querySelector(`#health .h-item[data-svc="${name}"]`); if (!it) return; it.classList.remove("ok", "warn", "bad"); if (st) it.classList.add(st); it.title = title; };
-  const gxs = s.goxlr || {}; svc("goxlr", gxs.connected ? "ok" : "warn", gxs.connected ? `GoXLR${gxs.native ? "" : " Utility"} connected · fader ${gxs.percent ?? "?"} %` : gxs.error || "GoXLR not connected");
-  const md = music.data || {}; svc("ytm", md.connected ? "ok" : music.data ? "warn" : "", md.connected ? "YouTube Music connected" : "YouTube Music not connected");
-  const bt = md.bot || {}; svc("bot", bt.status === "joined" ? "ok" : bt.status === "online" ? "warn" : bt.status === "error" ? "bad" : "", bt.status === "joined" ? `bot in ${bt.joined.channel}` : `bot ${bt.status || "off"}`);
+  updateLinks();
   for (const [role, info] of Object.entries(s.devices || {})) {
     const it = document.querySelector(`#health .h-item[data-role="${role}"]`); if (!it) continue;
     it.classList.remove("ok", "warn", "bad");
@@ -1884,7 +1908,7 @@ function appSwitches() {
 }
 function updateVoiceBar() {
   const s = state.engine;
-  const busy = !!s && (!s.bypass || (s.preview && s.preview.on) || (s.playing || []).length > 0);   // never hide what is on air
+  const busy = !!s && (!s.bypass || (s.preview && s.preview.on) || (s.playing || []).some(p => p.loop));   // never hide what stays on air; a short clip does not move the page
   document.body.classList.toggle("no-voice", !busy && !(appShown("hellrider") && document.body.dataset.app === "hellrider"));
 }
 function setAppTab(name) {
@@ -2243,6 +2267,8 @@ function init() {
   syncTopbarHeight();
   window.addEventListener("resize", syncTopbarHeight);
 
+  $("#out-vol").oninput = e => { const v = Number(e.target.value); outSent = Date.now(); showOut(v); pushOut(v); };
+  $("#out-mute").onclick = () => api("/api/output", "PUT", { mute: !state.engine?.output?.muted });
   $("#bypass").onclick = () => { buzz(12); api("/api/bypass", "POST"); };
   $("#stopall").onclick = () => { buzz(20); api("/api/sounds/stop-all", "POST"); };
   $("#preview").onclick = () => api("/api/preview", "POST", { on: !(state.engine?.preview.on) });

@@ -78,6 +78,7 @@ gate_learning
 music_tap      {state, error, level, duck_db, comp_db, underruns, slips, drops}
 goxlr          {connected, error, serial, device, levels: {channel: [percent, muted, fader or null]}, profile, mic_profile, gate, compressor, faders}
 routine        {running, name, steps: [{line, status: running|ok|failed, detail}]}
+output         {name, volume, muted, goxlr} or null: what the user listens on
 launcher       {cfg, report, goxlr_running, goxlr_path}
 sample         {recording, seconds}
 diagnostics    {block, underruns{broadcast,monitor,input}, drift{drops,dups,last_minute}, fill{...}, cpu_ms_per_block, cpu_budget_ms, callback_errors, hard_errors}
@@ -125,6 +126,7 @@ start its playlist. 404 unknown.
 | call | body | does |
 |---|---|---|
 | `POST /api/sample/record` | `{seconds?: 1..10}` | record the test line from the microphone (409 if the mic is not running) |
+| `PUT /api/output` | `{volume?, mute?}` | the output and master volume in the top bar: the GoXLR's headphones, or Windows' default output |
 | `POST /api/audition` | `{preset: id \| null}` | play the test line through a voice (null = dry), headphones only (409 with a reason) |
 
 ## Music

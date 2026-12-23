@@ -402,6 +402,10 @@ def main():
 
     from .mixer import PLAYER, Mixer
     mixer = Mixer(player=getattr(ytm, "player", None), own=getattr(ytm, "own", None))        # both editions
+    from .listen import Listening
+    listening = Listening(mixer, goxlr)
+    mixer.on_listening = engine._bump
+    engine.state_extras["output"] = listening.snapshot
     if moved and (mixer.rules().get(PLAYER) or {}).get("output_name", "").startswith("Game ("):
         mixer.set_rule(PLAYER, remove=True)
 
@@ -418,7 +422,7 @@ def main():
         "ytm": ytm,
         "bot": bot,
         "goxlr": goxlr,
-        "search": search, "mixer": mixer, "routines": routines, "runner": runner,
+        "search": search, "mixer": mixer, "listening": listening, "routines": routines, "runner": runner,
         "launcher": launcher, "account": account,
     }
     app = create_app(engine, extras)

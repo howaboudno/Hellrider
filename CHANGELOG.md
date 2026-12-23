@@ -3,6 +3,17 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.7.0 — 2026-12-23 — Top bar
+
+- **The top bar shows what you listen on, with a master volume and a mute.** With a
+  GoXLR that is its headphones, otherwise Windows' own output. It never changes what
+  Discord hears.
+- **The voice changer's buttons are only there while you use it**: on its own tab, and
+  on every tab while a voice or a looping sound is on. The microphone meters and the
+  delay stay on its tab.
+- The connections (GoXLR, music, bot) are named and stay visible in a window half a
+  screen wide. The sections sit in the bar itself on a wide screen.
+
 ## v4.6.0 — 2026-12-23 — Audio
 
 - **The music plays on the GoXLR's Music channel**, and the fader, its mute button,

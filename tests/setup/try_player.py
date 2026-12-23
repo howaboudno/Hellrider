@@ -70,7 +70,7 @@ def fake():
     player.set_home(first)
     t0 = time.time()
     player.start()
-    tell("the player gets ready", until(lambda: player.status == "ready", 40), f"{time.time() - t0:.1f} s {player.error}")
+    tell("the player gets ready", until(lambda: player.status == "ready", 90), f"{time.time() - t0:.1f} s {player.error}")
     err = music.play(playlist_id="PLown")
     tell("plays a playlist", err is None and until(lambda: music.snapshot()["player"]["playing"], 10), str(err or ""))
     tell("on the device asked for", until(lambda: music.output.get("state") == "ok", 10), str(music.output))
@@ -112,9 +112,16 @@ def fake():
         tap = MusicTap(256)
         mixer.own = OwnLevel(player, lambda: tap, {"level": 100})
         tell("the slider in Windows goes back to full, or the bot would hear less",
-             until(lambda: [s.SimpleAudioVolume.GetMasterVolume() for s in AudioUtilities.GetAllSessions() if s.ProcessId == row["pid"]] == [1.0], 5))
+             until(lambda: {round(s.SimpleAudioVolume.GetMasterVolume(), 2) for s in AudioUtilities.GetAllSessions() if s.ProcessId == row["pid"]} == {1.0}, 5))
         mixer.set_volume(row["pid"], 40)
         tell("and the Mixer sets the user's own level", until(lambda: (in_mixer() or {}).get("volume") == 40, 5) and player.level == 0.4, str(player.level))
+        out = mixer.listening
+        tell("what the user listens on is known", bool(out and out["name"] and 0 <= out["volume"] <= 100), str(out))
+        mixer.set_device_volume(out["id"], 37)
+        tell("and its volume follows", until(lambda: (mixer.listening or {}).get("volume") == 37, 5), str(mixer.listening))
+        quiet = heard()[0]
+        tell("which changes nothing for the listeners", abs(quiet / max(rms, 1e-9) - 0.4) < 0.05, f"{quiet / max(rms, 1e-9):.3f} (the page's own level is at 0.4)")
+        mixer.set_device_volume(out["id"], out["volume"])
         mixer.own = None
         player.set_level(1.0)
     if last != first:

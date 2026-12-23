@@ -100,11 +100,22 @@ right, at most three at a time.
 setup needed or reconnecting; red = a device gave up. Tap it for
 Diagnostics (§10).
 
-**Health strip** (wide windows only, ≥ 1600 px): one lamp each for *mic ·
-cable · phones* (audio devices), *drops* (underruns since start, amber
-while new ones arrive), and *goxlr · music · bot* (the GoXLR Utility
-link, YouTube Music, the Discord bot). Hover for details; tap for
-Diagnostics.
+**Connections**: one lamp each for *goxlr · music · bot*. While the voice
+changer is used, or when one of them has a problem, also *mic · cable ·
+phones* (audio devices) and *drops* (underruns since start, amber while new
+ones arrive). Hover for details; tap for Diagnostics. A phone shows the
+status dot only.
+
+**What you listen on**: the output, a mute and the master volume. With a
+GoXLR that is its headphones, after everything has been mixed. Without one,
+or while Windows plays to another device, it is Windows' default output.
+Discord never hears a difference.
+
+**Gear**: Settings (§9).
+
+The rest of the bar belongs to the voice changer. It is there on the Voice
+changer tab, and on every tab while a voice, the preview or a looping sound is
+on. The meters and the latency stay on the Voice changer tab.
 
 **Discord hears**: the one thing that must never be ambiguous. It names
 what is going out right now — *No filter* (your own voice), a character,
@@ -130,8 +141,6 @@ at the right end of a meter means it clipped in the last second.
 
 **Latency**: the delay this app adds, microphone to Discord (green ≤ 60 ms,
 amber > 120 ms). Discord adds its own 40–80 ms on top.
-
-**Gear**: Settings (§9).
 
 ## 4. Voice changer tab
 

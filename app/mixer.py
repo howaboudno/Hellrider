@@ -59,6 +59,8 @@ class Mixer:
         self.player = player                     # player.Player: its sound is known by process, not by .exe
         self.sessions: list[dict] = []
         self.devices: list[dict] = []
+        self.listening: dict | None = None       # Windows' default output: {"id", "name", "volume", "mute"}
+        self.on_listening = lambda: None
         self.error = ""
         self.device_error = ""
         self.version = 0
@@ -283,6 +285,16 @@ class Mixer:
                                 "comms": default.get((kind, "comms")) == d.id})
             return out
 
+        def listening():
+            """Windows' default output, for the top bar: cheap enough for every round."""
+            try:
+                d = AudioUtilities.GetSpeakers()
+                vol = d.EndpointVolume
+                return {"id": d.id, "name": d.FriendlyName or "?", "volume": round(vol.GetMasterVolumeLevelScalar() * 100), "mute": bool(vol.GetMute())}
+            except Exception as e:                          # nothing to play on
+                log.debug("default output: %s", e)
+                return None
+
         def device_of(device_id):
             for d in AudioUtilities.GetAllDevices():
                 if d.id == device_id:
@@ -481,6 +493,10 @@ class Mixer:
                 except Exception as e:
                     self.device_error = str(e)
                     log.debug("devices: %s", e)
+            now = listening()
+            if now != self.listening:
+                self.listening = now
+                self.on_listening()
             self._stop.wait(POLL_S)
         try:
             comtypes.CoUninitialize()

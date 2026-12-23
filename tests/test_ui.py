@@ -144,7 +144,7 @@ LAYOUT_PROBE = """new Promise(res => setTimeout(() => {
 }, 300))"""
 
 
-@pytest.mark.parametrize("width", [1280, 1600, 1800, 1920, 2200, 2560, 2600])
+@pytest.mark.parametrize("width", [960, 1280, 1500, 1600, 1800, 1920, 2200, 2560, 2600])
 def test_topbar_fits_every_width(app_url, cdp, width):
     """The settings button and the section tabs must be on screen at every
     width (a maximised 1920-px window pushed both past the right edge)."""
@@ -154,8 +154,34 @@ def test_topbar_fits_every_width(app_url, cdp, width):
     assert 0 <= out["gear"]["l"] and out["gear"]["r"] <= width, out
     assert 0 <= out["tabs"]["l"] and out["tabs"]["r"] <= width and out["tabs"]["h"] > 20, out
     assert out["contentTop"] >= out["tb"] - 2, out            # the page starts below the (measured) bar
-    if width >= 2600:
-        assert out["tabs"]["t"] < out["bypass"]["t"] + 30      # wide enough: tabs share the row
+    if width >= 1500:
+        assert out["tabs"]["t"] < out["gear"]["t"] + 30        # wide enough: tabs share the row
+
+
+@pytest.mark.parametrize("width", [390, 700, 960, 1100, 1280, 1500, 1700, 1920, 2560])
+def test_nothing_in_the_top_bar_overlaps_or_is_cut_off(app_url, cdp, width):
+    """With and without the voice changer in use, on every tab: what shows is whole, and side by side."""
+    out = cdp.run(app_url + "/", PAGE_READY + """.then(async () => {
+      const real = onState, bad = [], seen = {};
+      const parts = ['#statusdot', '#brand', '#test-mark', '#health', '#output', '#gear', '#hears', '#meters', '#latency', '#bypass', '#morph', '#preview', '#stopall', '#apptabs'];
+      markTest({ channel: 'test-x', version: '10.10.10', build: 1234 });
+      prefs.set('hr.show.hellrider', '1'); prefs.set('hr.show.session', '1'); applyEdition();
+      for (const voice of [false, true]) for (const tab of ['music', 'mixer', 'goxlr', 'hellrider']) {
+        state.engine = { ...state.engine, bypass: !voice, active_preset: voice ? 'goblin' : null, output: { name: 'Speakers with a remarkably long name (USB audio device)', volume: 100, muted: false, goxlr: false } };
+        setAppTab(tab); updateTop(); await new Promise(r => setTimeout(r, 60));
+        const boxes = parts.map(s => [s, document.querySelector(s)]).filter(([, n]) => n.getClientRects().length).map(([s, n]) => [s, n.getBoundingClientRect(), n]);
+        seen[`${tab} ${voice}`] = boxes.map(b => b[0]);
+        for (const [s, b, n] of boxes) if (b.left < -1 || b.right > innerWidth + 1 || (s !== '#hears' && n.scrollWidth > n.clientWidth + 2)) bad.push([tab, voice, s, Math.round(b.left), Math.round(b.right), n.scrollWidth, n.clientWidth]);
+        boxes.forEach(([s, a], i) => boxes.slice(i + 1).forEach(([t, b]) => { if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.push([tab, voice, s, t]); }));
+      }
+      localStorage.clear(); applyEdition();
+      return { bad, seen };
+    })""", width=width)
+    assert out["bad"] == []
+    for tab in ("music", "mixer", "goxlr"):
+        assert not {"#meters", "#latency", "#bypass"} & set(out["seen"][f"{tab} false"]) and not {"#meters", "#latency"} & set(out["seen"][f"{tab} true"])
+        assert {"#bypass", "#hears", "#stopall", "#output", "#gear"} <= set(out["seen"][f"{tab} true"])
+    assert "#meters" in out["seen"]["hellrider false"]
 
 
 def test_switch_voice_and_bypass_via_ui(app_url, cdp):
