@@ -2504,6 +2504,7 @@ function init() {
   initKeys();
   syncTopbarHeight();
   window.addEventListener("resize", syncTopbarHeight);
+  new ResizeObserver(syncTopbarHeight).observe($("#topbar"));      // it also grows by itself: a late font, a tab that is switched on
 
   $("#out-vol").oninput = e => { const v = Number(e.target.value); outSent = Date.now(); showOut(v); pushOut(v); };
   $("#out-mute").onclick = () => api("/api/output", "PUT", { mute: !state.engine?.output?.muted });

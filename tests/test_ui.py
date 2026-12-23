@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -80,7 +81,14 @@ class CDP:
     def run(self, url, script, width=None):
         """Evaluate `script` (a promise-returning expression) on `url`, optionally at
         an emulated viewport width."""
-        return asyncio.run(self._run(url, script, width))
+        for last in (False, True):
+            try:
+                return asyncio.run(asyncio.wait_for(self._run(url, script, width), 45))
+            except TimeoutError:              # now and then headless Edge stops answering; Hellrider may not
+                with urllib.request.urlopen("http://" + urllib.parse.urlsplit(url).netloc + "/api/app/version", timeout=5) as r:
+                    assert r.status == 200
+                if last:
+                    raise
 
 
 @pytest.fixture(scope="module")
@@ -183,6 +191,17 @@ def test_nothing_in_the_top_bar_overlaps_or_is_cut_off(app_url, cdp, width):
         assert not {"#meters", "#latency", "#bypass"} & set(out["seen"][f"{tab} false"]) and not {"#meters", "#latency"} & set(out["seen"][f"{tab} true"])
         assert {"#bypass", "#hears", "#stopall", "#output", "#gear"} <= set(out["seen"][f"{tab} true"])
     assert "#meters" in out["seen"]["hellrider false"]
+
+
+def test_the_page_moves_down_when_the_top_bar_grows(app_url, cdp):
+    out = cdp.run(app_url + "/", PAGE_READY + """.then(async () => {
+      onState = () => {};
+      const bar = document.querySelector('#topbar'), top = () => document.querySelector('.apppage.on').getBoundingClientRect().top + scrollY, was = top();
+      bar.style.minHeight = bar.offsetHeight + 80 + 'px';
+      await until(() => top() > was + 70);
+      return { moved: Math.round(top() - was), below: top() >= bar.offsetHeight };
+    })""")
+    assert out["moved"] == 80 and out["below"]
 
 
 def test_switch_voice_and_bypass_via_ui(app_url, cdp):

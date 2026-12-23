@@ -3,6 +3,11 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.12.1 — 2026-12-23 — The page follows the top bar
+
+- When the top bar grew by itself (a tab switched on, a font that came late), the page could
+  stay partly under it until the next change. It now moves along at once.
+
 ## v4.12.0 — 2026-12-23 — The phone is back
 
 - **Add a phone** (Settings > System > Phones): scan a QR code that works once, then type

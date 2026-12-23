@@ -37,7 +37,7 @@ jobs:
       - name: A desktop the size of a real one
         shell: powershell
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - run: python -m pytest tests -q -p no:cacheprovider --ignore=tests/setup --durations=10
+      - run: python -m pytest tests -q -p no:cacheprovider --ignore=tests/setup --durations=10 -o faulthandler_timeout=150
         env: { PYTHONUTF8: "1" }
 
   build:
