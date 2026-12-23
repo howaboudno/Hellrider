@@ -4,7 +4,8 @@ Opened on a process id, it hands over the sound of that program and of
 everything it started, whichever device they play on, and nothing of any
 other program. The device's own volume, and a GoXLR fader, come after this
 point, so neither changes it; the program's own slider in Windows' volume
-mixer comes before it, so the Mixer keeps that one at 100 % for the player.
+mixer comes before it (measured), so the Mixer keeps that one at 100 % for the
+player.
 
 Windows has this since Windows 10 2004. It is activated through a completion
 object instead of a device, which no Python audio library offers, hence the
@@ -207,11 +208,13 @@ class ProcessTap:
         while not self._stop.is_set():
             k32.WaitForSingleObject(event, 200)
             while not self._stop.is_set():
-                hr = _call(capture, 3, get, byref(data), byref(frames), byref(flags), None, None)
-                _need(hr, "The recording of the music stopped")
-                n = frames.value
-                if not n:                       # AUDCLNT_S_BUFFER_EMPTY
+                # ask first: unlike a device's, this buffer hands the same sound out again
+                _need(_call(capture, 5, (POINTER(c_uint32),), byref(frames)), "The recording of the music stopped")
+                if not frames.value:
                     break
+                _need(_call(capture, 3, get, byref(data), byref(frames), byref(flags), None, None),
+                      "The recording of the music stopped")
+                n = frames.value
                 if flags.value & SILENT or not data.value:
                     for i in range(0, n, len(nothing)):
                         self._on_sound(nothing[:n - i])
