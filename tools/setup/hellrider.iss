@@ -61,7 +61,7 @@ Type: filesandordirs; Name: "{app}\runtime"
 
 [Code]
 var
-  OldPage: TInputDirWizardPage;
+  OldPage: TInputQueryWizardPage;
 
 function SilentStart: Boolean;
 begin
@@ -90,12 +90,32 @@ begin
   end;
 end;
 
-procedure InitializeWizard;
+procedure BrowseOld(Sender: TObject);
+var
+  Folder: String;
 begin
-  OldPage := CreateInputDirPage(wpSelectDir, 'Your voices, sounds and settings',
+  Folder := OldPage.Values[0];
+  if BrowseForFolder('The Hellrider to copy from:', Folder, False) then
+    OldPage.Values[0] := Folder;
+end;
+
+// not a CreateInputDirPage: that one refuses an empty box, so nobody could start fresh
+procedure InitializeWizard;
+var
+  Browse: TNewButton;
+begin
+  OldPage := CreateInputQueryPage(wpSelectDir, 'Your voices, sounds and settings',
     'Copy them from the Hellrider you use now?',
-    'Setup copies them from this folder and changes nothing in it. Leave the box empty to start fresh.', False, '');
-  OldPage.Add('The Hellrider to copy from:');
+    'Setup copies them from this folder and changes nothing in it. Leave the box empty to start fresh.');
+  OldPage.Add('The Hellrider to copy from:', False);
+  Browse := TNewButton.Create(OldPage);
+  Browse.Parent := OldPage.Surface;
+  Browse.Caption := SetupMessage(msgButtonWizardBrowse);
+  Browse.Width := ScaleX(90);
+  Browse.Height := ScaleY(25);
+  Browse.Left := OldPage.SurfaceWidth - Browse.Width;
+  Browse.Top := OldPage.Edits[0].Top + OldPage.Edits[0].Height + ScaleY(8);
+  Browse.OnClick := @BrowseOld;
   OldPage.Values[0] := FindOld;
 end;
 

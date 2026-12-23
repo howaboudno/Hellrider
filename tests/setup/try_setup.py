@@ -130,13 +130,22 @@ def main():
     (old / "data" / "webview" / "cache").write_text("x")
     (old / "data" / "sounds" / "roar.wav").write_bytes(b"RIFF")
     (old / "data" / "settings.json").write_text(json.dumps({"port": PORT, "hotkeys": {"enabled": False}}))
+    setup = DIST / ("Hellrider-Test-Setup.exe" if TEST else "Hellrider-Setup.exe")
+    quiet = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART"]
+
+    step("install on a PC that never had a Hellrider")
+    r = subprocess.run([str(setup), *quiet, f"/LOG={tmp / 'fresh.log'}"], timeout=600)
+    assert r.returncode == 0 and (HOME / "Hellrider.exe").exists(), (r.returncode, (tmp / "fresh.log").read_text(errors="replace")[-2000:])
+    assert not (HOME / "data" / "settings.json").exists()
+    subprocess.run([str(next(HOME.glob("unins*.exe"))), "/VERYSILENT", "/SUPPRESSMSGBOXES"], check=True, timeout=300)
+    wait("it is gone again", 60, lambda: not (HOME / "Hellrider.exe").exists() and not list(HOME.glob("unins*.exe")))
+
     before = "C:\\Windows\\System32\\cmd.exe"
     ps(f"Register-ScheduledTask -TaskName Hellrider -Force -Action (New-ScheduledTaskAction -Execute '{before}')")
 
     step("install")
-    setup = DIST / ("Hellrider-Test-Setup.exe" if TEST else "Hellrider-Setup.exe")
     t0 = time.monotonic()
-    subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART", f"/FROM={old}",
+    subprocess.run([str(setup), *quiet, f"/FROM={old}",
                     f"/LOG={tmp / 'setup.log'}"], check=True, timeout=600)
     print(f"installed in {time.monotonic() - t0:.0f} s")
     assert (HOME / "data" / "sounds" / "roar.wav").exists(), (tmp / "setup.log").read_text(errors="replace")[-3000:]

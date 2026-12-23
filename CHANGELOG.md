@@ -11,6 +11,8 @@ any of them (your `data\` is never touched).
   with hours of silence took all the memory for a while.
 - Error messages about a clip no longer show folder names.
 - A volume button link with a nonsense value is refused. It went to the loudest.
+- **The installer works on a PC that never had a Hellrider.** It refused the empty
+  "copy from" box, so a new user could not get past that page.
 - Behind the scenes: every part of the installer is checked against a known
   fingerprint when it is built, and the build may write to GitHub only at the very
   end.

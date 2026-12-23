@@ -171,7 +171,11 @@ def use():
 def main():
     setup = Path("Hellrider-Test-Setup.exe").resolve()
     urllib.request.urlretrieve(f"{REPO}/releases/download/{TAG}/{setup.name}", setup)
-    subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART"], check=True, timeout=600)
+    old = Path("old").resolve()                   # this version's installer refuses an empty "copy from" box
+    (old / "data").mkdir(parents=True)
+    (old / "data" / "settings.json").write_text("{}")
+    (old / "current.txt").write_text("x")
+    subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART", f"/FROM={old}"], check=True, timeout=600)
     etl, pcap = Path("net.etl").resolve(), Path("net.pcapng").resolve()
     subprocess.run(["pktmon", "start", "--capture", "--comp", "nics", "--pkt-size", "1600", "--file-name", str(etl), "--file-size", "2048"], check=True)
     threading.Thread(target=look, daemon=True).start()
