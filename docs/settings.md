@@ -106,8 +106,8 @@ next start.
 
 | key | default | notes |
 |---|---|---|
-| `hotkeys.enabled` | `false` | global hotkeys (pynput) |
-| `hotkeys.bindings` | `[]` | `[{"combo": "<ctrl>+<alt>+1", "action": "preset:goblin"}]`; actions: `bypass`, `stop-all`, `preview:on\|off\|toggle`, `morph:toggle`, `preset:<id>`, `sound:<id>`, `scene:<id>` |
+| `hotkeys.enabled` | `false` | hotkeys that work while another window has the keyboard |
+| `hotkeys.bindings` | `[]` | `[{"combo": "<ctrl>+<alt>+1", "action": "preset:goblin"}]`; actions: the list on top of `app/hotkeys.py` |
 | `autostart` | `false` | a logon task named Hellrider (or, where Windows refuses one, a shortcut in the Startup folder) that runs `tools\boot.pyw` through windowless Python: no console at boot |
 | `notify_corrections` | `true` | toast on a clock-correction storm (> 30/min, at most every 10 min) |
 | `port` | `8787` | HTTP port; `--port` overrides without persisting. |

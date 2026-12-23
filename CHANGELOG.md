@@ -3,6 +3,21 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.10.0 — 2026-12-23 — Queue, hotkeys, playlists, search
+
+- **Up next can be sorted by dragging**, and they play in that order: with the mouse
+  anywhere on a row, on a touch screen by the dots in front, or Alt + arrow keys.
+- **"Save as playlist"** makes a private playlist in your YouTube Music of the queue.
+- **Hotkeys that work while a game has the keyboard** (Settings > Controls): the music,
+  like, the volume or mute of one app or of a whole group, the microphone, and the voices
+  and sounds as before. Press the keys to choose them. The same key twice, or one that
+  another program has, gets a warning. Windows itself tells Hellrider of these keys, so it
+  no longer sees any other key you press (pynput is gone).
+- **Playlists show their covers**, have a filter that narrows while you type, and can be
+  kept on top.
+- **Search finds songs, albums, artists and playlists together while you type**, your own
+  playlists too.
+
 ## v4.9.0 — 2026-12-23 — Mixer and phone layout
 
 - **The Mixer groups the apps**: Games, Chat, Music, Browser and Other, each with a

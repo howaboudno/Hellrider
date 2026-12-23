@@ -42,6 +42,7 @@ class YTMusic:
         self.resume_file = resume_file     # {"videoId", "playlistId"}: what a play starts when nothing is loaded
         self.resume = _read_json(resume_file) if resume_file else None
         self._generation = 0               # bumped by every command: a newer one cancels a play watch
+        self.pinned: list[str] = []        # playlists kept on top (main sets it)
         self.account = None                # player.PageAccount, for likes and playlists (main sets it)
         self.followed = None               # ytfollowed.Followed: other people's playlists (main sets it)
         self.library = None                # ytlibrary.Library: what the user saved in YouTube Music (main sets it)
@@ -236,6 +237,11 @@ class YTMusic:
     def dequeue(self, index: int) -> str | None:
         return self._send("queueRemove", index)
 
+    def move(self, source: int, target: int, video_id: str) -> str | None:
+        """The song at `source` goes to `target`. `video_id` is
+        the song meant: the queue may have moved on since the user saw it."""
+        return self._send("queueMove", {"from": source, "to": target, "videoId": video_id})
+
     def current(self) -> dict:
         with self.lock:
             return dict(self.state.get("video") or {})
@@ -257,11 +263,16 @@ class YTMusic:
         playlists += [r for r in saved if r["owned"]] + [{**r, "followed": True} for r in saved if not r["owned"]]
         if self.followed:                      # added by hand, unless the library has them now
             playlists += [r for r in self.followed.rows() if r["id"] not in have]
+        if self.pinned:
+            pinned = {p: i for i, p in enumerate(self.pinned)}
+            bare = lambda p: str(p.get("id") or "").removeprefix("VL")
+            playlists = sorted(({**p, "pinned": True} if bare(p) in pinned else p for p in playlists),
+                               key=lambda p: pinned.get(bare(p), len(pinned)))
         player = st.get("player") or {}
         video = st.get("video") or {}
         queue = player.get("queue") or {}
         items = []
-        for i, it in enumerate((queue.get("items") or [])[:60]):
+        for i, it in enumerate(queue.get("items") or []):
             items.append({"i": i, "title": it.get("title"), "author": it.get("author"),
                           "duration": it.get("duration"), "videoId": it.get("videoId"),
                           "selected": bool(it.get("selected"))})
@@ -285,7 +296,8 @@ class YTMusic:
                 "shuffle": bool(queue.get("shuffleEnabled")),
                 "ad": bool(player.get("adPlaying")),
             },
-            "queue": {"index": queue.get("selectedItemIndex"), "items": items},
+            # from `own` on: what YouTube Music plays by itself once the queue is over
+            "queue": {"index": queue.get("selectedItemIndex"), "items": items, "own": queue.get("own", len(items))},
             "playlistId": st.get("playlistId"),     # what is playing from; the deck's Playlist key lights on it
             "playlists": playlists,
             "library": self.library.snapshot() if self.library else None,

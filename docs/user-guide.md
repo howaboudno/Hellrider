@@ -253,7 +253,11 @@ Left, finding something: **Listen again** (the songs you play most, lately),
 favourite song of theirs), **your playlists** and what you **recently
 played**, or the results of a **search** (songs, albums, artists, playlists). Tapping a
 song plays it; tapping a playlist, album or artist opens it. **Back** returns.
-Right, **Up next**: tap a song to jump to it.
+The search starts while you type and shows a bit of everything; the buttons
+above the results narrow it down. **Filter your playlists** does the same for
+your own. *Keep on top* in a playlist's **⋮** pins it.
+Right, **Up next**: tap a song to jump to it, drag it to another place (on a
+touch screen by the dots in front), or **Save as playlist**.
 
 *Listen again* and the mixes come from what Hellrider saw you play, not from
 YouTube Music's own home page: YouTube Music gives that page only to its own
@@ -473,10 +477,12 @@ and in the tray menu.
 - **This device only** (kept in this browser, not shared): *Tap
   behaviour* (toggle / hold), *Theme* (Midnight / Avernus / Graphite),
   *Text size*, and the keyboard shortcuts list on a desktop.
-- **Global hotkeys** — off by default. Bindings like `<ctrl>+<alt>+1` →
-  a voice, sound, scene, No filter, stop all, preview or MORPH toggle;
-  they fire even while Discord or a game has focus. *Save hotkeys*
-  applies them; a bad combo is reported and nothing is registered.
+- **Hotkeys** — off by default. *Add a hotkey*, press the keys, choose what
+  it does: the music, one app or a group of the Mixer, the microphone, or a
+  voice, sound or scene. They work while a game or Discord has the keyboard,
+  and the game does not get that key any more. The same key twice, or one
+  that another program has, gets a warning. A letter or digit needs Ctrl,
+  Alt or the Windows key with it; F1 to F24 and the media keys work alone.
 
 ### System
 

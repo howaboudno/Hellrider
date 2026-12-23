@@ -63,7 +63,7 @@
   S.settings.discord.token = "saved";
   S.settings.discord.enabled = true;
   S.settings.discord.channel_id = "c1";
-  S.settings.hotkeys.bindings = [{ combo: "<ctrl>+<alt>+0", action: "bypass" }];
+  S.settings.hotkeys = { enabled: true, bindings: [{ combo: "<ctrl>+<alt>+<up>", action: "music:up" }, { combo: "<ctrl>+<alt>+<right>", action: "music:next" }, { combo: "<f13>", action: "mic:mute" }] };
   S.sample.seconds = 3;
   S.recent = R.presets.presets.slice(3, 6).map(p => p.id);
 
@@ -357,17 +357,24 @@
     ["DELETE /api/scenes/:id", id => remove(CONTENT.scenes, id)],
     ["POST /api/undo/:token", t => { const back = undo.get(t); if (!back) return sorry("nothing to undo (expired)"); undo.delete(t); const restored = back(); changed(); return ok({ restored }); }],
 
+    ["GET /api/hotkeys", () => ({ enabled: S.settings.hotkeys.enabled, bindings: S.settings.hotkeys.bindings.map(b => ({ ...b, error: "" })), apps: APPS.map(a => ({ exe: a.exe, name: a.name })) })],
+    ["POST /api/hotkeys/listen", () => ok()],
     ["GET /api/settings", () => S.settings],
     ["PUT /api/settings", b => { merge(S.settings, b); if (b.discord && "enabled" in b.discord) bot.status = b.discord.enabled ? "online" : "off"; pushState(); pushMusic(); return ok({ restarting: false }); }],
     ["GET /api/devices", () => ({ capture: DEVICES.filter(d => d.kind === "recording").map(d => ({ name: d.name, max_input_channels: 2, max_output_channels: 0 })),
       playback: [...DEVICES.filter(d => d.kind === "playback").map(d => d.name), DEV.broadcast].map(name => ({ name, max_input_channels: 0, max_output_channels: 2 })), current: S.devices })],
 
     ["POST /api/music/cmd", b => { const f = PLAYER[b.command]; if (!f) { report.unknown.push("music " + b.command); return sorry("unknown command"); } f(b.data); pushMusic(); return ok(); }],
+    ["GET /api/music", () => { const { bot, ...ytm } = musicData(); return { ytm, bot }; }],
     ["GET /api/music/recent", () => ({ recent: recent.map(song).map(s => ({ id: s.id, title: s.title, artist: s.artist, thumb: s.thumb })) })],
     ["GET /api/music/home", () => ({ listen_again: [1, 4, 6, 8, 10, 2].map(i => ({ type: "song", videoId: SONGS[i].id, title: SONGS[i].title, subtitle: SONGS[i].artist, thumb: SONGS[i].thumb })),
       mixes: once(SONGS, "artist").map(s => ({ type: "song", videoId: s.id, title: `${s.artist} mix`, subtitle: `from ${s.title}`, thumb: cover(s.artist), mix: true, song_title: s.title, artist: s.artist })) })],
     ["GET /api/music/search", (b, q) => {
       const kind = q.get("type"), words = q.get("q").toLowerCase();
+      if (kind === "all") {
+        const has = x => `${x.title} ${x.subtitle}`.toLowerCase().includes(words), some = l => { const hit = l.filter(has); return (hit.length ? hit : l).slice(0, 4); };
+        return { results: [...some(SONGS.map(asSong)), ...some(once(SONGS.map(asAlbum), "title")), ...some(once(SONGS.map(asArtist), "title"))], error: "" };
+      }
       const all = kind === "albums" ? once(SONGS.map(asAlbum), "title") : kind === "artists" ? once(SONGS.map(asArtist), "title") : kind === "playlists" ? PLAYLISTS.filter(p => p.id !== "LM").map(asList) : SONGS.map(asSong);
       const hit = all.filter(x => `${x.title} ${x.subtitle}`.toLowerCase().includes(words));
       return { results: hit.length ? hit : all, error: "" };                 // whatever you type, there is something to look at
@@ -381,7 +388,10 @@
     }],
     ["POST /api/music/play-item", b => { const ids = songsOf(b); if (!ids.length) return sorry("nothing to play"); setQueue(ids, b.playlistId && b.videoId ? Math.max(0, ids.indexOf(b.videoId)) : 0); M.playlistId = bare(b.playlistId) || null; pushMusic(); return ok(); }],
     ["POST /api/music/queue", b => {
-      if (b.op === "remove") { play.queue.splice(b.index, 1); if (b.index < play.at) play.at--; else if (b.index === play.at) { play.at = clamp(play.at, 0, Math.max(0, play.queue.length - 1)); setPosition(0); } }
+      const plays = play.queue[play.at];
+      if (b.op === "move") { const [id] = play.queue.splice(b.from, 1); play.queue.splice(b.to, 0, id); play.at = play.queue.indexOf(plays); }
+      else if (b.op === "save") { PLAYLISTS.push({ id: freeId(PLAYLISTS, "PLsample-" + b.title), title: b.title, thumb: cover(b.title), songs: play.queue.map(id => SONGS.findIndex(s => s.id === id)) }); pushMusic(); return ok({ songs: play.queue.length }); }
+      else if (b.op === "remove") { play.queue.splice(b.index, 1); if (b.index < play.at) play.at--; else if (b.index === play.at) { play.at = clamp(play.at, 0, Math.max(0, play.queue.length - 1)); setPosition(0); } }
       else play.queue.splice(b.op === "next" ? play.at + 1 : play.queue.length, 0, ...songsOf(b));
       pushMusic(); return ok();
     }],
@@ -389,6 +399,7 @@
     ["POST /api/music/liked", b => ({ liked: Object.fromEntries(b.ids.map(i => [i, !!likes.get(i)])) })],
     ["POST /api/music/playlist-add", b => { let p = find(PLAYLISTS, b.playlistId), made = null; if (!p) { made = freeId(PLAYLISTS, "PLsample-" + b.title); p = { id: made, title: b.title, thumb: cover(b.title), songs: [] }; PLAYLISTS.push(p); } p.songs.push(SONGS.findIndex(s => s.id === b.videoId)); pushMusic(); return ok({ created: made }); }],
     ["POST /api/music/playlists/follow", () => { const title = "A followed playlist", id = freeId(PLAYLISTS, "PLsample-followed"); PLAYLISTS.push({ id, title, thumb: cover(title), followed: true, songs: [1, 4, 9] }); pushMusic(); return ok({ added: [title], have: [], failed: [], left: 0 }); }],
+    ["POST /api/music/playlists/pin", b => { const i = PLAYLISTS.findIndex(p => p.id === bare(b.playlistId)); if (i >= 0) PLAYLISTS[i].pinned = !!b.on; pushMusic(); return ok(); }],
     ["POST /api/music/playlists/unfollow", b => { const i = PLAYLISTS.findIndex(p => p.id === bare(b.playlistId)); if (i >= 0) PLAYLISTS.splice(i, 1); pushMusic(); return ok(); }],
     ["POST /api/music/playlists/refresh", () => ok()],
     ["POST /api/music/library/connect", () => { M.signed_in = M.library.signed_in = M.account.connected = true; pushMusic(); return ok(); }],

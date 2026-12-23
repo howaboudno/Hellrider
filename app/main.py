@@ -332,13 +332,6 @@ def main():
     if lite:
         log.info("Lite edition: music, bot, GoXLR link and session routines are off")
 
-    from .hotkeys import HotkeyManager
-    hotkeys = HotkeyManager(engine)
-    hk = settings["hotkeys"]
-    err = hotkeys.rebuild(hk["enabled"], hk["bindings"])
-    if err:
-        log.error("hotkeys: %s", err)
-
     local_url = f"http://127.0.0.1:{port}"
 
     def way_in() -> str:
@@ -392,6 +385,7 @@ def main():
         search = Search()
         ytm.on_track = search.note_playing
         ytm.account = account = PageAccount(ytm)
+        ytm.pinned = list(settings["music"].get("pinned") or [])
         from .ytfollowed import Followed
         ytm.followed = Followed(paths.DATA / "playlists_followed.json", on_change=ytm._touch)
         from .ytlibrary import Library
@@ -414,6 +408,11 @@ def main():
     engine.state_extras["output"] = listening.snapshot
     if moved and (mixer.rules().get(PLAYER) or {}).get("output_name", "").startswith("Game ("):
         mixer.set_rule(PLAYER, remove=True)
+
+    from .hotkeys import HotkeyManager
+    hotkeys = HotkeyManager(engine, ytm=ytm, mixer=mixer, goxlr=goxlr)
+    if not args.no_audio:
+        hotkeys.rebuild(settings["hotkeys"]["enabled"], settings["hotkeys"]["bindings"])
 
     from .updater import Updater
     updater = Updater(on_change=engine._bump)

@@ -72,7 +72,7 @@ app/
   window.py        builds, starts and signals the native window
   shell/           HellriderWindow.cs: the window itself, a native program (OS frame + WebView2)
   tray.py          tray icon and menu (pystray)
-  hotkeys.py       global hotkeys (pynput), off by default
+  hotkeys.py       global hotkeys (Windows' RegisterHotKey), off by default
   icon.py          the d20 icon, drawn with PIL
 static/            index.html, app.js (vanilla, one file), style.css (one file)
 data/              presets_builtin.json (shipped) + everything the user creates
@@ -80,7 +80,7 @@ docs/, tests/, tools/, logs/
 ```
 
 Dependencies (`requirements.txt`): sounddevice/PortAudio, numpy, scipy,
-soundfile, FastAPI + uvicorn, pystray, Pillow, qrcode, pynput,
+soundfile, FastAPI + uvicorn, pystray, Pillow, qrcode,
 discord.py[voice], pywebview,
 ytmusicapi, pycaw, psutil, pytest.
 
@@ -525,8 +525,10 @@ profile stays in `data\webview`, so the page's preferences carried over.
 **Tray** (`tray.py`) — pystray; the icon is the d20 with a status dot;
 it runs on the main thread.
 
-**Hotkeys** (`hotkeys.py`) — pynput `GlobalHotKeys`; rebuilt on every
-settings save; any bad binding aborts registration with an error.
+**Hotkeys** (`hotkeys.py`) — Windows' `RegisterHotKey`: only the chosen
+combinations reach Hellrider, never another key. Rebuilt on every settings
+save; a row that is wrong or taken by another program gets an `error`, the
+others work.
 
 ## 9. Session routines
 

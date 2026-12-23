@@ -669,5 +669,9 @@ class PageAccount:
             raise RuntimeError("YouTube Music did not make the playlist")
         return pid
 
+    def save_queue(self, title: str) -> dict:
+        """-> {"id", "songs": how many}"""
+        return self._ask("queueSave", {"title": title})
+
     def tracks(self, playlist_id: str, limit: int = 200) -> list[dict]:
         return self._ask("tracks", {"playlistId": playlist_id, "limit": limit}).get("tracks") or []

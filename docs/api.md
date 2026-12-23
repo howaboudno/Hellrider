@@ -130,6 +130,8 @@ start its playlist. 404 unknown.
 | `PUT /api/eq` | `{on?, preset?}` or `{listen: gains \| null}` | switch, choose; `listen`: hear ten bands (dB) without saving them |
 | `POST /api/eq/preset` | `{name, gains}` | a preset of your own, chosen at once |
 | `PUT` / `DELETE /api/eq/preset/{id}` | `{name?, gains?}` | change or delete one of your own (400 for a standard one) |
+| `GET /api/hotkeys` | | `{enabled, bindings: [{combo, action, error}], apps}` |
+| `POST /api/hotkeys/listen` | `{on}` | the hotkeys do nothing while Settings waits for one to be pressed (20 s at most) |
 | `PUT /api/mixer/app` | `{exe, volume?, mute?, output?, input?, group?}` | one row of the Mixer: a program with all its sessions |
 | `PUT /api/mixer/group` | `{group, volume?, mute?}` | every app of a group; the balance inside it stays |
 | `PUT /api/goxlr/level` | `{channel, volume?, muted?}` | a GoXLR channel, 0-100 % |
@@ -145,7 +147,7 @@ start its playlist. 404 unknown.
 | `POST /api/music/player/check` · `show` · `restart` | — | Hellrider's own player: test its parts, show its window, start it again |
 | `POST /api/music/play` | `{playlistId?, videoId?}` | play a playlist and/or a song |
 | `POST /api/music/play-item` | `{videoId?, playlistId?, browseId?, radio?}` | play a search result: a song, a playlist, an album (`browseId` → its audio playlist), or a radio from a song |
-| `GET /api/music/search` | `q, type=songs\|albums\|artists\|playlists\|videos, limit≤40` | `{results: [{type, title, subtitle, thumb, videoId, playlistId, browseId, duration}], error}` |
+| `GET /api/music/search` | `q, type=all\|songs\|albums\|artists\|playlists\|videos, limit≤40, typing=1` (only the newest of those is looked up) | `{results: [{type, title, subtitle, thumb, videoId, playlistId, browseId, duration}], error}` |
 | `GET /api/music/recent` | — | `{recent: [{id, title, artist, thumb, t}]}` (last 60) |
 | `GET /api/music/home` | — | `{listen_again: [song], mixes: [song + {mix: true, song_title, artist}]}` from Hellrider's play history (`data\music_recent.json` → `plays`) |
 | `POST /api/music/playlists/refresh` | — | re-read the library |
@@ -154,7 +156,8 @@ start its playlist. 404 unknown.
 | `POST /api/music/playlists/unfollow` | `{playlistId}` | take one off again (YouTube Music itself is not touched); 404 unknown |
 | `GET /api/music/art` | — | the current track's cover, fetched by Hellrider so a deck key can draw it; 404 when nothing is playing |
 | `GET /api/music/open` | `type=album\|artist\|playlist, id` | `{ok, title, subtitle, thumb, playlistId, mixId?, tracks, albums}`, or `{ok: false, reason}` (`private`: a playlist only its owner can see) |
-| `POST /api/music/queue` | `{op: "next"\|"end", videoId\|playlistId\|browseId}` or `{op: "remove", index}` | into / out of the queue |
+| `POST /api/music/queue` | `{op: "next"\|"end", videoId\|playlistId\|browseId}` or `{op: "remove", index}` or `{op: "move", from, to, videoId}` or `{op: "save", title}` | into / out of the queue, another place in it, or all of it as a new private playlist (`{id, songs}`) |
+| `POST /api/music/playlists/pin` | `{playlistId, on}` | keep a playlist on top |
 | `POST /api/music/like` | `{videoId, like}` | like a song; 409 without a sign-in |
 | `POST /api/music/liked` | `{ids}` | `{liked: {videoId: bool}}`, empty without a sign-in |
 | `POST /api/music/playlist-add` | `{videoId, playlistId}` or `{videoId, title}` | add to a playlist, or to a new private one |
@@ -282,7 +285,7 @@ gate: {enabled?, threshold_db?, attack_ms?, hold_ms?, release_ms?, floor_db?}
 music: {duck_enabled?, duck_db?, duck_threshold_db?}
 discord: {token?, enabled?, gain_db?, follow_user_id?, channel_id?, bitrate_kbps?}
 launcher: {goxlr?, close_goxlr_ui?}
-hotkeys: {enabled?, bindings?: [{combo, action}]}                        400 on a bad binding
+hotkeys: {enabled?, bindings?: [{combo, action}]}                        `GET /api/hotkeys` tells what is wrong with each
 ```
 
 Answer: `{ok, restarting}`.

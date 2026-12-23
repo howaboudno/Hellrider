@@ -230,10 +230,9 @@ Use the **Generic HTTP** module, method GET, one instance pointing at
 
 ## Global hotkeys (fallback path)
 
-If you'd rather have the Stream Deck send keystrokes: Settings → **Global
-hotkeys** → enable, add bindings like `<ctrl>+<alt>+1` → a preset or sound,
-Save. Off by default (D54) and it stays off unless you turn it on. Combo
-syntax is pynput's: `<ctrl>+<alt>+h`, `<ctrl>+<shift>+<f13>`, etc. Hotkeys
+If you'd rather have the Stream Deck send keystrokes: Settings → Controls →
+**Hotkeys** → Add a hotkey, press the keys, choose what it does. F13 to F24
+exist on no keyboard and are free for this. Off by default (D54). Hotkeys
 fire even while Discord or a game has focus.
 
 ## Holding rather than toggling, on other hardware

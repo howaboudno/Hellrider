@@ -47,6 +47,9 @@ def _norm(item: dict) -> dict | None:
         out["subtitle"] = item.get("author") or f"{item.get('itemCount', '')} songs".strip()
     elif kind == "artist":
         out["subtitle"] = "artist"
+        if not out["title"]:                     # the top result names its artist another way
+            one = next((a for a in item.get("artists") or [] if isinstance(a, dict)), {})
+            out["title"], out["browseId"] = one.get("name") or "", out["browseId"] or one.get("id")
     else:
         return None
     return out
@@ -61,6 +64,8 @@ class Search:
         self._yt = None
         self._lock = threading.Lock()
         self.error = ""
+        self._turn = 0
+        self._kept: dict[tuple, list] = {}       # the last searches: going back a letter asks nothing
         self.recent: list[dict] = []
         self._load_recent()
 
@@ -70,11 +75,19 @@ class Search:
             self._yt = YTMusic()
         return self._yt
 
-    def search(self, query: str, kind: str | None = "songs", limit: int = 20) -> list[dict]:
+    def search(self, query: str, kind: str | None = "songs", limit: int = 20, typing: bool = False) -> list[dict]:
+        """kind None = songs, albums, artists and playlists together. `typing`:
+        dropped when a newer one waits already."""
         query = (query or "").strip()
         if not query:
             return []
+        self._turn = turn = self._turn + 1
         with self._lock:
+            if typing and turn != self._turn:
+                return []
+            key = (query.lower(), kind, limit)
+            if key in self._kept:
+                return self._kept[key]
             try:
                 raw = self._client().search(query, filter=FILTERS.get(kind), limit=limit)
                 self.error = ""
@@ -88,7 +101,9 @@ class Search:
             n = _norm(it) if isinstance(it, dict) else None
             if n:
                 out.append(n)
-        return out[:limit]
+        out = out[:limit]
+        self._kept = dict([*self._kept.items(), (key, out)][-40:])
+        return out
 
     def album_playlist(self, browse_id: str) -> str | None:
         """Albums play through their audio playlist id."""

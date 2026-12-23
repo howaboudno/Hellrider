@@ -14,7 +14,7 @@ from app import discordbot, goxlr, launcher
 def test_default_settings_match_module_defaults():
     d = storage.DEFAULT_SETTINGS
     assert d["gate"] == gate.DEFAULTS
-    assert d["music"] == music.DEFAULTS
+    assert {k: v for k, v in d["music"].items() if k not in ("level", "muted")} == music.DEFAULTS
     assert d["discord"] == discordbot.DEFAULTS
     assert d["goxlr"] == goxlr.DEFAULTS
     assert d["launcher"] == launcher.DEFAULTS
@@ -44,8 +44,7 @@ def test_corrupt_settings_are_backed_up(tmp_path):
 
 def test_mixer_pending_queue_is_per_pid():
     from app.mixer import Mixer
-    m = Mixer.__new__(Mixer)
-    m._pending = []
+    m = Mixer()
     m.set_volume(5, 40); m.set_mute(7, True); m.set_volume(5, 60); m.set_volume(9, 200)
     assert m._take_pending(5) == [("volume", 5, 40), ("volume", 5, 60)]
     assert m._pending == [("mute", 7, True), ("volume", 9, 100)]            # clamped, others kept
