@@ -1,0 +1,24 @@
+name: Probe
+on: { push: { branches: ["probe-update"] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with: { python-version: "3.13" }
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: build
+          key: runtime-${{ hashFiles('tools/setup/requirements-lock.txt', 'tools/setup/python-version.txt', 'tools/setup/runtime-revision.txt', 'tools/setup/build.py') }}
+      - shell: pwsh
+        run: if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - run: python tools/setup/build.py --build 900 --channel=stable --title=
+        env: { PYTHONUTF8: "1" }
+      - run: |
+          pip install psutil==7.2.2
+          python tests/setup/try_from_stable.py
+        env: { PYTHONUTF8: "1" }
