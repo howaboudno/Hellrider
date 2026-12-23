@@ -3,6 +3,7 @@ import http.server, json, os, subprocess, sys, tempfile, threading, time, urllib
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import try_setup as T
+T.WEB = 8795
 from try_setup import DIST, HOME, M, PORT, TOKEN, URL, WEB, Releases, call, key, ps, pythons, step, wait
 
 tmp = Path(tempfile.mkdtemp())
@@ -59,7 +60,7 @@ print(rt["start"])
 assert 'open "C:\\Apps\\Map.exe"' in rt["start"] and "# no longer possible: run" in rt["start"]
 assert "game.exe" in call("/api/mixer")["rules"]
 assert ps(f"(Get-NetTCPConnection -LocalPort {PORT} -State Listen).LocalAddress").split() == ["127.0.0.1"]
-assert ps(f"@(Get-NetTCPConnection -LocalPort {PORT + 1} -State Listen -ErrorAction SilentlyContinue).Count") == "0"
+assert ps(f"@(Get-NetTCPConnection -LocalPort {PORT + 1} -State Listen -ErrorAction SilentlyContinue).Count") == "0", "a door for phones without a phone"
 try:
     urllib.request.urlopen(URL, timeout=5); raise SystemExit("FAILED: open without a key")
 except urllib.error.HTTPError as e:
