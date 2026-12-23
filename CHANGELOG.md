@@ -3,7 +3,34 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
-## v4.13.0 — 2026-12-23 — Routines open programs you approved
+## v4.13.0 — 2026-12-23 — Safer, better sound, and the phone is back
+
+Everything new since 4.2.1; the versions in between were test versions.
+
+To do once after this update:
+
+- **Ulanzi deck**: press update under Settings > System > Ulanzi deck, then quit UlanziDeck
+  from its tray icon and start it again. Without this the deck's keys do nothing.
+- **Button links** in other programs have to be copied again: Settings > System > Button links.
+- **Phone**: add it again under Settings > System > Phones.
+- **GoXLR**: turn off the routing Music > Chat Mic, or listeners hear the music twice.
+
+What is new:
+
+- **Security**: only this PC and the phones you pair get in. Older versions could be operated by
+  anybody on the same network once the phone option was on, and by websites. The bot token is encrypted.
+- **Sound**: the music plays on the GoXLR's Music channel in stereo, and your own volume no
+  longer changes what Discord hears. An EQ with presets, for your ears only.
+- **Mixer** in groups, with rows that stay in place, and the GoXLR's faders on the same page.
+- **Queue** you can sort and save as a playlist, hotkeys that work in a game, playlists with
+  covers, and a search for everything at once while you type.
+- **Phone**: scan a QR code, type six digits, and block or remove it whenever you like.
+- **New icons** from Lucide or Tabler, on screen and on the deck, in the colours of your theme.
+- **Session routines** open programs you approved once (Session > Programs). They run no commands.
+- Updates are looked for only when you press the button. The Google Cloud setup and YouTube
+  Music Desktop are no longer needed and are gone.
+
+More about routines:
 
 - **`open "Obsidian"`** in a session routine starts a program again, once you approved it
   under **Programs** on the Session tab. You choose it in Windows' own file window, and only
