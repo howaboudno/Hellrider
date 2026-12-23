@@ -6,7 +6,7 @@ name: Try the music player
 on:
   push:
     branches: ["step-*", "main"]
-    paths: ["app/**", "tests/fake_ytm/**", "tests/setup/try_player.py", ".github/workflows/player.yml"]
+    paths: ["app/**", "tests/fake_ytm/**", "tests/setup/try_player.py", "tests/setup/try_tap.py", ".github/workflows/player.yml"]
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -30,5 +30,8 @@ jobs:
       - run: pip install --require-hashes -r tools/setup/requirements-lock.txt
       - name: A virtual sound cable
         uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a
+      - if: matrix.site == 'fake'
+        run: python tests/setup/try_tap.py
+        env: { PYTHONUTF8: "1" }
       - run: python tests/setup/try_player.py ${{ matrix.site }}
         env: { PYTHONUTF8: "1" }

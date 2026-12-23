@@ -60,6 +60,15 @@ tell("it is heard, at its own level", abs(level(x[:, 0], 440) - 0.25) < 0.02, f"
 tell("left stays left and right stays right", level(x[:, 1], 660) > 0.2 and level(x[:, 0], 660) < 0.002 and level(x[:, 1], 440) < 0.002,
      f"{level(x[:, 1], 660):.3f} {level(x[:, 0], 660):.5f} {level(x[:, 1], 440):.5f}")
 tell("the other program is not", level(x[:, 0], 1000) < 0.002, f"{level(x[:, 0], 1000):.5f}")
+from pycaw.pycaw import AudioUtilities  # noqa: E402
+
+mine = [s for s in AudioUtilities.GetAllSessions() if s.ProcessId == one.pid]
+for volume, mute in ((0.3, 0), (1.0, 1)):
+    for s in mine:
+        s.SimpleAudioVolume.SetMasterVolume(volume, None)
+        s.SimpleAudioVolume.SetMute(mute, None)
+    x = listen(one.pid, 1, 1)
+    print(f"   -   its slider in Windows' mixer at {volume}, mute {mute}: {level(x[:, 0], 440):.4f} ({len(mine)} sessions)", flush=True)
 later = subprocess.Popen([sys.executable, "-c", HOLDER, TONE, "550", "550", "0.25", "4"])
 x = listen(later.pid, 9, 2)
 tell("a program it starts later is heard too", level(x[:, 0], 550) > 0.2, f"{level(x[:, 0], 550):.3f}")
