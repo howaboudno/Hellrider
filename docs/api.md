@@ -130,6 +130,9 @@ start its playlist. 404 unknown.
 | `PUT /api/eq` | `{on?, preset?}` or `{listen: gains \| null}` | switch, choose; `listen`: hear ten bands (dB) without saving them |
 | `POST /api/eq/preset` | `{name, gains}` | a preset of your own, chosen at once |
 | `PUT` / `DELETE /api/eq/preset/{id}` | `{name?, gains?}` | change or delete one of your own (400 for a standard one) |
+| `PUT /api/mixer/app` | `{exe, volume?, mute?, output?, input?, group?}` | one row of the Mixer: a program with all its sessions |
+| `PUT /api/mixer/group` | `{group, volume?, mute?}` | every app of a group; the balance inside it stays |
+| `PUT /api/goxlr/level` | `{channel, volume?, muted?}` | a GoXLR channel, 0-100 % |
 | `PUT /api/output` | `{volume?, mute?}` | the output and master volume in the top bar: the GoXLR's headphones, or Windows' default output |
 | `POST /api/audition` | `{preset: id \| null}` | play the test line through a voice (null = dry), headphones only (409 with a reason) |
 

@@ -61,6 +61,7 @@ app/
   goxlr.py         GoXLR Utility websocket client (fader -> YouTube Music volume/mute; read-only)
   mixer.py         Windows per-app volume mixer (pycaw) + volume rules
   equalizer.py     the EQ presets
+  mixerdesk.py     the Mixer page: a row per program, in groups, each in its place
   listen.py        what the user listens on: output and master volume in the top bar
   ownlevel.py      how loud the user hears the music, wherever that is set
   appdevices.py    one app's own output / input (undocumented AudioPolicyConfig)
@@ -599,7 +600,7 @@ are used, and the UI warns once (D57).
 | `data\sounds.json` + `data\sounds\*.npy` + `data\sounds\orig\*` | soundboard metadata, processed clips, originals |
 | `data\scenes.json` | scenes |
 | `data\routines.json` | Start / End routine text |
-| `data\mixer.json` | volume rules |
+| `data\mixer.json` | volume rules, the groups and the order of the rows |
 | `data\music_recent.json` | recently played |
 | `data\keys.json` | the three keys of `guard.py` (not in backups) |
 | `data\dm_sample.wav` | the test line |

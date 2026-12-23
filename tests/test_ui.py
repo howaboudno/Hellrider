@@ -484,7 +484,7 @@ def test_music_settings_and_the_restart_bar(app_url, cdp):
       return r;
     })()""")
     assert "Bot" not in out["tabs"] and "Music" in out["tabs"]
-    assert out["heads"][:3] == ["YouTube Music", "Your YouTube Music", "Music bot"] and "Music bot" in out["heads"]
+    assert out["heads"][:3] == ["YouTube Music", "Your YouTube Music", "EQ"] and "Music bot" in out["heads"]
     assert "Send the music to Discord" not in out["labels"] and "Microphone feed" not in out["labels"]
     assert out["bar"] == ["Restart the bot", "Restart the bot and Hellrider"]
     assert out["bar2"][-1] == "Restart Hellrider"

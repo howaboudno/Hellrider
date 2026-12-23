@@ -3,6 +3,20 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.9.0 — 2026-12-23 — Mixer and phone layout
+
+- **The Mixer groups the apps**: Games, Chat, Music, Browser and Other, each with a
+  slider and a mute for the whole group that keep the balance inside it. The ⋮ on a
+  row moves an app to another group, for good.
+- **A row keeps its place.** Changing its device, silence or closing the app moves
+  nothing; a closed app dims. A new one fades in at the bottom of its group.
+- **The GoXLR's four faders are on the Mixer page.** They follow your hand, and your
+  hand's fader follows them.
+- An app with several sounds at once is one row.
+- **On a narrow screen the player has the screen to itself**, with "Up next" and
+  "Find music" a tap away. A phone starts with the player alone; the ⋯ button adds the
+  Mixer, GoXLR, Voice changer and Session. (Phone access itself is still off.)
+
 ## v4.8.0 — 2026-12-23 — EQ
 
 - **An EQ for the music you hear**, in Settings > Music > EQ: seven presets, and

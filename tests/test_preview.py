@@ -46,10 +46,10 @@ def test_recorded_answers_look_like_the_real_ones():
 
 
 def test_a_mixer_row_has_every_field():
-    real = re.search(r'item = \{"pid": pid, "exe": exe, "name": name, "volume": round.*?\}', (ROOT / "app" / "mixer.py").read_text(encoding="utf-8"), re.S)[0]
+    real = re.search(r'item = \{"pid": pid, "exe": exe, "path": where\[pid\], "name": name, "volume": round.*?\}', (ROOT / "app" / "mixer.py").read_text(encoding="utf-8"), re.S)[0]
     made = MOCK[MOCK.index("return { pid, exe, name"):][:400]
     for k in re.findall(r'"(\w+)":', real):
-        assert re.search(rf"\b{k}\b", made), k
+        assert k == "path" or re.search(rf"\b{k}\b", made), k       # the path is for the groups, it is not sent
 
 
 def test_every_address_the_interface_uses_has_an_answer():
@@ -101,7 +101,7 @@ def test_every_tab_opens_and_nothing_is_missing(page, cdp, width):  # noqa: F811
       const wait = ms => new Promise(r => setTimeout(r, ms)), errors = [], wide = [];
       addEventListener('error', e => errors.push(e.message)); addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
       const at = n => { if (document.documentElement.scrollWidth > innerWidth) wide.push(n); };
-      const filled = {};
+      const filled = {}; setPlayerView('find');
       for (const t of ['music', 'mixer', 'goxlr', 'hellrider', 'session']) {
         document.querySelector(`.apptab[data-app=${t}]`).click(); await wait(250); at(t);
         filled[t] = document.querySelector(`.apppage[data-app=${t}]`).innerText.length;
@@ -142,7 +142,7 @@ def test_controls_respond(page, cdp):  # noqa: F811
       await api('/api/music/cmd', 'POST', { command: 'setVolume', data: 12 }); await wait(60); r.volume = music.data.player.volume;
       const song = music.data.track.title; await api('/api/music/cmd', 'POST', { command: 'next' }); await wait(60); r.next = music.data.track.title !== song;
       setAppTab('mixer'); await wait(200);
-      slide(document.querySelector('#mx-list input[type=range]'), 33); await wait(200); r.app = mx.data.sessions[0].volume;
+      slide(document.querySelector('.mx-row[data-exe="discord.exe"] input[type=range]'), 33); await wait(200); r.app = mx.data.sessions[1].volume;
       await api('/api/mixer/session', 'PUT', { pid: mx.data.sessions[3].pid, output: 'p-music' }); await wait(60); r.route = mx.data.sessions[3].channel;
       setAppTab('goxlr'); await wait(200);
       await gxDo('volume', { channel: 'Music', value: 255 }); await wait(150); r.fader = music.data.player.volume; r.percent = state.engine.goxlr.levels.Music[0];
@@ -158,6 +158,51 @@ def test_controls_respond(page, cdp):  # noqa: F811
     })()""")
     assert out == {"volume": 12, "next": True, "app": 33, "route": "Music", "fader": 100, "percent": 100, "routing": True, "voice": "Goblin",
                    "playing": 1, "stopped": 0, "gone": 1, "back": True, "found": 2, "unknown": []}
+
+
+@browser
+def test_the_mixer_keeps_every_row_in_its_place(page, cdp):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), r = {}, slide = (n, v) => { n.value = v; n.dispatchEvent(new Event('input')); };
+      const rows = g => [...document.querySelectorAll(`.mx-grp[data-group=${g}] .mx-row`)].map(x => x.dataset.exe), row = e => document.querySelector(`.mx-row[data-exe="${e}"]`);
+      setAppTab('mixer'); await wait(300);
+      r.groups = [...document.querySelectorAll('.mx-grp')].map(x => x.dataset.group); r.games = rows('Games');
+      const top = () => [...document.querySelectorAll('.mx-grp .mx-row')].map(x => [x.dataset.exe, Math.round(x.getBoundingClientRect().top + scrollY)]);
+      const before = JSON.stringify(top());
+      await api('/api/mixer/app', 'PUT', { exe: 'steam.exe', output: 'p-music' }); await wait(200); r.device = JSON.stringify(top()) === before;
+      const news = f => { const d = structuredClone(mx.data); f(d); renderNow(d); }, renderNow = d => { mx.data = d; renderMixer(); };
+      news(d => { const a = d.apps.find(x => x.exe === 'steam.exe'); a.running = a.active = false; a.peak = 0; }); r.closed = [JSON.stringify(top()) === before, row('steam.exe').classList.contains('closed'), row('steam.exe').querySelector('input').disabled];
+      news(d => d.apps.push({ ...d.apps[0], exe: 'brandnew.exe', name: 'Brand New', group: 'Games' })); r.added = [rows('Games').at(-1), row('brandnew.exe').classList.contains('fresh')];
+      await wait(300);
+      slide(document.querySelector('.mx-grp[data-group=Games] .mx-grp-head input'), 35); await wait(300); r.group = mx.data.apps.filter(a => a.group === 'Games' && a.running).map(a => a.volume);
+      await api('/api/mixer/app', 'PUT', { exe: 'steam.exe', group: 'Other' }); await wait(300); r.moved = [rows('Games').includes('steam.exe'), rows('Other').at(-1)];
+      r.faders = [...document.querySelectorAll('.mx-fader-head span')].map(x => x.textContent);
+      await gxDo('volume', { channel: 'Chat', value: 0 }); await wait(200); r.hand = document.querySelectorAll('.mx-fader input')[2].value;        // as the real one moves
+      slide(document.querySelectorAll('.mx-fader input')[1], 90); await wait(300); r.music = Math.round(state.engine.goxlr.levels.Music[0]);
+      r.unknown = HR_PREVIEW.unknown; return r;
+    })()""")
+    assert out["groups"] == ["Games", "Chat", "Music", "Browser", "Other"] and out["games"] == ["samplegame.exe", "steam.exe", "oldgame.exe"]
+    assert out["device"] and out["closed"] == [True, True, True] and out["added"] == ["brandnew.exe", True]
+    assert out["group"] == [35, 20] and out["moved"] == [False, "steam.exe"]
+    assert out["faders"] == ["Mic", "Music", "Chat", "Game"] and out["hand"] == "0" and out["music"] == 90 and out["unknown"] == []
+
+
+@browser
+def test_a_phone_starts_with_the_player(page, cdp):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), r = {}, tabs = () => [...document.querySelectorAll('.apptab[data-app]:not(.hidden)')].map(b => b.textContent);
+      const real = window.matchMedia; window.matchMedia = q => q.includes('coarse') ? { matches: innerWidth < 900 } : real(q);          // a finger, not a mouse
+      localStorage.clear(); applyEdition(); setAppTab('music'); setPlayerView('now'); await wait(300);
+      r.tabs = tabs(); const p = document.querySelector('#music').getBoundingClientRect(), seen = s => document.querySelector(s).getClientRects().length > 0;
+      r.whole = p.height > innerHeight * .6 && p.bottom <= innerHeight; r.fits = document.querySelector('#music').scrollHeight <= document.querySelector('#music').clientHeight + 1; r.lists = seen('.mu-next') || seen('#mu-search');
+      document.querySelector('[data-view=next]').click(); await wait(200); r.next = [seen('.mu-next'), seen('#mu-search'), document.querySelector('#music').classList.contains('mini')];
+      document.querySelector('[data-view=find]').click(); await wait(200); r.find = [seen('.mu-next'), seen('#mu-search')];
+      showApp('mixer', true); r.asked = tabs(); r.wide = document.documentElement.scrollWidth > innerWidth;
+      localStorage.clear(); window.matchMedia = real; return r;
+    })()""", 390)
+    assert out["tabs"] == ["Player"] and out["whole"] and out["fits"] and not out["lists"]
+    assert out["next"] == [True, False, True] and out["find"] == [False, True]
+    assert out["asked"] == ["Player", "Mixer"] and not out["wide"]
 
 
 @browser

@@ -139,6 +139,11 @@
 </main>
 
 <section id="page-music" class="apppage on" data-app="music" data-color="crimson">
+  <nav id="mu-views" class="segments" aria-label="Player">
+    <button class="seg seg-on" data-view="now"><span>Playing</span></button>
+    <button class="seg" data-view="next"><span>Up next</span></button>
+    <button class="seg" data-view="find"><span>Find music</span></button>
+  </nav>
   <div class="panel">
     <div class="panel-head mu-find">
       <button id="mu-back" class="icon-btn hidden" title="Back" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 6l-6 6 6 6"/></svg></button>
@@ -157,7 +162,7 @@
       <div id="mu-browse" class="mu-browse"></div>
     </div>
   </div>
-  <div class="panel">
+  <div class="panel mu-next">
     <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Up next</h2></div>
     <div class="page-body"><div id="mu-queue" class="pl-list"></div></div>
   </div>
@@ -172,9 +177,15 @@
 </section>
 
 <section id="page-mixer" class="apppage" data-app="mixer" data-color="teal">
-  <div class="panel">
-    <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Windows mixer</h2><span class="panel-hint">what each app plays to and listens to</span></div>
-    <div class="page-body"><div id="mx-list" class="mx-list"></div></div>
+  <div class="mx-main">
+    <div id="mx-faders-panel" class="panel hidden" data-color="amber">
+      <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>GoXLR faders</h2><span class="panel-hint">the same as the ones under your hand</span></div>
+      <div class="page-body"><div id="mx-faders" class="mx-faders"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Apps</h2><span class="panel-hint">a group's slider moves every app in it</span></div>
+      <div class="page-body"><div id="mx-list" class="mx-list"></div></div>
+    </div>
   </div>
   <div class="mx-side">
     <div class="panel">

@@ -20,6 +20,7 @@ import math
 import time
 
 import numpy as np
+from scipy.signal import sosfilt
 
 BANDS = (31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)     # as in shell/player.js
 Q = 1.41
@@ -93,7 +94,6 @@ class Undo:
         gains, pre = self._at((time.time() if now is None else now) - len(x) / RATE / 2)
         if gains == FLAT and pre == 1.0 and self._pre == 1.0 and self._for in (None, FLAT):
             return x
-        from scipy.signal import sosfilt
         if gains != self._for:
             s = sections(gains)
             back = np.concatenate([s[:, 3:], s[:, :3]], axis=1)

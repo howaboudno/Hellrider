@@ -289,12 +289,20 @@ profile's gate/compressor values are shown beside Hellrider's own gate.
 
 ## 7. Mixer tab
 
-**Windows mixer**: every app that has an audio session on any active
-playback device — the default device *and* every GoXLR channel — with a
-live peak meter, a volume slider (0–100 %), **mute** and **Remember**
-(★). Rows are coloured by GoXLR channel (Music, Chat, System, Game, Mic)
-and Discord, YouTube Music and browsers are pinned to the top; the badge
-of an app that is silent right now is dimmed.
+**GoXLR faders** (with a GoXLR): the four faders under your hand, on the
+same page. Moving one by hand moves it on screen, and the other way round.
+
+**Apps**: every app that has sound open on any playback device, one row per
+program, in five groups: **Games, Chat, Music, Browser** and **Other**. Each row
+has a live meter, a volume slider (0-100 %), a mute and its two devices.
+
+- **Rows keep their place.** Another device, silence or closing the app moves
+  nothing. A closed app stays where it was, dimmed. A new app fades in at the
+  bottom of its group.
+- **A group has its own slider and mute.** The slider moves every app in the group
+  and keeps the balance between them.
+- **The ⋮ on a row** moves the app to another group and has **Remember** (the
+  volume rule below). Hellrider guesses the group the first time and keeps yours.
 
 **Devices** — the EarTrumpet half: every active playback and recording
 endpoint with its own volume and mute, and two chips per row:

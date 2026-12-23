@@ -133,7 +133,7 @@ next start.
 | `data\sounds.json` | `{sounds: [meta]}` (fields in `api.md` → Sounds) |
 | `data\scenes.json` | `{scenes: [scene]}` |
 | `data\routines.json` | `{start: "…", end: "…"}` |
-| `data\mixer.json` | `{rules: {"valorant-win64-shipping.exe": {volume: 100}, "steam.exe": {volume: 60, mute: false}}}`; `output` / `input` hold a device id |
+| `data\mixer.json` | `{rules: {"valorant-win64-shipping.exe": {volume: 100}, "steam.exe": {volume: 60, mute: false}}}`, plus `groups` (the group you gave a program) and `order` (the rows, so they keep their place); `output` / `input` hold a device id |
 | `data\music_recent.json` | `{recent: [{id, title, artist, thumb, t}]}` |
 | `data\dm_sample.wav` | the test line, 48 kHz mono PCM16 |
 
