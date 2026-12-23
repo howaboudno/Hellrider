@@ -33,5 +33,6 @@ jobs:
       - if: matrix.site == 'fake'
         run: python tests/setup/try_tap.py
         env: { PYTHONUTF8: "1" }
-      - run: python tests/setup/try_player.py ${{ matrix.site }}
+      - if: always()
+        run: python tests/setup/try_player.py ${{ matrix.site }}
         env: { PYTHONUTF8: "1" }

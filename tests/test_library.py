@@ -138,7 +138,7 @@ def test_pool_loop_fade_and_gain():
     assert not pool.active[0]
 
 
-def test_a_clip_with_two_channels_keeps_them(data, monkeypatch):
+def test_a_clip_with_two_channels_keeps_them(monkeypatch):
     """Left only left, right only right, one loudness for both; an old clip gets its second side back."""
     import io
     import time

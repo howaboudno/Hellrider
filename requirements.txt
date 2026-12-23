@@ -9,7 +9,6 @@ pystray>=0.19.5
 Pillow>=10.4
 qrcode>=8.0
 pynput>=1.7.7
-PyAudioWPatch>=0.2.12.7   # WASAPI loopback for the music tap
 discord.py[voice]>=2.7     # music bot (stereo into the voice channel)
 davey>=0.1.6,<0.2          # Discord's call encryption; discord.py 2.7.1 with 0.2 = green ring, no sound
 pywebview>=6.0             # supplies the WebView2 libraries app/shell compiles against

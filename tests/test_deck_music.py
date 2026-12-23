@@ -65,7 +65,7 @@ async def _music(app, plugin_url):
             image = lambda k: deck.images.get(k)
             says = lambda word: soon(lambda: word in json.dumps(deck.feedback.get("9", {}), ensure_ascii=False))
 
-            # nothing plays, and there is a reason: nobody signed in, or no "Game" channel on this PC
+            # nothing plays, and there is a reason: nobody signed in, or no "Music" channel on this PC
             assert await soon(lambda: any(w in json.dumps(deck.feedback.get("9", {})) for w in ("Sign in", "No sound"))), deck.feedback
             await press("1")                                        # a playlist
             assert await until(lambda y: y["player"]["playing"] and y["track"]["id"] == "s1")

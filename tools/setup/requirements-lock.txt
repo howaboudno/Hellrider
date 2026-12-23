@@ -69,8 +69,6 @@ proxy-tools==0.1.0 \
     --hash=sha256:ccb3751f529c047e2d8a58440d86b205303cf0fe8146f784d1cbcd94f0a28010
 psutil==7.2.2 \
     --hash=sha256:eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988
-PyAudioWPatch==0.2.12.9 \
-    --hash=sha256:aaa847f5f76e11b42242b51293d872f811ab8925146c34ca79f21c9b18bda551
 pycaw==20260927 \
     --hash=sha256:d5b162a87536956af8dfa0fc53b1c77870a30706445ffd7f92a2ed184f65ddf4
 pycparser==3.12 \

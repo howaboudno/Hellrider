@@ -159,6 +159,7 @@ def test_what_the_rest_of_hellrider_sees_of_it(desk, tmp_path):
     assert s["source"] == "builtin" and s["connected"] and s["track"] is None
     assert m.play("PLx") is None and until(lambda: m.snapshot()["player"]["playing"])
     assert m.snapshot()["playlistId"] == "PLx" and m.command("next") == "No next song"
+    time.sleep(1.1)                                         # at most one correction a second
     m.command("setVolume", 40)                              # the page's own volume is always put back
     assert until(lambda: m.snapshot()["player"]["volume"] == 100)
     v = m.version

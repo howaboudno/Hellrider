@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import psutil
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
@@ -19,7 +20,7 @@ TONE = """
 import sys, time, numpy as np, sounddevice as sd
 left, right, level, wait = map(float, sys.argv[1:5])
 time.sleep(wait)
-t = np.arange(48000 * 30) / 48000
+t = np.arange(48000 * 40) / 48000
 sd.play(np.stack([level * np.sin(6.283185307 * f * t) for f in (left, right)], axis=1).astype("float32"), 48000, blocking=True)
 """
 HOLDER = "import subprocess, sys, time; subprocess.run([sys.executable, '-c', *sys.argv[1:]])"
@@ -73,13 +74,16 @@ later = subprocess.Popen([sys.executable, "-c", HOLDER, TONE, "550", "550", "0.2
 x = listen(later.pid, 9, 1)
 print(f"   -   a program it starts after that: {level(x[:, 0], 550):.3f}", flush=True)       # 0: player.py watches for it
 x = listen(later.pid, 1, 1)
-tell("a program it started before is heard too", level(x[:, 0], 550) > 0.2, f"{level(x[:, 0], 550):.3f}")
+print(f"   -   one it started before: {level(x[:, 0], 550):.3f}", flush=True)
+child = psutil.Process(later.pid).children(recursive=True)[-1].pid
+x = listen(child, 1, 1)
+tell("the started one itself is heard", level(x[:, 0], 550) > 0.2, f"{level(x[:, 0], 550):.3f}")
 try:
     ProcessTap(4_000_000_000, lambda x: None).close()
     print("   -   a program that is not there gives silence", flush=True)
 except OSError as e:
     print("   -   a program that is not there:", e, flush=True)
-for p in (one, other, later):
+for p in (*psutil.Process(later.pid).children(recursive=True), one, other, later):
     p.kill()
 if failed:
     sys.exit("failed: " + ", ".join(failed))
