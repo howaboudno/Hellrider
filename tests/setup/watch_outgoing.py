@@ -14,6 +14,7 @@ import struct
 import subprocess
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -22,7 +23,7 @@ from pathlib import Path
 import psutil
 
 TAG = "test-1-security-b28"
-MINUTES = {"started, nothing touched": 3, "music and search": 5, "looked for an update": 1, "bot on, with a wrong token": 1}
+MINUTES = {"started, nothing touched": 4, "music and search": 22, "looked for an update": 2, "bot on, with a wrong token": 2}
 REPO = "https://github.com/howaboudno/Hellrider"
 HOME = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Hellrider Test"
 URL = "http://127.0.0.1:8787"
@@ -39,9 +40,12 @@ def call(path, body=None, method=None):
                                  method=method or ("GET" if body is None else "POST"))
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r)
+            body = r.read()
+            return json.loads(body) if "json" in r.headers["Content-Type"] else {"bytes": len(body)}
     except urllib.error.HTTPError as e:
         return {"status": e.code, "said": e.read()[:200].decode(errors="replace")}
+    except OSError as e:
+        return {"said": str(e)}
 
 
 def look():
@@ -160,7 +164,7 @@ def use():
                 if songs:
                     r = call("/api/music/play-item", {"videoId": songs[n % len(songs)]["videoId"], "radio": n % 2 == 0})
                     time.sleep(15)
-                    m = call("/api/music")["ytm"]
+                    m = call("/api/music").get("ytm") or {"player": {"playing": None}}
                     call("/api/music/art") if m.get("track") else None
                     if n < 3:
                         print(q, len(songs), r, (m.get("track") or {}).get("title"), m["player"]["playing"], m.get("error"), flush=True)
@@ -187,7 +191,10 @@ def main():
         except OSError:
             time.sleep(1)
     time.sleep(3)
-    use()
+    try:
+        use()
+    except Exception:                             # what was seen until then still counts
+        traceback.print_exc()
     stop.set()
     subprocess.run(["pktmon", "stop"], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["pktmon", "etl2pcap", str(etl), "--out", str(pcap)], check=True, stdout=subprocess.DEVNULL)
@@ -204,6 +211,7 @@ def main():
         first = min((w for _, _, w in seen), key=lambda w: order.index(w) if w in order else -1)
         out.append(f"| {name} | {', '.join(sorted({w for w, _, _ in seen}))} | {', '.join(sorted({p for _, p, _ in seen}))} | {first or 'starting'} |")
     out += ["", "Waiting for connections (own address, port):", ""] + [f"- {a} {b} {c}:{d}" for a, b, c, d in sorted(listening, key=str)]
+    print(f"{len(flows)} flows, {len(names)} addresses with a name")
     out += ["", "Names the whole machine asked for: " + ", ".join(sorted(asked))]
     Path("outgoing.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     print("\n".join(out))
