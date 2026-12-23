@@ -40,9 +40,7 @@ Afterwards you will have two new sound devices called **CABLE Input** and
 
 ## 3. Install Hellrider
 
-Right-click **install.bat** in this folder → **Run as administrator** (it
-adds a firewall rule so your phone can open the interface on your own
-Wi-Fi; without administrator it installs anyway and just skips that).
+Double-click **install.bat** in this folder.
 
 It takes a few minutes and ends with *"Install complete"*.
 
@@ -116,12 +114,6 @@ stores an app's volume and puts it back every time that app starts.
 Settings → **Mic** → *Noise gate* → **Learn room noise** (stay quiet for
 three seconds) is worth doing once: it stops your keyboard and your fan
 from going out with your voice.
-
-## 7. Phone (optional)
-
-Settings → **System** → *Phone* shows a QR code. Scan it with a phone on
-the same Wi-Fi and you get the same buttons on the phone — handy for
-switching voices while your hands are busy.
 
 ## If something is wrong
 

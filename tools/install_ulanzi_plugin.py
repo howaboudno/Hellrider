@@ -162,7 +162,7 @@ def install(src: Path, dst_root: Path | None, link: bool, icons=None, theme="gen
             raise SystemExit(f"could not link (run as administrator): {ex}")
         print(f"  linked {dst} -> {src}")
     else:
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", ".data"))
+        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", ".data", "key.js", "key.js.tmp"))
         print(f"  copied -> {dst}")
     return dst
 

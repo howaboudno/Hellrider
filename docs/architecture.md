@@ -32,6 +32,7 @@ external services except the ones it integrates with on the same PC.
 app/
   main.py          bootstrap: engine, integrations, HTTP server, tray, own window
   api.py           FastAPI routes (REST + /trigger/* + static UI + logs)
+  guard.py         in front of everything: keys, tickets, address and origin checks, size limits, headers
   ws.py            WebSocket hub: state / music / mixer pushes, 20 Hz meters
   storage.py       JSON persistence (atomic writes, corruption recovery), DEFAULT_SETTINGS
   paths.py         every file/folder path; --data re-points them
@@ -50,18 +51,17 @@ app/
     presets.py     built-in + user presets, chain construction, per-voice side data
     soundboard.py  clip import (trim, loudness), library, VoicePool playback
     scenes.py      scenes store
-  ytmusic.py       YouTube Music Desktop companion-server client (pairing, state poll, commands)
+  ytmusic.py       what a music player is to the rest: state, orders, a play that must end in music
   player.py        Hellrider's own YouTube Music player: a hidden window on music.youtube.com (shell/player.js)
   ytlibrary.py     the user's library, read with the same sign-in (shell/library.js)
   ytsearch.py      YouTube Music catalogue search (ytmusicapi) + recently played
-  ytaccount.py     the user's Google account: likes and playlists (YouTube Data API)
   discordbot.py    Discord music bot (discord.py, stereo Opus from the tap's FIFO)
   goxlr.py         GoXLR Utility websocket client (fader -> YouTube Music volume/mute; read-only)
   mixer.py         Windows per-app volume mixer (pycaw) + volume rules
   appdevices.py    one app's own output / input (undocumented AudioPolicyConfig)
   dial.py          a knob's value while it is turned: every detent added to the last value asked for, writes coalesced; logs/dial.log
   routines.py      Start/End session routines: parser, runner, actions
-  launcher.py      startup manager: GoXLR Utility service, YouTube Music (hidden)
+  launcher.py      startup manager: GoXLR Utility service
   winutil.py       process/window helpers (psutil, user32), default browser
   window.py        builds, starts and signals the native window
   shell/           HellriderWindow.cs: the window itself, a native program (OS frame + WebView2)
@@ -107,15 +107,15 @@ ytmusicapi, pycaw, psutil, pytest.
 3. read settings (`storage.read_settings` merges new defaults) and write
    them back;
 4. `Engine(settings).start()`; `HotkeyManager`;
-5. `YTMusic` (token from settings, `save_token` callback, `on_volume` →
+5. `HostedMusic` (`on_volume` →
    tap compensation, `pin_volume` in monitor mode), `DiscordMusicBot`,
    `GoXLRLink` (fader → coalesced `setVolume`, mute → mute/unmute),
    `Search` (with `ytm.on_track` → recents), `Mixer`, `RoutineStore` +
    `Runner`, `Launcher` (starts helpers unless `HELLRIDER_NO_AUDIO`);
    `engine.state_extras` gets `routine` and `launcher` snapshots;
-6. `create_app(engine, extras)`; uvicorn on `0.0.0.0:<port>` on a daemon
+6. `create_app(engine, extras)`; uvicorn on `127.0.0.1:<port>` on a daemon
    thread, `log_config=None` (no stderr handler — there is no stderr);
-7. QR PNG for the LAN URL; then the **own window** is started as a separate
+7. the **own window** is started as a separate
    program, and the tray takes the main thread (tray → Quit calls `shutdown()`
    and tells the window to go). With `--browser` or no window program, `--open`
    spawns a browser window instead, unless a tab from before the restart
@@ -161,7 +161,7 @@ images (the same `app/icon.py` d20) and copies or links it into
 | PyAudioWPatch loopback callback | `music.py` | mono into the music ring, stereo into the FIFO, monitor copy |
 | PyAudioWPatch keep-alive output | `music.py` | silence to the tapped device (a loopback only delivers while something renders) |
 | `uvicorn` | `api.py` | HTTP + WebSocket; `Hub.broadcaster` at 20 Hz on the asyncio loop |
-| `ytmusic` | `ytmusic.py` | 1 Hz state poll (2.5 s idle, 5 s offline) |
+| `player` | `player.py` | the player program: its news, orders, and starting it again |
 | `discord-bot` | `discordbot.py` | discord.py client loop; a player thread pulls 20 ms frames |
 | `goxlr` | `goxlr.py` | websocket client, JSON-patch state |
 | `mixer` | `mixer.py` | COM apartment, 0.5 s session poll |
@@ -364,7 +364,7 @@ bot applies it when it reads the FIFO. `mix_into_monitor()` adds the
 headphone copy × `monitor_db` (no ducking) in the monitor callback.
 
 **Source-volume compensation**: the loopback carries YouTube Music's own
-volume, so `set_source_volume(vol, muted)` (from the 1 Hz poll) sets
+volume, so `set_source_volume(vol, muted)` (from the player) sets
 `comp = 100 / volume` (capped +20 dB); Discord's copy is restored to full
 scale, and the *You hear* slider never changes what players get. In
 monitor mode YouTube Music is pinned to 100 % and the user's level is
@@ -379,25 +379,12 @@ headphone output (the loopback would carry the voice monitor to Discord).
 `HellriderWindow.exe --player`) — music.youtube.com in a hidden WebView2
 window. `Player` keeps that program alive and passes orders (`{id, cmd,
 data}`) and news over its stdin and stdout; `HostedMusic` is a `YTMusic` whose
-state comes from the page, so everything built on `ytmusic.py` works with
-either. The page itself chooses the sound device (`setSinkId`): Windows'
+state comes from the page. The page itself chooses the sound device (`setSinkId`): Windows'
 per-program device is per .exe, and every WebView2 program shares one. The
 mixer recognises its sound by process id. A crash, a silent page or a clock
 that stands still starts it again, and the song goes on where it was.
 Tested on a stand-in for the site (`tests/fake_ytm`), and on GitHub with a
 virtual sound cable and the real site (`tests/setup/try_player.py`).
-
-**YouTube Music Desktop** (`ytmusic.py`) — the app's companion server at
-`http://127.0.0.1:9863/api/v1`, plain urllib. Pairing:
-`POST /auth/requestcode` (appId/appName/appVersion) → code shown in the
-strip → `POST /auth/request` blocks until the user clicks Allow → token,
-persisted via `save_token` into `settings.music.token`. Then `GET /state`
-at 1 Hz while playing (2.5 s idle, 5 s when unreachable), `GET
-/playlists` every 5 min, `POST /command` for transport / volume / seek /
-queue index / like; `changeVideo` with `videoId` and/or `playlistId`
-plays something (radio = playlist `RDAMVM<videoId>`). A command wakes
-the poll 0.3 s later so the UI follows at once. `version` bumps only
-when something the UI shows changed. 401/403 → "pair again".
 
 **YouTube Music search** (`ytsearch.py`) — `ytmusicapi.YTMusic()`
 unauthenticated: `search(query, filter)` normalised to
@@ -407,15 +394,8 @@ the web interface now and then; a failure sets `error` and the rest of
 the app is unaffected. Recents: `note_playing()` on every track change,
 last 60, `data\music_recent.json`.
 
-**The account** (`ytaccount.py`) — the companion server can like only the
-song that plays and cannot touch playlists, so those go to the YouTube Data
-API with the user's own OAuth client (desktop app, PKCE, loopback redirect to
-`/oauth/google`). `data\google.json` holds the client and the refresh token:
-never returned, backed up or packaged.
-
-**Followed playlists** (`ytfollowed.py`) — the companion server's `/playlists`
-is YouTube Music's "add to playlist" menu, so it only has playlists you can
-edit. Other people's are added by link and kept in
+**Followed playlists** (`ytfollowed.py`) — other people's playlists,
+added by link and kept in
 `data\playlists_followed.json`; `snapshot()` puts them after your own.
 
 **The library** (`ytlibrary.py`) — the saved playlists, without adding them by
@@ -428,11 +408,6 @@ that to a file and closes. This is not an official interface and can break when
 Google changes the page: the last list read stays in `data\ytm_library.json`.
 The sign-in stays in the browser profile `data\ytmusic`: never read by Python,
 returned, backed up or packaged.
-
-**Live updates** — YouTube Music Desktop 2.1 answers `/state` once per 5 s
-(429 in between, which is not an error), so `YTMusic._realtime` also listens
-on its socket.io `state-update` events. A play is only judged "did not take"
-on news newer than the play.
 
 **Discord from the deck** is not part of Hellrider: it is a standalone
 UlanziDeck plugin (`tools/ulanzi-plugin/com.hellrider.discord.ulanziPlugin`).
@@ -501,11 +476,7 @@ name, so changing a Windows default never moves them.
 **Startup manager** (`launcher.py`) — on start (and on *Start helpers
 now*): start `goxlr-daemon.exe` if not running (found in Program Files /
 LocalAppData, or `goxlr_path`) and close the Utility's viewer window
-(`goxlr-utility-ui.exe`) if it pops up; start YouTube Music Desktop
-(newest `app-*` folder under `%LOCALAPPDATA%\youtube_music_desktop_app`,
-or `Update.exe --processStart`) and hide its window — `WM_CLOSE` if its
-own *hide to tray on close* is on (read from its `config.json`),
-otherwise `ShowWindow(SW_HIDE)`. `snapshot()` is cached for 5 s because
+(`goxlr-utility-ui.exe`) if it pops up. `snapshot()` is cached for 5 s because
 it is part of every state push.
 
 **Own window** (`window.py`, `shell/HellriderWindow.cs`) — a native Windows
@@ -616,17 +587,17 @@ are used, and the UI warns once (D57).
 | `data\routines.json` | Start / End routine text |
 | `data\mixer.json` | volume rules |
 | `data\music_recent.json` | recently played |
-| `data\google.json` | the Google sign-in (not in backups) |
+| `data\keys.json` | the three keys of `guard.py` (not in backups) |
 | `data\dm_sample.wav` | the test line |
-| `data\qr.png` | phone QR for the current LAN address |
 | `data\webview\` | WebView2 profile (cookies/localStorage of the own window) |
 | `logs\hellrider.log` (+ `.1`…`.5`) | rotating log, 2 MB × 5 |
 | `logs\session.log` | what fired when |
 
 Backups (`/api/backup`) zip `presets_user.json`, `sounds.json`,
 `settings.json`, `scenes.json`, `routines.json`, `mixer.json`,
-`music_recent.json`, `dm_sample.wav` and the sounds folder; restore
-validates names, writes them and restarts the engine.
+`music_recent.json`, `dm_sample.wav` and the sounds folder, without the bot
+token; restore checks names, sizes and every file before it replaces one, and
+restarts the engine.
 
 ## 12. Testing
 
@@ -649,13 +620,14 @@ touch `data\` or `logs\`, and provides `spawn_app()` — a real
 | `test_bot.py` | parked semantics, join lock, `wait_online`, routines switching the bot on/off, End routine upgrade |
 | `test_discord_plugin.py` | the standalone UlanziDeck plugin: its package rules, that it carries no dependencies, and the plugin running under **UlanziDeck's own Node** against a stand-in deck (handshake, acknowledgements, every key drawn, a settings page answered). One test presses the key against the real Discord, behind `HELLRIDER_TOUCH_DISCORD=1` |
 | `test_shell.py` | the native window: an OS frame, the page inside it, every engine thread suspended while it moves and answers, closing hides, a second launch shows it, the system menu's *Always on top*, opening where it was and never off-screen |
-| `test_ytmusic_play.py` | a play must end in music: against a stand-in for YouTube Music Desktop's player with its startup quirk (a first play on the restored song sticks in buffering, or is ignored), the play is watched and given a pause + play; a pause pressed meanwhile is not overruled, a volume change is not mistaken for one, the rescue keeps to the rate limit. With nothing loaded a play resumes the remembered last song (changeVideo), which survives a restart; `unlock_play` turns off only "continue where you left off" when it would lock the player, keeps the rest of YouTube Music's config as it was, and leaves other combinations alone |
+| `test_ytmusic_play.py` | a play must end in music: against a stand-in for the page with its startup quirk (a first play on the restored song sticks in buffering, or is ignored), the play is watched and given a pause + play; a pause pressed meanwhile is not overruled, a volume change is not mistaken for one. With nothing loaded a play resumes the remembered last song (changeVideo), which survives a restart |
 | `test_autostart.py` | the Startup entry is a shortcut to pythonw.exe and no step goes through cmd or a batch file (`cmd /K` kept a prompt open after every boot) |
 | `test_lite.py` | the Lite edition answers instead of crashing where a part is missing, still plays voices and sounds, and the full edition beside it is unchanged |
 | `test_deck_plugin.py` | the UlanziDeck plugin package holds together: manifest rules, every file it names, every action the main service handles |
 | `test_deck_live.py` | stands in for UlanziDeck — serves the plugin, opens it in a headless browser, speaks the deck's websocket protocol, and checks a press and a release against a real Hellrider |
 | `test_routines.py` | parsing, execution against the real engine |
 | `test_settings.py` | defaults stay in step with each module's `DEFAULTS`, merge/recovery, mixer queue |
+| `test_guard.py` | nobody gets in without a key: every route by itself, wrong keys, tickets, foreign addresses and origins, sizes, headers, backup and restore, and `attack.html` in a real browser that holds the cookie |
 | `test_api.py` | the HTTP API against a spawned app |
 | `test_ui.py` | headless Edge/Chrome over the DevTools protocol: boot, voice switch, editor, settings tabs, scenes, the Session picker, the title bar's own buttons, the top bar at 1280–2600 px and the layout at 430–1600 px |
 
@@ -668,13 +640,17 @@ voice samples the tests use, `tools\stop.ps1` is run.bat's failsafe,
 ## 13. Conventions, decisions, limits
 
 - Windows only, by design (WASAPI, GoXLR, VB-Cable, WebView2, pycaw).
-- No authentication on the API: it is meant for the LAN the phone is on
-  (D55). Don't expose the port to the internet.
+- Hellrider listens on `127.0.0.1` only, and every request needs a key
+  (`guard.py`, `api.md`). The deck's key opens the triggers and the lists a
+  key needs, nothing else. A new route is closed until a key is sent;
+  `test_guard.py` finds it by itself.
+- What goes out: the YouTube Music page and search, Discord (the bot), and
+  GitHub when you press *Check for updates*. Nothing on its own accord.
 - Every control endpoint is idempotent and safe to hammer (D51);
   `/trigger/*` are GET aliases for controllers that can only fetch a URL
   (D52).
-- Secrets (`music.token`, `discord.token`) never reach the UI
-  (`public_settings()` masks them) but are in `settings.json` and backups.
+- The bot token never reaches the UI (`public_settings()` masks it) and is in
+  no backup; it is in `settings.json`.
 - The UI is deliberately single-file and framework-free; CSS colour is
   functional (blue = voices, ember = sounds, magenta = scenes, violet =
   preview/settings, crimson = stop/music). Three themes are per device.

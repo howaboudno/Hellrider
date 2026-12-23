@@ -16,7 +16,7 @@ Contents
 8. [Session tab and the routine language](#8-session-tab)
 9. [Settings, tab by tab](#9-settings)
 10. [Diagnostics](#10-diagnostics)
-11. [Tray icon, run.bat, phone](#11-tray-runbat-phone)
+11. [Tray icon, run.bat](#11-tray-runbat)
 12. [Keyboard shortcuts](#12-keyboard-shortcuts)
 
 ---
@@ -86,9 +86,8 @@ icon's *Open UI* brings it back. Quit is in the tray menu.
 
 Size, position, maximised and pinned state are remembered between runs; a
 size remembered from a bigger screen is trimmed to fit the one it opens
-on. The same UI is served to any browser on the PC
-(`http://127.0.0.1:8787`) and to the phone (see §11); all of them show the
-same state live.
+on. Only this window gets in, and a browser window
+that Hellrider itself opened; any other page is refused.
 
 Under the title bar: the **top bar** (status, big controls, meters,
 settings), the **section tabs** (Hellrider · Music · GoXLR · Mixer ·
@@ -146,7 +145,7 @@ the preview is on.
 Two columns (Voices, Soundboard) plus an optional third (Scenes: the
 **Scenes** button in the soundboard header, or S). From 1280 px the scenes
 are that third column; narrower — a half-screen window — they sit
-underneath, full width. Below 900 px (a phone) the three become segments
+underneath, full width. Below 900 px the three become segments
 at the top and you see one at a time.
 
 ### Voices
@@ -243,8 +242,7 @@ The line on top says where the music goes and when something is off: the
 bot in its channel, or not in one (only then does Discord hear the
 music: **Join**), the bot not set up, YouTube Music muted, the bot
 starved.
-While YouTube Music is not connected, the player is on the Music tab only,
-with **Connect to YouTube Music**.
+While the player is not ready, it is on the Music tab only and says why.
 
 ### The Music tab
 
@@ -264,18 +262,11 @@ they appear under the pointer), and a **⋮** button — or a right-click — wi
 everything: play, mix, like, add to a playlist, play next, add to the queue,
 and in *Up next* remove from the queue.
 
-### Your Google account
+### Your YouTube Music
 
-When Hellrider plays the music itself, the YouTube Music sign-in is enough
-for all of this, and there is nothing to do here.
-
-YouTube Music Desktop lets Hellrider like the song that is playing, and
-nothing more. With that one, to like any song, add songs to playlists and see inside your
-private playlists, sign in once: **gear → Music → Likes and playlists** has
-the steps. It uses Google's official YouTube interface with a client of your
-own; Hellrider never sees your password, and **Sign out** (or
-myaccount.google.com/connections) takes the access away. What it keeps is in
-`data\google.json`, which is in no backup.
+Sign in once: **gear → Music → Your YouTube Music**. A window with YouTube
+Music's own page opens; Hellrider never sees your password. With it you like any
+song, add songs to playlists and see your own and followed playlists.
 
 ## 6. GoXLR tab
 
@@ -284,9 +275,7 @@ Routing, Lights and Profiles are on this tab, and no other GoXLR program
 may run. (Switch: gear > Music > *GoXLR fader*.)
 
 With a full-size GoXLR, or with that switched off: the complete GoXLR Utility interface, embedded (the Utility serves it at
-`http://127.0.0.1:14564/`; on a phone Hellrider points the frame at the
-PC's LAN address instead, which works only if the Utility's web server
-is allowed to answer on the network — its own setting). It takes a few
+`http://127.0.0.1:14564/`). It takes a few
 seconds to draw the first time.
 **Pop out** opens it in a separate window, **Reload** reloads the frame.
 The status text says whether the Utility is reachable.
@@ -430,8 +419,8 @@ The gear opens the settings sheet; the tabs at its top are:
 
 ### Music
 
-- **YouTube Music** — pairing status, **Connect** / **Disconnect**.
-- **Likes and playlists** — your own Google account, once (§5).
+- **Your YouTube Music** — sign in or out (§5); **Check the player**, **Start
+  it again**, **Show its window**.
 - **Music bot** — the only way the music reaches Discord: it plays while
   the bot is in a voice channel, and not otherwise, so joining and leaving
   *is* the on/off switch. Status line; the voice channels of every server
@@ -485,18 +474,18 @@ and in the tray menu.
 - **Backup** — *Download backup* (a zip of every voice edit, colour,
   scene, setting, routine, mixer rule, the recents, the test line and
   every sound clip); *Restore from backup…* replaces the current library
-  and restarts the engine. The bot token is in the backup: treat the zip
-  like a password.
+  and restarts the engine. The bot token is not in the backup, and
+  restoring one leaves the token of this PC alone.
 - **System** — *Start with Windows* (a launcher in the Startup folder);
   *Warn about clock-correction storms*; **Test tone → Discord** (1 s of
-  pink noise at −18 dBFS), **Restart engine**, **Stream Deck URLs**,
+  pink noise at −18 dBFS), **Restart engine**, **Button links**,
   **Diagnostics & log**.
-- **Helpers at startup** — *Start the GoXLR Utility service if it is not
-  running*, *Close the Utility's own window*, *Start YouTube Music hidden
-  in its tray icon*, **Start helpers now**, and what happened at start.
-  With these on, both can leave Windows' own startup list.
-- **Phone** — the QR code and the address it encodes (§11); the same
-  address is the base for Stream Deck URLs.
+- **GoXLR Utility** — *Start the GoXLR Utility service if it is not
+  running*, *Close the Utility's own window*, **Start it now**, and what
+  happened at start.
+- **Security** — **Make new keys** shuts out every other window and every
+  button link copied before. If an older version opened Windows' firewall for
+  the phone, a button closes it again. Phones are switched off in this version.
 
 ## 10. Diagnostics
 
@@ -510,9 +499,9 @@ the time — "which voice was the innkeeper?", also as
 *Download log* and *Copy recent*. Hellrider has no console window: the
 log is where its output goes.
 
-## 11. Tray, run.bat, phone
+## 11. Tray, run.bat
 
-**Tray icon** (the d20, dot = engine status): *Open UI*, *Show phone QR*,
+**Tray icon** (the d20, dot = engine status): *Open UI*,
 *Restart engine*, *Safe mode* (toggle), *Open data folder*, *Open log*,
 **Quit** — the only way to stop the app.
 
@@ -537,11 +526,6 @@ install the same way and then removes it, and any other Lite on the PC
 (its folder, shortcuts and Windows start) - what was made in one is kept in
 `Hellrider Lite - saved data.zip` in the new folder.
 
-**Phone**: same Wi-Fi, scan the QR (Settings → Phone or the tray), *Add
-to Home Screen*. The phone shows the same UI with its own tap behaviour,
-theme and text size; it stops the meter stream while its screen is off
-and reconnects on its own when it comes back.
-
 ## 12. Keyboard shortcuts
 
 When the page has focus and no text field is active:
@@ -553,4 +537,4 @@ When the page has focus and no text field is active:
 | Esc | STOP ALL — or close the open sheet |
 | P | PREVIEW |
 | M | MORPH |
-| S | scenes column (desktop) / Scenes segment (phone) |
+| S | scenes column (wide) / Scenes segment (narrow) |

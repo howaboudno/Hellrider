@@ -6,40 +6,44 @@ controller that can fetch a URL can drive Hellrider: Stream Deck's official
 
 ## The trigger map
 
-Open **http://127.0.0.1:8787/api/trigger-map** (also linked from Settings →
-System). It lists every live trigger URL with a human-readable label,
+Press **Button links** in Settings → System. It lists every live trigger URL with a human-readable label,
 including your custom presets and every uploaded sound — copy-paste from
 there and you can never mistype an id.
+
+Every link ends in `k=…`, the deck's key. Without it Hellrider refuses. The key
+opens only the triggers and the lists of voices, sounds, scenes and playlists.
+Treat a link like a remote control: whoever has it, on this PC, can press the
+button. *Settings > System > Security > Make new keys* ends all old links.
 
 ## URL patterns
 
 ```
-http://<pc-ip>:8787/trigger/bypass                     back to No filter
-http://<pc-ip>:8787/trigger/preset/<id>                activate a voice
-http://<pc-ip>:8787/trigger/preset/<id>/hold/down      push-to-voice press...
-http://<pc-ip>:8787/trigger/preset/<id>/hold/up        ...and release
-http://<pc-ip>:8787/trigger/sound/<id>                 play a sound
-http://<pc-ip>:8787/trigger/sounds/stop-all            STOP ALL
-http://<pc-ip>:8787/trigger/preview/on                 preview on
-http://<pc-ip>:8787/trigger/preview/off                preview off
-http://<pc-ip>:8787/trigger/morph/on                   MORPH on (long fades)
-http://<pc-ip>:8787/trigger/morph/off                  MORPH off
-http://<pc-ip>:8787/trigger/morph/toggle               MORPH, the other way
-http://<pc-ip>:8787/trigger/preview/toggle             PREVIEW, the other way
-http://<pc-ip>:8787/trigger/gate/on|off|toggle         the noise gate
-http://<pc-ip>:8787/trigger/bot/join|leave|toggle      the Discord music bot
-http://<pc-ip>:8787/trigger/volume/music?delta=2       ride a level (see api.md)
-http://<pc-ip>:8787/trigger/engine/restart             reopen the audio devices
-http://<pc-ip>:8787/trigger/state                      what Hellrider is doing, as JSON
-http://<pc-ip>:8787/trigger/scene/<id>                 fire a scene (voice + sounds)
-http://<pc-ip>:8787/trigger/playlist/<id>              play one of your YouTube Music playlists
-http://<pc-ip>:8787/trigger/preset/<id>?fade=1200      activate with a 1.2 s crossfade
+http://127.0.0.1:8787/trigger/bypass                     back to No filter
+http://127.0.0.1:8787/trigger/preset/<id>                activate a voice
+http://127.0.0.1:8787/trigger/preset/<id>/hold/down      push-to-voice press...
+http://127.0.0.1:8787/trigger/preset/<id>/hold/up        ...and release
+http://127.0.0.1:8787/trigger/sound/<id>                 play a sound
+http://127.0.0.1:8787/trigger/sounds/stop-all            STOP ALL
+http://127.0.0.1:8787/trigger/preview/on                 preview on
+http://127.0.0.1:8787/trigger/preview/off                preview off
+http://127.0.0.1:8787/trigger/morph/on                   MORPH on (long fades)
+http://127.0.0.1:8787/trigger/morph/off                  MORPH off
+http://127.0.0.1:8787/trigger/morph/toggle               MORPH, the other way
+http://127.0.0.1:8787/trigger/preview/toggle             PREVIEW, the other way
+http://127.0.0.1:8787/trigger/gate/on|off|toggle         the noise gate
+http://127.0.0.1:8787/trigger/bot/join|leave|toggle      the Discord music bot
+http://127.0.0.1:8787/trigger/volume/music?delta=2       ride a level (see api.md)
+http://127.0.0.1:8787/trigger/engine/restart             reopen the audio devices
+http://127.0.0.1:8787/trigger/state                      what Hellrider is doing, as JSON
+http://127.0.0.1:8787/trigger/scene/<id>                 fire a scene (voice + sounds)
+http://127.0.0.1:8787/trigger/playlist/<id>              play one of your YouTube Music playlists
+http://127.0.0.1:8787/trigger/preset/<id>?fade=1200      activate with a 1.2 s crossfade
 ```
 
-From the PC itself use `127.0.0.1`; from another device use the PC's LAN IP
-(the trigger map is printed with it, and Settings → Phone shows it under
-the QR). All triggers are idempotent — hammering a button five times is
-safe (D51).
+Each of these also needs the key: `?k=<key>`, or `&k=<key>` after another option.
+
+They work on the PC that runs Hellrider and nowhere else. All triggers are
+idempotent — hammering a button five times is safe (D51).
 
 Music: `/trigger/music/toggle`, `/trigger/music/next`,
 `/trigger/music/previous`, `/trigger/music/play`, `/trigger/music/pause`,
@@ -109,16 +113,16 @@ plugin folder only at startup. **Hellrider** appears in the action list:
 
 Drag one onto a key and its settings panel lists your actual voices,
 clips and scenes by name — it reads them from the running Hellrider, so
-start Hellrider first. Leave **Hellrider on** at `127.0.0.1` unless the
-deck is plugged into a different PC than the one running Hellrider, in
-which case put that PC's LAN address there. **Morph** is the crossfade in
+start Hellrider first. Leave **Hellrider on** at `127.0.0.1`: Hellrider
+answers only the PC it runs on. Hellrider puts its key beside the plugin by
+itself; after an update, quit UlanziDeck from the tray and start it again. **Morph** is the crossfade in
 milliseconds: blank for an instant change, 600–1000 to slide into the
 voice.
 
 **The keys follow Hellrider, not just the other way round.** The plugin
 holds one websocket to each Hellrider it is pointed at, so MORPH lights up
 when you turn MORPH on in the app, the voice key lights up when a routine
-or your phone switches to that voice, and the knob shows the level someone
+or another key switches to that voice, and the knob shows the level someone
 else just moved. Hellrider not running means the keys simply sit dark; they
 light the moment it comes up.
 
@@ -222,7 +226,7 @@ rest, including everything learned about how UlanziDeck runs a plugin.
 ## Bitfocus Companion
 
 Use the **Generic HTTP** module, method GET, one instance pointing at
-`<pc-ip>:8787`, then per-button paths like `/trigger/preset/goblin`.
+`127.0.0.1:8787`, then per-button paths like `/trigger/preset/goblin?k=<key>`.
 
 ## Global hotkeys (fallback path)
 
@@ -242,8 +246,6 @@ do it at all — that is a limit of the controller, not of Hellrider.
 
 ## Reading the answer from a browser
 
-The trigger URLs and the `/api/presets`, `/api/sounds` and `/api/scenes`
-listings answer with `Access-Control-Allow-Origin: *`, so a page or a deck
-plugin can tell "done" from "Hellrider is not running". Nothing else does;
-a page on the LAN can fire a trigger (it always could) but cannot read your
-settings.
+An answer to a link with the key carries `Access-Control-Allow-Origin: *`, so a
+deck plugin can tell "done" from "Hellrider is not running". Without the key a
+website can neither press a button nor read an answer.

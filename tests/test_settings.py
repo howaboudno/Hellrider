@@ -50,3 +50,9 @@ def test_mixer_pending_queue_is_per_pid():
     assert m._take_pending(5) == [("volume", 5, 40), ("volume", 5, 60)]
     assert m._pending == [("mute", 7, True), ("volume", 9, 100)]            # clamped, others kept
     assert m._take_pending(1) == [] and len(m._pending) == 2
+
+
+def test_what_the_desktop_app_needed_is_dropped():
+    s = {"music": {"token": "t", "player": "desktop", "duck_db": -6}, "launcher": {"ytmusic": True, "goxlr": True}, "discord": {"token": "keep"}}
+    storage.drop_old(s)
+    assert s == {"music": {"duck_db": -6}, "launcher": {"goxlr": True}, "discord": {"token": "keep"}}

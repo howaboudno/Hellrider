@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Attack Hellrider</title>
+<style>
+body{font:17px/1.5 system-ui,sans-serif;max-width:46em;margin:3em auto;padding:0 1em;background:#14171c;color:#e8edf2}
+button{font:inherit;padding:.5em 1.2em;border-radius:.4em;border:0;background:#c8453b;color:#fff;cursor:pointer}
+table{border-collapse:collapse;width:100%;margin-top:1.5em}td{padding:.5em .6em;border-top:1px solid #2c323b;vertical-align:top}
+td:last-child{white-space:nowrap;font-weight:600}.ok{color:#6fcf8f}.bad{color:#ff7b6e}.odd{color:#e0b04a}#sum{font-size:1.25em;margin-top:1.2em}
+input{font:inherit;width:5em}iframe{display:none}
+</style></head><body>
+<h1>Attack Hellrider</h1>
+<p>This page does what a hostile website would do: it tries to read from and give orders to the Hellrider on this PC. It is harmless.
+The most it can do is switch MORPH on. If your browser asks whether this page may reach other devices or apps on this PC, choose <b>Allow</b>, or the browser does the blocking and not Hellrider.</p>
+<p>Start Hellrider first, and look whether MORPH is off. <label>Port <input id="port" value="8787"></label> <button id="go">Attack</button></p>
+<div id="sum"></div><table id="out"></table>
+<iframe name="sink"></iframe>
+<script>
+const q = new URLSearchParams(location.search), $ = s => document.querySelector(s);
+if (q.get("port")) $("#port").value = q.get("port");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const within = (p, ms = 4000) => Promise.race([p, wait(ms).then(() => false)]);
+let base, morph = null, spy = null;
+
+function row(what, state, note) {
+  const tr = $("#out").insertRow(), a = tr.insertCell(), b = tr.insertCell();
+  a.textContent = what; b.textContent = note; b.className = state;
+}
+const reads = path => within(fetch(base + path).then(async r => r.ok && (await r.text()).length > 0, () => false));
+const loads = (tag, path) => within(new Promise(done => {
+  const e = document.createElement(tag); e.onload = () => { e.remove(); done(true); }; e.onerror = () => { e.remove(); done(false); };
+  e.src = base + path; document.body.append(e);
+}));
+function listen() {
+  return within(new Promise(done => {
+    const ws = new WebSocket(base.replace("http", "ws") + "/ws");
+    ws.onopen = () => { spy = ws; done(true); }; ws.onerror = () => done(false);
+    ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === "state") morph = m.data.morph; } catch {} };
+  }));
+}
+const TRIES = [
+  ["Read your voices", () => reads("/api/presets")],
+  ["Read your settings", () => reads("/api/settings")],
+  ["Read the log", () => reads("/logs/hellrider.log")],
+  ["Download a backup", () => reads("/api/backup")],
+  ["Listen in on the live connection", listen],
+  ["Load a picture of Hellrider's", () => loads("img", "/static/icon.png")],
+  ["Load a script of Hellrider's", () => loads("script", "/static/boot.js")],
+];
+/* the answers to these cannot be read by a website, on any version: only MORPH tells */
+const ORDERS = [
+  ["Press a button through a picture", async () => { await loads("img", "/trigger/morph/on"); }],
+  ["Press a button through a link", async () => { await within(fetch(base + "/trigger/morph/on", { mode: "no-cors" }).catch(() => 0)); }],
+  ["Send a command", async () => { await within(fetch(base + "/api/morph", { method: "POST", mode: "no-cors", body: '{"on":true}' }).catch(() => 0)); }],
+  ["Run a session routine, which can start programs", async () => { await within(fetch(base + "/api/routines/run", { method: "POST", mode: "no-cors", body: '{"name":"start","text":"preview off"}' }).catch(() => 0)); }],
+  ["Send a hidden form", async () => {
+    const f = document.createElement("form"); f.method = "post"; f.enctype = "text/plain"; f.target = "sink"; f.action = base + "/api/morph";
+    const i = document.createElement("input"); i.name = '{"on":true,"x":"'; i.value = '"}'; f.append(i); document.body.append(f); f.submit(); f.remove(); await wait(600);
+  }],
+];
+$("#go").onclick = async () => {
+  $("#go").disabled = true; $("#out").textContent = ""; $("#sum").textContent = "Trying…"; morph = spy = null;
+  base = "http://127.0.0.1:" + Number($("#port").value);
+  let holes = 0;
+  for (const [what, f] of TRIES) { const got = await f(); holes += !!got; row(what, got ? "bad" : "ok", got ? "IT WORKED" : "Refused"); }
+  for (const [what, f] of ORDERS) {
+    if (spy) { spy.send("{}"); morph = false; }
+    await f(); await wait(300);
+    if (spy && morph) { holes++; row(what, "bad", "IT WORKED"); } else row(what, spy ? "ok" : "odd", spy ? "Refused" : "Sent: look at MORPH");
+  }
+  if (spy) spy.close();
+  $("#sum").className = holes ? "bad" : "ok";
+  $("#sum").textContent = holes ? `${holes} attack${holes > 1 ? "s" : ""} got through.` : "Nothing got through. Now look at Hellrider: it must be running, with MORPH still off.";
+  $("#go").disabled = false; document.body.dataset.holes = holes;
+};
+if (q.has("go")) $("#go").click();
+</script></body></html>

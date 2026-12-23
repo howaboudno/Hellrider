@@ -24,57 +24,13 @@ from pathlib import Path
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-from . import APP_NAME, VERSION, paths, storage
+from . import APP_NAME, VERSION, deckplugin, guard, oldgoogle, paths, storage
 from .logging_setup import attach_ring_log, has_console, setup_logging
 
 log = logging.getLogger("main")
 
 
-def lan_ip() -> str:
-    """Best-effort LAN IP; no packets are sent (UDP connect only routes)."""
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            s.connect(("192.168.255.255", 1))
-            ip = s.getsockname()[0]
-        finally:
-            s.close()
-        if not ip.startswith("127."):
-            return ip
-    except OSError:
-        pass
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            s.connect(("8.8.8.8", 53))
-            ip = s.getsockname()[0]
-        finally:
-            s.close()
-        return ip
-    except OSError:
-        return "127.0.0.1"
-
-
-def write_qr(url: str) -> None:
-    try:
-        import qrcode
-        qr = qrcode.QRCode(border=2, box_size=8)
-        qr.add_data(url)
-        qr.make(fit=True)
-        qr.make_image(fill_color="#e8edf2", back_color="#161a1f").save(paths.QR_PNG)
-    except Exception as e:
-        log.warning("QR PNG generation failed: %s", e)
-        return
-    if not has_console():
-        return                      # background launch: the PNG is the only output
-    try:
-        qr.print_ascii(invert=True)  # needs a UTF-8 console; PNG is the fallback
-    except Exception:
-        print(f"(console cannot draw the QR — open Settings in the UI or scan "
-              f"data\\qr.png; the phone URL is {url})")
-
-
-def open_ui(url: str, port: int, local_clients=None) -> None:
+def open_ui(url, port: int, local_clients=None) -> None:
     """Open the UI in a NEW window of the default browser once the server is
     answering. Runs on its own thread so the tray is never held up.
 
@@ -96,7 +52,7 @@ def open_ui(url: str, port: int, local_clients=None) -> None:
                          "not opening another window")
                 return
             time.sleep(0.25)
-    fresh = f"{url}/?t={int(time.time())}"  # a new URL is never a cached page
+    fresh = url()                           # lets it in once (app/guard.py)
     from .winutil import default_browser
     browser = default_browser()
     if browser:
@@ -344,7 +300,9 @@ def main():
             apply_autostart(True)        # replace the old batch file: no prompt at the next boot
         except Exception as e:
             log.warning("could not update the autostart entry: %s", e)
+    storage.drop_old(settings)
     storage.write_settings(paths.SETTINGS_JSON, settings)   # fill in new defaults
+    keys = guard.Keys(paths.DATA)
 
     # Lite: what a friend without a GoXLR, a music bot or a Stream Deck needs.
     lite = bool(args.lite or os.environ.get("HELLRIDER_LITE")
@@ -378,37 +336,19 @@ def main():
     if err:
         log.error("hotkeys: %s", err)
 
-    ip = lan_ip()
-    lan_url = f"http://{ip}:{port}"
     local_url = f"http://127.0.0.1:{port}"
+
+    def way_in() -> str:
+        return f"{local_url}/enter?t={keys.ticket()}"
 
     ytm = bot = search = routines = runner = launcher = account = None
 
     if not lite:
-        from .ytmusic import YTMusic
-
-        def save_token(tok):
-            engine.settings.setdefault("music", {})["token"] = tok
-            engine.music.cfg["token"] = tok
-            storage.write_settings(paths.SETTINGS_JSON, engine.settings)
-
-        own_player = engine.music.cfg["player"] == "builtin" and not lite
-        from .ytmusic import unlock_play
-        resume_file = str(paths.DATA / "ytm_resume.json")      # the song a play resumes
-        try:
-            if paths.is_real() and not own_player:           # the real install, not a --data dev/test copy
-                unlock_play(resume_file=resume_file)
-        except Exception as e:
-            log.warning("could not check YouTube Music Desktop's settings: %s", e)
-        player = None
-        if own_player:
-            from .player import HostedMusic, PageAccount, Player
-            player = Player(paths.DATA)
-            player.set_home(engine.music.cfg["device"])       # where the bot listens
-            ytm = HostedMusic(player, on_change=engine._bump, resume_file=resume_file)
-        else:
-            ytm = YTMusic(settings.get("music", {}).get("token"), save_token, on_change=engine._bump,
-                          resume_file=resume_file)
+        from .player import HostedMusic, PageAccount, Player
+        player = Player(paths.DATA)
+        player.set_home(engine.music.cfg["device"])       # where the bot listens
+        ytm = HostedMusic(player, on_change=engine._bump,
+                          resume_file=str(paths.DATA / "ytm_resume.json"))       # the song a play resumes
         engine.ytm = ytm
         ytm.on_volume = lambda vol, muted: engine.music.set_source_volume(vol, muted)
         ytm.pin_volume = 100 if settings.get("music", {}).get("monitor") else None
@@ -423,27 +363,26 @@ def main():
         _vol_last = {"t": 0.0, "pending": None, "timer": None}
 
         def fader_volume(pct: int):
-            """Coalesce fader moves: the companion server rate-limits commands."""
+            """Coalesce fader moves: a hand sends more than the page needs."""
             _vol_last["pending"] = pct
             if _vol_last["timer"] is not None:
                 return
-            wait = max(0.0, (0.35 if ytm.source == "desktop" else 0.05) - (time.monotonic() - _vol_last["t"]))
+            wait = max(0.0, 0.05 - (time.monotonic() - _vol_last["t"]))
 
             def fire():
                 _vol_last["timer"] = None
                 _vol_last["t"] = time.monotonic()
                 v = _vol_last["pending"]
                 _vol_last["pending"] = None
-                if v is not None and ytm.token:
+                if v is not None:
                     ytm.command("setVolume", int(v))
             _vol_last["timer"] = threading.Timer(wait, fire)
             _vol_last["timer"].daemon = True
             _vol_last["timer"].start()
 
         def fader_mute(muted: bool):
-            if ytm.token:
-                # not on the GoXLR's own thread: the answer can take a while
-                threading.Thread(target=ytm.command, args=("mute" if muted else "unmute",), daemon=True).start()
+            # not on the GoXLR's own thread: the answer can take a while
+            threading.Thread(target=ytm.command, args=("mute" if muted else "unmute",), daemon=True).start()
 
         if native:
             goxlr.on_volume, goxlr.on_mute, goxlr.on_change = fader_volume, fader_mute, engine._bump
@@ -459,11 +398,7 @@ def main():
         from .launcher import Launcher
         search = Search()
         ytm.on_track = search.note_playing
-        from .ytaccount import Account
-        account = Account(paths.DATA / "google.json", on_change=ytm._touch)
-        if player is not None:
-            account = PageAccount(ytm, account)
-        ytm.account = account
+        ytm.account = account = PageAccount(ytm)
         from .ytfollowed import Followed
         ytm.followed = Followed(paths.DATA / "playlists_followed.json", on_change=ytm._touch)
         from .ytlibrary import Library
@@ -472,7 +407,7 @@ def main():
             ytm.library.start()
         routines = RoutineStore()
         runner = Runner(engine, ytm=ytm, bot=bot, goxlr=goxlr, search=search)
-        launcher = Launcher(settings.get("launcher"), native_goxlr=native, own_player=own_player)
+        launcher = Launcher(settings.get("launcher"), native_goxlr=native)
         engine.state_extras["routine"] = runner.snapshot
         engine.state_extras["launcher"] = launcher.snapshot
         if not os.environ.get("HELLRIDER_NO_AUDIO"):
@@ -480,7 +415,6 @@ def main():
 
     from .mixer import Mixer
     mixer = Mixer(player=getattr(ytm, "player", None))        # both editions: the Windows mixer
-    engine.state_extras["urls"] = {"lan": lan_url, "local": local_url, "port": port}   # phone / Stream Deck base
 
     from .updater import Updater
     updater = Updater(on_change=engine._bump)
@@ -491,34 +425,22 @@ def main():
         "updater": updater,
         "hotkeys": hotkeys,
         "apply_autostart": apply_autostart,
-        "lan_url": lan_url,
+        "port": port, "keys": keys,
         "ytm": ytm,
         "bot": bot,
         "goxlr": goxlr,
         "search": search, "mixer": mixer, "routines": routines, "runner": runner,
-        "launcher": launcher, "lan_ip": ip, "account": account,
+        "launcher": launcher, "account": account,
     }
     app = create_app(engine, extras)
-    if ip.startswith("127."):            # no network yet: the phone's address comes later
-        def late_network():
-            for _ in range(60):
-                time.sleep(5)
-                now = lan_ip()
-                if not now.startswith("127."):
-                    url = f"http://{now}:{port}"
-                    extras.update(lan_url=url, lan_ip=now)
-                    engine.state_extras["urls"] = {"lan": url, "local": local_url, "port": port}
-                    write_qr(url)
-                    log.info("phone: %s", url)
-                    return
-        threading.Thread(target=late_network, name="late-network", daemon=True).start()
-
     done = threading.Event()                          # shutting down
     import uvicorn
     # log_config=None: uvicorn logs through the root logger (our file), not a
     # handler on sys.stderr - there is no stderr when launched by pythonw.exe.
-    config = uvicorn.Config(app, host="0.0.0.0", port=port, log_level="warning",
-                            log_config=None, ws_ping_interval=20, ws_ping_timeout=20)
+    # This PC only. Never another address: app/guard.py counts on it.
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None,
+                            ws_ping_interval=20, ws_ping_timeout=20, ws_max_size=65536,
+                            proxy_headers=False, server_header=False)
     server = uvicorn.Server(config)
     threading.Thread(target=server.run, name="uvicorn", daemon=True).start()
 
@@ -527,17 +449,13 @@ def main():
         ytm.player.status = "starting"                # so a key pressed right now waits for it
         threading.Timer(2.0, lambda: None if done.is_set() else ytm.player.start()).start()
 
-    log.info("UI: %s  phone: %s  (%s)", local_url, lan_url,
-             "console" if has_console() else "background, no console")
+    log.info("UI: %s  (%s)", local_url, "console" if has_console() else "background, no console")
     if has_console():
-        print()
-        print("=" * 60)
-        print(f"  {APP_NAME} is running")
-        print(f"  This PC:  {local_url}")
-        print(f"  Phone:    {lan_url}   (same Wi-Fi, scan the QR below)")
-        print("=" * 60)
-        print()
-    write_qr(lan_url)
+        print(f"{APP_NAME} is running. Open it here: {way_in()}")
+    if paths.is_real():
+        deckplugin.give_key(keys["deck"], port)
+        oldgoogle.later(paths.DATA, revoke=not is_test_version())
+    (paths.DATA / "qr.png").unlink(missing_ok=True)      # the phone's address, up to 4.2
 
     from . import window as appwindow
     use_window = (not args.browser and not args.no_tray
@@ -545,7 +463,7 @@ def main():
                   and appwindow.available())
     if args.open and not use_window:
         threading.Thread(target=open_ui,
-                         args=(local_url, port, app.state.hub.local_clients),
+                         args=(way_in, port, app.state.hub.local_clients),
                          name="open-ui", daemon=True).start()
 
     def shutdown():
@@ -613,13 +531,13 @@ def main():
         # The window is its own program: it stays responsive whatever happens
         # here. Closing it hides it (tray -> Open UI brings it back); Quit ends both.
         def browser_instead():
-            threading.Thread(target=open_ui, args=(local_url, port), name="open-ui",
+            threading.Thread(target=open_ui, args=(way_in, port), name="open-ui",
                              daemon=True).start()
 
-        win = appwindow.AppWindow(f"{local_url}/?t={int(time.time())}", engine.settings,
+        win = appwindow.AppWindow(way_in, engine.settings,
                                   on_failed=browser_instead)
         extras["show_window"] = win.show
-        tray = holder["tray"] = Tray(engine, local_url, on_quit=shutdown, on_safe_mode=set_safe_mode,
+        tray = holder["tray"] = Tray(engine, way_in, on_quit=shutdown, on_safe_mode=set_safe_mode,
                                      on_open=win.show, on_restart=restart_app)
         win.open()
         try:
@@ -630,7 +548,7 @@ def main():
             win.close()
         return
 
-    tray = holder["tray"] = Tray(engine, local_url, on_quit=shutdown, on_safe_mode=set_safe_mode,
+    tray = holder["tray"] = Tray(engine, way_in, on_quit=shutdown, on_safe_mode=set_safe_mode,
                                  on_restart=restart_app)
     try:
         tray.run()  # blocks until Quit (closing the browser never stops the app)

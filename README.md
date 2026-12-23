@@ -6,8 +6,8 @@ shifting), a polyphonic soundboard with scenes, YouTube Music into the
 call — ducked under your voice, or in stereo through a Discord bot — the
 GoXLR Utility embedded, a Windows per-app mixer with remembered levels,
 and Start / End session routines that set the whole table up in one key.
-Classic DSP only: no AI, no cloud, no accounts, no telemetry. Runs on the
-PC and on a phone over the LAN.
+Classic DSP only: no AI, no cloud, no accounts, no telemetry. It
+answers the PC it runs on and nothing else.
 
 Built for Windows 11 with a GoXLR Mini (`Chat Mic` in, a GoXLR channel as
 headphones), VB-Audio Virtual Cable out to Discord, YouTube Music.
@@ -23,7 +23,6 @@ of added latency depending on the profile.
 2. Install VB-Cable and set it to 48 kHz: `docs/setup.md` §2–3 (one-time).
 3. Discord: input device = `CABLE Output`, Krisp / AGC / echo **off**, input
    sensitivity manual and all the way left: `docs/setup.md` §6.
-4. Phone: same Wi-Fi, scan the QR in Settings → System.
 
 New versions: gear → **System** → **Version**. The versions marked
 *Pre-release* are test versions; they install beside the normal one as

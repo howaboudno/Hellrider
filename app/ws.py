@@ -83,6 +83,17 @@ class Hub:
                 n += 1
         return n
 
+    def drop_all(self) -> None:
+        """Every page has to come in again (new keys). From any thread."""
+        async def close():
+            for ws in list(self.clients):
+                try:
+                    await ws.close()
+                except Exception:
+                    pass
+        if self.loop is not None:
+            asyncio.run_coroutine_threadsafe(close(), self.loop)
+
     async def broadcaster(self):
         self.loop = asyncio.get_running_loop()
         # engine threads deliver events through this hook (D19/D20 surfacing)

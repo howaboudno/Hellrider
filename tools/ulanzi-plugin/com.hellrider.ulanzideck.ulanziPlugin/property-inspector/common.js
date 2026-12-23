@@ -21,6 +21,20 @@ function hrBase() {
   return host.indexOf(":") > -1 ? `http://${host}` : `http://${host}:${port}`;
 }
 
+/* The key that lets this page read the lists (plugin/key.js, see app.js). */
+function hrKeyed(url) {
+  return new Promise(done => {
+    const tag = document.createElement("script");
+    tag.src = "../../plugin/key.js?" + Date.now();
+    tag.onload = tag.onerror = () => {
+      tag.remove();
+      const at = new URL(url), key = ["127.0.0.1", "localhost"].includes(at.hostname) && (window.HELLRIDER_KEYS || {})[at.port];
+      done(key ? url + "?k=" + encodeURIComponent(key) : url);
+    };
+    document.head.appendChild(tag);
+  });
+}
+
 const SOURCES = {
   preset: { path: "/api/presets", list: j => j.presets },
   sound: { path: "/api/sounds", list: j => j.sounds },
@@ -43,7 +57,7 @@ async function fillTargets() {
   status("Looking for Hellrider\u2026");
   let rows;
   try {
-    const res = await fetch(hrBase() + src.path, { cache: "no-store" });
+    const res = await fetch(await hrKeyed(hrBase() + src.path), { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     rows = src.list(await res.json()) || [];
   } catch (e) {

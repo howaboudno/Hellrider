@@ -53,20 +53,6 @@ if errorlevel 1 (
     goto :fail
 )
 
-rem ---- firewall rule for the phone UI (needs admin) ----
-net session >nul 2>&1
-if not errorlevel 1 (
-    netsh advfirewall firewall delete rule name="Hellrider" >nul 2>&1
-    netsh advfirewall firewall add rule name="Hellrider" dir=in action=allow protocol=TCP localport=8787 profile=private,domain >nul
-    echo [ok] Windows Firewall rule added: inbound TCP 8787, private networks.
-) else (
-    echo [warn] Not running as administrator - firewall rule NOT added.
-    echo        The phone UI needs it. Either right-click install.bat and
-    echo        "Run as administrator", or run this once in an elevated prompt:
-    echo.
-    echo        netsh advfirewall firewall add rule name="Hellrider" dir=in action=allow protocol=TCP localport=8787 profile=private
-)
-
 rem ---- a shortcut on the desktop (not for install.bat -y) ----
 if defined NOPAUSE goto :check
 ".venv\Scripts\python.exe" -c "from app import icon; icon.write_files()" >nul 2>&1

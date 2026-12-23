@@ -48,6 +48,24 @@ function fadeSuffix(s, sep) {
   return ms > 0 ? sep + "fade=" + ms : "";
 }
 
+/* Hellrider only answers those who have a key. It writes the deck's into
+ * key.js, by port, when it starts; reading that file again is all it takes when
+ * the key has changed. It goes to this PC and nowhere else. */
+function readKey() {
+  return new Promise(done => {
+    const tag = document.createElement("script");
+    tag.src = "./key.js?" + Date.now();
+    tag.onload = tag.onerror = () => { tag.remove(); done(); };
+    document.head.appendChild(tag);
+  });
+}
+
+function keyed(url) {
+  const at = new URL(url);
+  const key = ["127.0.0.1", "localhost"].includes(at.hostname) && (window.HELLRIDER_KEYS || {})[at.port];
+  return key ? url + (url.indexOf("?") > -1 ? "&" : "?") + "k=" + encodeURIComponent(key) : url;
+}
+
 /* A failure here is either "Hellrider is not running" or "wrong address" -
  * both deserve the same red flash on the key. */
 async function hit(context, path) {
@@ -55,7 +73,10 @@ async function hit(context, path) {
   if (!k) return null;
   const url = k.base + path;
   try {
-    const res = await fetch(url, { method: "GET", cache: "no-store" });
+    const ask = () => fetch(keyed(url), { method: "GET", cache: "no-store" });
+    let res;
+    try { res = await ask(); } catch (e) { res = null; }     // refused looks the same as not there
+    if (!res || res.status === 403) { const had = keyed(url); await readKey(); if (keyed(url) === had) throw new Error("no answer"); res = await ask(); }
     if (!res.ok) throw new Error("HTTP " + res.status);
     return await res.text();
   } catch (e) {
@@ -75,12 +96,14 @@ function link(base) {
   return l;
 }
 
-function open(l) {
+async function open(l) {
   clearTimeout(l.timer);
   l.timer = 0;
+  await readKey();
+  if (LINKS[l.base] !== l) return;          // no key uses it any more
   let ws;
   try {
-    ws = new WebSocket(l.base.replace(/^http/, "ws") + "/ws");
+    ws = new WebSocket(keyed(l.base.replace(/^http/, "ws") + "/ws"));
   } catch (e) {
     return later(l);
   }
@@ -332,7 +355,7 @@ function cover(context, track) {
   img.crossOrigin = "anonymous";
   img.onload = () => { ART[id] = img; const k = KEYS[context]; if (k) { k.drawn = null; paint(context); } };
   img.onerror = () => { ART[id] = false; };
-  img.src = KEYS[context].base + "/api/music/art?v=" + encodeURIComponent(id);
+  img.src = keyed(KEYS[context].base + "/api/music/art?v=" + encodeURIComponent(id));
   Object.keys(ART).slice(0, -6).forEach(old => { if (old !== id) delete ART[old]; });
   return null;
 }

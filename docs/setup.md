@@ -31,12 +31,7 @@ This is the virtual microphone Discord will listen to. Install only the
 
 ## 4. Install Hellrider
 
-Double-click `install.bat`. If you did not run it as administrator, add the
-firewall rule for the phone UI once, from an **administrator** PowerShell:
-
-```
-netsh advfirewall firewall add rule name="Hellrider" dir=in action=allow protocol=TCP localport=8787 profile=private
-```
+Double-click `install.bat`.
 
 ## 5. First run
 
@@ -58,7 +53,8 @@ netsh advfirewall firewall add rule name="Hellrider" dir=in action=allow protoco
    Diagnostics → **Open full log**, or open `logs\hellrider.log`.
    If something goes wrong at start-up the window stays open and shows the
    last log lines; `run.bat --console` runs the old visible mode for debugging.
-2. Open the UI (tray → Open UI, or http://127.0.0.1:8787).
+2. Open the UI with tray → Open UI. Typing the address into a browser shows a
+   locked page: only Hellrider itself can let a window in.
 3. Tap the **status dot** (top-left) — all three devices should read `ok`:
    - capture: `Chat Mic (TC-HELICON GoXLR Mini)`
    - broadcast: `CABLE Input (VB-Audio Virtual Cable)`
@@ -114,15 +110,6 @@ active effect) in the headphones via the GoXLR Sample channel. Preview mode
 `private` (default) means the table hears your *dry* voice while you audition
 a character; switch to `live` in Settings when you want monitoring during play.
 
-## 8. Phone
-
-1. Make sure the phone is on the **same Wi-Fi** (not guest Wi-Fi, not mobile data).
-2. Scan the QR: tray → "Show phone QR", or Settings → Phone.
-3. In the phone browser menu choose **Add to Home Screen** — it launches
-   full-screen like an app.
-4. Set **Tap behaviour** (toggle vs hold) per device in Settings — the phone
-   and the PC each remember their own choice.
-
 ## 8b. YouTube Music through Hellrider (optional)
 
 Hellrider plays YouTube Music itself, on the channel its music bot listens
@@ -130,28 +117,12 @@ on, and ducks Discord's copy under your voice. One step: **Settings > Music >
 Sign in to YouTube Music**, with the Google account you use there. Without
 it the music plays too, with advertisements and without your playlists.
 
-Settings > Music > *YouTube Music is played by* can hand the playing back to
-the YouTube Music Desktop app. That takes three one-time steps:
-
-1. **YouTube Music → Settings → Integrations**: turn on **Companion Server**
-   and **Enable companion authorization**. In Hellrider press **Connect to
-   YouTube Music** (the strip at the top of the soundboard, or Settings →
-   Music). A code appears; click **Allow** in YouTube Music. The
-   authorization toggle switches itself off afterwards - that is normal.
-2. **Windows → Settings → System → Sound → Volume mixer**: set YouTube
-   Music's *Output* to **Game (TC-HELICON GoXLR Mini)** (any channel nothing
-   else uses). You keep hearing it through the GoXLR - the Game fader is now
-   your music knob.
-3. Hellrider → Settings → Music → *Music from*: **Game**. Discord hears the
-   music through the music bot (§8c) while it is in a voice channel. Set
-   *Music level in Discord* while a player tells you how loud it is; *Duck
-   depth* -8 dB means the music drops 8 dB whenever you speak and comes back
-   about a second after you stop.
-
 The strip shows the track, play/pause/skip, the YouTube Music volume (what
 you hear) and the Discord level; the **Music** tab has search, recently
 played, your playlists and the queue. Scenes can start a playlist.
-The bot carries it in stereo at the channel's bitrate.
+Discord hears the music through the music bot (§8c) while it is in a voice
+channel, in stereo at the channel's bitrate. *Duck depth* -8 dB means the
+music drops 8 dB whenever you speak and comes back about a second later.
 
 ### Your volume vs. Discord's
 
@@ -218,8 +189,8 @@ minutes:
    levels 1/2/3). The bot encodes at exactly that rate.
 
 Players can set the bot's volume for themselves (right-click the bot in
-the channel). The token is stored in `data\settings.json` and included in
-backups - treat backups like a password.
+the channel). The token is stored in `data\settings.json` on this PC. Backups leave
+it out.
 
 ## 8d. v2.0 - one window for everything
 
@@ -243,11 +214,9 @@ a failed step never stops the rest. The full language is in
 `user-guide.md` §8.
 
 **Helpers at startup** (Settings → System): Hellrider starts the GoXLR
-Utility service and YouTube Music itself if they are not running, closes
-the Utility's own viewer window (the GoXLR tab shows the same page) and
-hides YouTube Music into its tray icon - turn on *Hide to tray on close*
-in YouTube Music's settings for the cleanest hide. You can then remove
-both from Windows startup and boot straight into Hellrider.
+Utility service if it is not running and closes the Utility's own viewer
+window (the GoXLR tab shows the same page). You can then remove it from
+Windows startup and boot straight into Hellrider.
 
 ## 8e. Your own Discord on the deck (optional)
 
@@ -274,5 +243,4 @@ say yes. The details are in
 - Discord input = `CABLE Output`, Krisp off.
 - Test tone moves Discord's meter.
 - Preview on, say a line as Zariel, preview off.
-- Phone UI loads.
 Roll initiative.

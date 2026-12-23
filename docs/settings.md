@@ -60,13 +60,12 @@ Per-voice crossfades, intensity, colours etc. are in `presets_user.json`.
 | `monitor` | `false` | | Hellrider plays the music into the headphones itself; YouTube Music is pinned to 100 % |
 | `monitor_db` | `0.0` | −40 … +6 | the *You hear* level in monitor mode |
 | `monitor_mute` | `false` | | mute for me only |
-| `token` | `null` | | the companion-server token; set by pairing, cleared by *Disconnect*; never accepted from `PUT /api/settings` |
-| `player` | `"builtin"` | `builtin` `desktop` | who plays YouTube Music: Hellrider itself, or the YouTube Music Desktop app. Needs a restart |
 
 
 Until v3.6 there were also `enabled`, `route` (`mic` / `bot`) and `gain_db`: the
 bot is now the only way to Discord, and its level is `discord.gain_db`. Old
-values in a settings file are ignored.
+values in a settings file are ignored. `token` and `player` (up to v4.2) are
+removed at the first start of v4.3.
 
 ## Discord bot (`discord`)
 
@@ -96,10 +95,8 @@ Utility. Needs a restart. See goxlr-native.md.
 | key | default | notes |
 |---|---|---|
 | `goxlr` | `true` | start `goxlr-daemon.exe` if it is not running |
-| `ytmusic` | `true` | start YouTube Music Desktop hidden (only when it plays the music) |
 | `close_goxlr_ui` | `true` | close the Utility's own viewer window when it appears |
-| `goxlr_path` | `null` | override the auto-detected `goxlr-daemon.exe` |
-| `ytmusic_path` | `null` | override the auto-detected `youtube-music-desktop-app.exe` (or `Update.exe`) |
+| `goxlr_path` | `null` | override the auto-detected `goxlr-daemon.exe`; only by hand, in this file: no page and no backup can set it |
 
 ## Window (`window`)
 
@@ -122,7 +119,7 @@ next start.
 | `hotkeys.bindings` | `[]` | `[{"combo": "<ctrl>+<alt>+1", "action": "preset:goblin"}]`; actions: `bypass`, `stop-all`, `preview:on\|off\|toggle`, `morph:toggle`, `preset:<id>`, `sound:<id>`, `scene:<id>` |
 | `autostart` | `false` | a logon task named Hellrider (or, where Windows refuses one, a shortcut in the Startup folder) that runs `tools\boot.pyw` through windowless Python: no console at boot |
 | `notify_corrections` | `true` | toast on a clock-correction storm (> 30/min, at most every 10 min) |
-| `port` | `8787` | HTTP port; `--port` overrides without persisting. Change the firewall rule too. |
+| `port` | `8787` | HTTP port; `--port` overrides without persisting. |
 
 ## Per-device preferences (browser `localStorage`, not in settings.json)
 
@@ -131,7 +128,7 @@ next start.
 | `hr.interactionMode` | `toggle` · `hold` |
 | `hr.theme` | `""` (Midnight) · `avernus` · `graphite` |
 | `hr.text` | `""` · `large` · `larger` |
-| `hr.tab` | `voices` · `sounds` · `scenes` (phone segment) |
+| `hr.tab` | `voices` · `sounds` · `scenes` (narrow window) |
 | `hr.scenesOpen` | `0` · `1` (desktop scenes column) |
 | `hr.app` | the open section tab |
 | `hr.settingsTab` | the open settings tab |

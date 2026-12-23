@@ -37,7 +37,7 @@ def test_lite_answers_instead_of_crashing_on_the_missing_parts(lite):
     assert call(lite, "GET", "/trigger/session/start")[0] == 404
     st, r = call(lite, "GET", "/api/music")
     assert st == 200 and r["ytm"] is None and r["bot"] is None
-    assert call(lite, "POST", "/api/music/pair")[0] == 503
+    assert call(lite, "POST", "/api/music/play-item", {"videoId": "x"})[0] == 503
     assert call(lite, "GET", "/api/launcher")[1] == {}
     st, txt = call(lite, "GET", "/api/trigger-map")
     assert "/trigger/bypass" in txt and "/trigger/preset/goblin" in txt      # voices still listed

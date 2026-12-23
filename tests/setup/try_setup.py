@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -32,8 +33,13 @@ def step(text):
     print(f"\n=== {text}", flush=True)
 
 
+def key():
+    f = HOME / "data" / "keys.json"                 # made at the first start
+    return {"X-Hellrider-Key": json.loads(f.read_text())["local"]} if f.exists() else {}
+
+
 def call(path, post=False):
-    req = urllib.request.Request(URL + path, data=b"" if post else None, method="POST" if post else "GET")
+    req = urllib.request.Request(URL + path, data=b"" if post else None, method="POST" if post else "GET", headers=key())
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.load(r)
 
@@ -146,8 +152,13 @@ def main():
     subprocess.Popen([exe])                       # the shortcut again: no second Hellrider
     time.sleep(5)
     assert pythons() == 1, pythons()
-    page = urllib.request.urlopen(URL, timeout=5).read()
-    assert b"Hellrider" in page
+    page = urllib.request.urlopen(urllib.request.Request(URL, headers=key()), timeout=5).read()
+    assert b"<title>Hellrider" in page and b"locked" not in page
+    try:
+        urllib.request.urlopen(URL, timeout=5)
+        raise SystemExit("FAILED: the page opens without a key")
+    except urllib.error.HTTPError as e:
+        assert e.code == 403, e.code
     window = HOME / "versions" / M["program"]["folder"] / "bin" / "HellriderWindow.exe"
     assert window.exists()
 
@@ -185,7 +196,7 @@ def main():
 
     step("start with Windows")
     req = urllib.request.Request(URL + "/api/settings", data=b'{"autostart": true}', method="PUT",
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", **key()})
     urllib.request.urlopen(req, timeout=60).read()
     wait("the logon task", 30, lambda: task().lower() == exe.lower())
     subprocess.run(["powershell", "-NoProfile", "-File", str(ROOT / "tools" / "stop.ps1"), "-Port", str(PORT), "-Root", str(HOME)])

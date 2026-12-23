@@ -10,6 +10,7 @@ API and browser tests; see tests/test_api.py and tests/test_ui.py.
 """
 
 import atexit
+import json
 import os
 import shutil
 import socket
@@ -17,6 +18,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -28,6 +31,34 @@ shutil.copy(paths.PRESETS_BUILTIN, _tmp / "presets_builtin.json")
 paths.use_data_dir(_tmp)
 paths.ensure_dirs()
 atexit.register(lambda: shutil.rmtree(_tmp, ignore_errors=True))
+
+
+# Hellrider answers nobody without a key (app/guard.py). These tests are one of
+# its helpers: urllib gets the key of every Hellrider started below.
+KEYS: dict[int, str] = {}
+
+
+class _Keyed(urllib.request.BaseHandler):
+    def http_request(self, req):
+        port = urllib.parse.urlsplit(req.full_url).port
+        if port in KEYS and not req.has_header("X-hellrider-key"):
+            req.add_unredirected_header("X-Hellrider-Key", KEYS[port])
+        return req
+
+
+urllib.request.install_opener(urllib.request.build_opener(_Keyed))
+
+
+def let_in(port: int, data: Path) -> None:
+    KEYS[port] = json.loads((data / "keys.json").read_text())["local"]
+
+
+def way_in(url: str) -> str:
+    """An address that lets a browser in, once."""
+    base = "http://" + urllib.parse.urlsplit(url).netloc
+    req = urllib.request.Request(base + "/api/ticket", data=b'{"page": ""}', headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return base + json.load(r)["url"]
 
 
 def free_port() -> int:
@@ -57,6 +88,7 @@ class SpawnedApp:
                                       "--port", str(self.port), "--data", str(self.data), *extra_args],
                                      cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         assert wait_port(self.port), "app did not start"
+        let_in(self.port, self.data)
         self.url = f"http://127.0.0.1:{self.port}"
 
     def stop(self):

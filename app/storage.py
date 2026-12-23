@@ -65,13 +65,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "enabled": False, "threshold_db": -45.0, "attack_ms": 5.0,
         "hold_ms": 120.0, "release_ms": 150.0, "floor_db": -80.0,
     },
-    "music": {                  # YouTube Music -> the music bot (engine/music.py, ytmusic.py)
+    "music": {                  # YouTube Music -> the music bot (engine/music.py, player.py)
         "device": "Game",
         "duck_enabled": True, "duck_db": -8.0, "duck_threshold_db": -42.0,
         "monitor": False, "monitor_db": 0.0, "monitor_mute": False,
-        "token": None,
-        "player": "builtin",    # builtin: Hellrider plays YouTube Music itself (player.py); desktop: YouTube Music
-                                # Desktop does (needs a restart)
     },
     "discord": {                # music bot (discordbot.py)
         "token": None, "enabled": False, "gain_db": 0.0,
@@ -82,8 +79,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "native": True,         # Hellrider runs the GoXLR itself; False: the GoXLR Utility does (needs a restart)
     },
     "launcher": {               # startup manager (launcher.py)
-        "goxlr": True, "ytmusic": True, "close_goxlr_ui": True,
-        "goxlr_path": None, "ytmusic_path": None,
+        "goxlr": True, "close_goxlr_ui": True,
+        "goxlr_path": None,
     },
     "hotkeys": {"enabled": False, "bindings": []},  # D54: off by default
     "autostart": False,
@@ -100,6 +97,16 @@ def _merge_defaults(data: dict, defaults: dict) -> dict:
         else:
             out[k] = v
     return out
+
+
+# up to 4.2 the YouTube Music Desktop app could play the music
+GONE = (("music", "token"), ("music", "player"), ("launcher", "ytmusic"), ("launcher", "ytmusic_path"))
+
+
+def drop_old(settings: dict) -> None:
+    for part, key in GONE:
+        if isinstance(settings.get(part), dict):
+            settings[part].pop(key, None)
 
 
 def read_settings(path: Path) -> dict[str, Any]:

@@ -96,10 +96,15 @@ def app():
 
 
 @pytest.fixture(scope="module")
-def plugin_url():
-    """The plugin folder over HTTP: a webview origin, like the deck's."""
+def plugin_url(app, tmp_path_factory):
+    """The plugin folder over HTTP: a webview origin, like the deck's. With the
+    key Hellrider writes beside it (app/deckplugin.py)."""
+    folder = tmp_path_factory.mktemp("deck") / "plugin"
+    shutil.copytree(PLUGIN, folder)
+    key = json.loads((app.data / "keys.json").read_text())["deck"]
+    (folder / "plugin" / "key.js").write_text(f"window.HELLRIDER_KEYS = {json.dumps({str(app.port): key})};")
     port = free_port()
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(PLUGIN))
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(folder))
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()

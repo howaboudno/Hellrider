@@ -84,9 +84,8 @@ def test_no_window_program(tmp_path):
 
 
 def test_listed_once_each_in_order(desk, monkeypatch):
-    monkeypatch.setattr(ytmusic.YTMusic, "_loop", lambda self: None)
     desk.plan(answer=ANSWER)
-    y = ytmusic.YTMusic(None, lambda t: None)
+    y = ytmusic.YTMusic()
     try:
         y.library = desk.library()
         y.followed = ytfollowed.Followed(desk.folder / "f.json")

@@ -71,23 +71,14 @@ itself**, off, and restart Hellrider.
 
 ## 7. Music from YouTube Music
 
-You need **YouTube Music Desktop App** from <https://ytmdesktop.app>.
-
-1. In it: Settings > Integrations > turn on **Companion server** and
-   **Enable companion authorization**.
-2. In Hellrider, on the **Music** tab: **Connect to YouTube Music**. A code appears;
-   press **Allow** in YouTube Music.
-3. In Hellrider's **Mixer** tab, set YouTube Music's *Plays to* to **Game
-   (GoXLR)**. Make sure nothing else plays to Game, or your players will hear
-   that too. Put real games on *System*.
-4. **gear > Music > Music from**: **Game**.
+Hellrider plays YouTube Music itself. **gear > Music > Sign in to YouTube
+Music**, once. It plays on the GoXLR's **Game** channel, so make sure nothing
+else plays to Game, or your players will hear that too. Put real games on
+*System*.
 
 Discord hears the music through a music bot of your own, next section. It
 dips while you talk. *You hear* and *Discord* in the player at the bottom are
 two separate volumes.
-
-To like songs and add them to your playlists from Hellrider: **gear > Music >
-Likes and playlists**. That takes about ten minutes, once.
 
 ## 8. The music bot: Discord hears the music
 
@@ -106,14 +97,13 @@ in a channel, Discord hears the music, and when it leaves, not. You need your
    channel. Discord hears the music while the bot is in a channel: *Join*
    there, or *Join my channel* on the player.
 
-Never show anyone the token. It is stored in `data\settings.json` and inside
-backups.
+Never show anyone the token. It is stored in `data\settings.json`; backups leave
+it out.
 
 ## 9. Make it yours
 
 - **gear > Theme**: the look and the colours.
-- **gear > System**: start with Windows, and a QR code that puts Hellrider on
-  your phone (same Wi-Fi).
+- **gear > System**: start with Windows.
 - **Session** tab (show it with the **⋯** button after the tabs): what *Start* and *End* should do, one action per line.
 - `docs\user-guide.md` explains every button, `docs\voice-editing.md` every
   voice.

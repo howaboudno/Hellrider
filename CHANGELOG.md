@@ -3,6 +3,26 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.3.0 — 2026-12-23 — Closed to everything but this PC (deck plugin 1.11.0)
+
+- **Hellrider answers this PC only.** Up to 4.2 anyone on the same network could
+  open it without a password if the firewall let them, and a website open in any
+  browser on this PC could press its buttons and run a session routine, which can
+  start programs. Now everything needs a key that only Hellrider's own window, the
+  deck and your button links have, and requests from websites are refused.
+- **The phone is switched off** until it has a protected way in. If an older
+  version opened Windows' firewall for it, **Settings > System > Security** closes
+  it again.
+- **Do this once:** update the Ulanzi keys (Settings > System > Ulanzi deck) and
+  restart UlanziDeck. Button links in other programs have to be copied again.
+- **The bot token is in no backup any more.** A restored backup is checked first,
+  and cannot change which programs Hellrider starts.
+- **Nothing goes out by itself** except to YouTube Music and, with the bot on,
+  Discord. Hellrider looks for a new version only when you press the button.
+- **Gone:** the Google Cloud setup for likes (the YouTube Music sign-in does it)
+  and playing through YouTube Music Desktop. An old Google key is handed back to
+  Google and deleted.
+
 ## v4.2.1 — 2026-12-22 — One Hellrider at a time
 
 - Clicking the icon again while Hellrider is still starting no longer starts a

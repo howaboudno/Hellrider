@@ -5,7 +5,7 @@
   "Icon": "assets/icons/plugin.png",
   "Category": "Hellrider",
   "CategoryIcon": "assets/icons/category.png",
-  "Version": "1.10.0",
+  "Version": "1.11.0",
   "UUID": "com.hellrider.ulanzideck.desk",
   "Type": "JavaScript",
   "CodePath": "plugin/app.html",

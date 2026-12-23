@@ -28,7 +28,6 @@ SOUNDS_JSON = DATA / "sounds.json"
 SETTINGS_JSON = DATA / "settings.json"
 SCENES_JSON = DATA / "scenes.json"
 SAMPLE_WAV = DATA / "dm_sample.wav"     # the user's recorded test line
-QR_PNG = DATA / "qr.png"
 LOG_FILE = LOGS / "hellrider.log"
 
 
@@ -51,7 +50,7 @@ def build() -> dict:
 def use_data_dir(root) -> None:
     """Re-point every data path at `root` (dev/test instances, --data)."""
     global DATA, SOUNDS_DIR, SOUNDS_ORIG_DIR, PRESETS_BUILTIN, PRESETS_USER
-    global SOUNDS_JSON, SETTINGS_JSON, SCENES_JSON, QR_PNG, LOGS, LOG_FILE, SAMPLE_WAV
+    global SOUNDS_JSON, SETTINGS_JSON, SCENES_JSON, LOGS, LOG_FILE, SAMPLE_WAV
     DATA = Path(root).resolve()
     LOGS = DATA / "logs"            # a dev instance must not write the real log
     LOG_FILE = LOGS / "hellrider.log"
@@ -63,7 +62,6 @@ def use_data_dir(root) -> None:
     SETTINGS_JSON = DATA / "settings.json"
     SCENES_JSON = DATA / "scenes.json"
     SAMPLE_WAV = DATA / "dm_sample.wav"
-    QR_PNG = DATA / "qr.png"
 
 
 def ensure_dirs() -> None:

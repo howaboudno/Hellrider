@@ -109,8 +109,8 @@ def _state() -> Path:
 
 
 class AppWindow:
-    def __init__(self, url: str, settings: dict, on_failed=None):
-        self.url = url
+    def __init__(self, url, settings: dict, on_failed=None):
+        self.url = url                  # fn() -> an address that lets the window in, once (guard.py)
         self.on_failed = on_failed      # no WebView2 runtime: fall back to the browser
         state = _state()
         if not state.exists():          # carry over where the old window was
@@ -120,7 +120,7 @@ class AppWindow:
             state.write_text("\n".join(lines) + "\n", encoding="ascii")
 
     def _args(self) -> list[str]:
-        return [str(EXE), "--url", self.url, "--state", str(_state()),
+        return [str(EXE), "--url", self.url(), "--state", str(_state()),
                 "--data", str(paths.DATA / "webview"), "--log", str(paths.LOGS / "window.log")]
 
     def _launch(self, extra: list[str]) -> None:

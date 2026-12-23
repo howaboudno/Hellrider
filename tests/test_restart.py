@@ -14,6 +14,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conftest import let_in  # noqa: E402
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 
@@ -35,7 +37,7 @@ def up(port, s=30):
     end = time.time() + s
     while time.time() < end:
         try:
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1)
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/app/version", timeout=1)
             return True
         except OSError:
             time.sleep(0.3)
@@ -51,6 +53,7 @@ def test_restart_comes_back_with_the_same_arguments(tmp_path):
     try:
         assert up(port)
         first = owner(port)
+        let_in(port, tmp_path)
         req = urllib.request.Request(f"http://127.0.0.1:{port}/api/app/restart", data=b"", method="POST")
         assert json.load(urllib.request.urlopen(req, timeout=5))["ok"]
         p.wait(20)

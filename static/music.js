@@ -1,8 +1,8 @@
 /* Music: the pop-out player (on every tab) and the Music page.
    Loaded before app.js and uses its helpers ($, el, api, toast, prefs, ...) -
    nothing in here runs before they exist. Player state comes as "music"
-   pushes; commands go to YouTube Music Desktop through Hellrider. Liking any
-   song and adding to playlists use the user's own account (app/ytaccount.py). */
+   pushes; commands go to Hellrider's own player (app/player.py). Liking any
+   song and adding to playlists work with the sign-in in that player. */
 "use strict";
 
 const stroke = d => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
@@ -66,7 +66,7 @@ function menuItem(svg, label, fn) {
 const music = { data: null, el: null, seeking: false, scrub: false, at: 0 };
 const mcmd = (command, data) => api("/api/music/cmd", "POST", data === undefined ? { command } : { command, data });
 const likes = new Map();                           // videoId -> liked, for songs that are not playing
-const account = () => (music.data && music.data.account) || { configured: false, connected: false };
+const account = () => (music.data && music.data.account) || { connected: false };
 const songOf = it => ({ videoId: it.videoId, title: it.title, artist: it.artist || it.subtitle || "", thumb: it.thumb || null });
 const nowSong = () => { const t = music.data && music.data.track; return t && t.id ? { videoId: t.id, title: t.title, artist: t.artist, thumb: t.thumb } : null; };
 
@@ -94,7 +94,7 @@ async function toggleLike(vid, anchor) {
   const r = await api("/api/music/like", "POST", { videoId: vid, like: on });
   if (r && r.ok) return;
   setLiked(vid, !on);
-  if (r && r.need === "account") askAccount(anchor, "Hellrider can like the song that is playing. For any other song it needs your Google account, once.");
+  if (r && r.need === "account") askAccount(anchor, "To like songs, sign in to YouTube Music once.");
 }
 function likeButton(vid) {
   const b = iconBtn("like-btn", "", "Like", () => toggleLike(b.dataset.vid, b));
@@ -108,23 +108,18 @@ async function loadLikes(ids) {
   if (r && r.liked) { for (const [k, v] of Object.entries(r.liked)) likes.set(k, v); paintLikes(); }
 }
 function askAccount(anchor, why) {
-  const go = el("button", "mini-pill primary", "Set it up"); go.onclick = () => { closePop(); openAccountSettings(); };
-  openPop(anchor, "Google account needed", el("div", "pop-title", "One step first"), el("div", "pop-text", why), go);
-}
-function openAccountSettings() {
-  prefs.set("hr.settingsTab", "music"); openSheet("settings");
-  const t0 = Date.now(), look = () => { const s = $("#account-section"); if (s) s.scrollIntoView({ block: "start" }); else if (Date.now() - t0 < 4000) setTimeout(look, 100); };
-  look();
+  const go = el("button", "mini-pill primary", "Sign in"); go.onclick = () => { closePop(); libraryConnect(); };
+  openPop(anchor, "Sign in first", el("div", "pop-title", "One step first"), el("div", "pop-text", why), go);
 }
 
 /* "Add to playlist": your playlists, or a new one */
 function openAddTo(anchor, song) {
-  if (!account().connected) { askAccount(anchor, "To add songs to your playlists, Hellrider needs your Google account, once."); return; }
+  if (!account().connected) { askAccount(anchor, "To add songs to your playlists, sign in to YouTube Music once."); return; }
   const list = el("div", "pop-list");
   const add = async body => {
     const r = await api("/api/music/playlist-add", "POST", { videoId: song.videoId, ...body });
     if (r && r.ok) toast(`Added to ${body.title || body.name}`);
-    else if (r && r.need === "account") toast("Sign in to Google first: gear > Music", "warning");
+    else if (r && r.need === "account") toast("Sign in to YouTube Music first: gear > Music", "warning");
   };
   for (const p of ((music.data && music.data.playlists) || []).filter(p => p.id !== "LM" && !p.followed)) {
     const b = el("button", "pop-item", ""); b.appendChild(el("span", "", (p.title || "").trim()));
@@ -139,8 +134,7 @@ function openAddTo(anchor, song) {
   openPop(anchor, `Add ${song.title || "this song"} to a playlist`, el("div", "pop-title", "Add to playlist"), list, form);
 }
 
-/* Other people's playlists. YouTube Music Desktop only tells Hellrider about
-   the ones you can edit, so the followed ones are kept here (app/ytfollowed.py). */
+/* Other people's playlists: those in your library, and those added by link (app/ytfollowed.py). */
 const bareId = id => String(id || "").replace(/^VL/, "");
 const knownPlaylist = id => ((music.data && music.data.playlists) || []).find(p => bareId(p.id) === bareId(id));
 const canFollow = id => /^[\w-]{10,}$/.test(bareId(id)) && !/^RD(?!CLAK)/.test(bareId(id)) && !knownPlaylist(id);
@@ -274,7 +268,7 @@ function buildPlayer(box) {
   vr.type = "range"; vr.min = 0; vr.max = 100; vr.step = 1; vr.title = "YouTube Music volume (what you hear) — Discord is compensated and does not change";
   vol.append(el("span", "", "You hear"), vr, vv);
   const vFill = () => vr.style.setProperty("--fill", `${(vr.value - vr.min) / (vr.max - vr.min) * 100}%`);
-  /* YouTube Music's companion server rate-limits commands: while dragging
+  /* Not every pixel is a command: while dragging
      send at most one every 900 ms, and always the final value on release */
   let volLast = 0, volTimer = null, volPending = null;
   const sendVol = v => { const mon = state.engine && state.engine.settings.music && state.engine.settings.music.monitor; if (mon) api("/api/settings", "PUT", { music: { monitor_db: v } }); else mcmd("setVolume", v); };
@@ -319,9 +313,9 @@ function renderMusic() {
   const box = $("#music"); if (!box) return;
   const d = music.data, ms = (state.engine && state.engine.settings.music) || {};
   const tap = state.engine && state.engine.music_tap;
-  const live = !!(d && d.connected && d.authed), pairing = !!(d && d.pairing && (d.pairing.active || d.pairing.error));
+  const live = !!(d && d.connected);
   // on every tab while YouTube Music is there; what to do about it when not, on the Music tab only
-  const show = !isLite() && (live || ((pairing || document.body.dataset.app === "music") && !!(d && (d.paired || d.connected || pairing))));
+  const show = !isLite() && (live || (document.body.dataset.app === "music" && !!d));
   box.classList.toggle("hidden", !show);
   if (!music.el) buildPlayer(box);           // once, then updated in place: a push must not rebuild a slider mid-drag
   const e = music.el, mini = live && playerMini();
@@ -332,12 +326,9 @@ function renderMusic() {
 
   // what needs saying
   const notes = []; let bad = false;
-  if (!d || !d.paired) notes.push("Not connected to YouTube Music.");
-  else if (!d.connected && d.source === "builtin") { notes.push(d.error || "YouTube Music is starting…"); bad = !!d.error; }
-  else if (!d.connected) { notes.push(d.error || "YouTube Music Desktop is not running."); bad = true; }
-  else if (!d.authed) { notes.push(d.error || "Not authorised — pair again in Settings → Music."); bad = true; }
+  if (!live) { notes.push((d && d.error) || "YouTube Music is starting…"); bad = !!(d && d.error); }
   if (live && d.notice) { notes.push(d.notice); bad = true; }
-  if (live && d.source === "builtin") {
+  if (live) {
     if (d.output && (d.output.state === "missing" || d.output.state === "error") && d.bot && d.bot.configured) { notes.push(`The music cannot play on “${d.output.wanted}” (${d.output.error}): Discord may hear nothing`); bad = true; }
     else if (!d.signed_in) notes.push("Not signed in to YouTube Music: adverts play, and your playlists are missing (Settings → Music)");
   }
@@ -363,14 +354,10 @@ function renderMusic() {
     else { notes.push(bot.error || `Discord bot: ${bot.status}`); bad = true; }
   }
   e.note.textContent = "";
-  e.note.classList.toggle("err", pairing ? !!d.pairing.error : bad);
-  e.note.classList.toggle("hidden", !pairing && (!notes.length || (mini && !bad)));
-  if (pairing) {
-    if (d.pairing.code) e.note.append(el("span", "", "Click Allow in YouTube Music for code"), el("span", "mu-code", d.pairing.code));
-    else e.note.append(el("span", "", d.pairing.error || "Asking YouTube Music…"));
-  } else if (notes.length) e.note.append(el("span", "", notes.join("  ·  ")));
+  e.note.classList.toggle("err", bad);
+  e.note.classList.toggle("hidden", !notes.length || (mini && !bad));
+  if (notes.length) e.note.append(el("span", "", notes.join("  ·  ")));
   paintBotButton();
-  if ((!d || !d.paired) && !(d && d.pairing && d.pairing.active)) { const b = el("button", "mini-pill primary", "Connect to YouTube Music"); b.onclick = async () => { const r = await api("/api/music/pair", "POST"); if (r && r.ok) toast("Now click Allow in YouTube Music", "warning", 9000); }; e.note.appendChild(b); }
 
   e.row.classList.toggle("hidden", !live);
   syncPlayerHeight();
@@ -521,7 +508,6 @@ function shelf(title, items, note) {
 }
 function drawHome(box) {
   const d = music.data || {};
-  if (!d.paired) { box.appendChild(el("div", "set-note", "Connect YouTube Music (Settings → Music) to see your playlists.")); }
   const h = mpage.home || {};
   for (const s of [shelf("Listen again", h.listen_again || [], "what you play most"), shelf("Mixes for you", h.mixes || [], "from the artists you play most")]) if (s) box.appendChild(s);
   const grid = (pls, subtitle) => {
@@ -544,14 +530,14 @@ function drawHome(box) {
     const ref = el("button", "mini-pill", "Refresh"); ref.onclick = async () => { await api("/api/music/playlists/refresh", "POST"); toast("Playlists refreshed"); }; head.appendChild(ref);
     box.append(head, grid(own, "your playlist"));
   }
-  if (d.paired) {
+  if (music.data) {
     const head = el("div", "mu-head"), add = el("button", "mini-pill", "Add"); add.id = "mu-follow"; add.onclick = () => openFollow(add);
     const lib = d.library || {}, acts = el("div", "mu-acts");
     if (!lib.signed_in) { const b = el("button", "mini-pill primary", lib.busy === "signin" ? "Signing in on the PC…" : "Sign in to show them"); b.id = "mu-signin"; b.disabled = !!lib.busy; b.onclick = libraryConnect; acts.appendChild(b); }
     acts.appendChild(add);
     head.append(el("h3", "", "Followed playlists"), acts); box.appendChild(head);
     if (lib.error) box.appendChild(el("div", "set-note warn", lib.error));
-    box.appendChild(followed.length ? grid(followed, "followed playlist") : el("div", "set-note", lib.signed_in ? "You have no playlists by other people in your YouTube Music library." : (d.source === "builtin" ? "" : "YouTube Music Desktop does not pass on playlists by other people. ") + "Sign in once to show the ones in your library, or add one by its link."));
+    box.appendChild(followed.length ? grid(followed, "followed playlist") : el("div", "set-note", lib.signed_in ? "You have no playlists by other people in your YouTube Music library." : "Sign in once to show the ones in your library, or add one by its link."));
   }
   const head = el("div", "mu-head"); head.append(el("h3", "", "Recently played")); box.appendChild(head);
   const recent = mpage.recent.map(x => ({ type: "song", title: x.title, subtitle: x.artist, thumb: x.thumb, videoId: x.id }));
@@ -601,7 +587,7 @@ async function openItem(it) {
     if (!d.ok) {
       const priv = d.reason === "private";
       box.appendChild(el("div", "set-note", priv ? "This playlist is private, so Hellrider can play it but not list its songs." : d.reason || "Could not open this."));
-      if (priv && !account().connected) { const b = el("button", "mini-pill", "Sign in to see private playlists"); b.onclick = openAccountSettings; box.appendChild(b); }
+      if (priv && !account().connected) { const b = el("button", "mini-pill", "Sign in to see private playlists"); b.onclick = libraryConnect; box.appendChild(b); }
       return;
     }
     if (d.tracks.length) box.appendChild(listOf(d.tracks, { from: d.playlistId }));
@@ -621,7 +607,7 @@ async function renderMusicPage(full, trackChanged) {
     if (r && r.recent) mpage.recent = r.recent;
     if (h && h.listen_again) mpage.home = h;
   }
-  const home = JSON.stringify([d.paired, d.playlists, d.library && [d.library.signed_in, d.library.busy === "signin", d.library.error], mpage.recent.slice(0, 3).map(x => x.id), (mpage.home.listen_again || []).map(x => x.videoId), (mpage.home.mixes || []).map(x => x.videoId)]);
+  const home = JSON.stringify([!!music.data, d.playlists, d.library && [d.library.signed_in, d.library.busy === "signin", d.library.error], mpage.recent.slice(0, 3).map(x => x.id), (mpage.home.listen_again || []).map(x => x.videoId), (mpage.home.mixes || []).map(x => x.videoId)]);
   if (!mpage.views.length && home !== mpage.sig.home) { mpage.sig.home = home; const at = browse().scrollTop; drawView(); browse().scrollTop = at; }
   const items = (d.queue && d.queue.items) || [];
   const sig = JSON.stringify(items.map(i => [i.videoId, i.selected, i.title]));
@@ -665,7 +651,7 @@ async function libraryConnect() {
   if (r && r.ok) toast("Sign in to Google in the window that opens on the PC", "warning", 9000);
 }
 function settingsLibrary(section) {
-  const sec = section("Followed playlists"), lib = (music.data && music.data.library) || {};
+  const sec = section("Your YouTube Music"), lib = (music.data && music.data.library) || {};
   const acts = el("div", "ed-actions");
   if (lib.error) sec.appendChild(el("div", "set-note warn", lib.error));
   if (lib.signed_in) {
@@ -675,7 +661,7 @@ function settingsLibrary(section) {
     const out = el("button", "mini-pill", "Sign out"); out.onclick = async () => { const r = await api("/api/music/library/disconnect", "POST"); if (r && r.ok) toast("Signed out of YouTube Music"); renderSettings(); };
     acts.append(now, out);
   } else {
-    sec.appendChild(el("div", "set-note", "Sign in to YouTube Music once to show the playlists by other people that you saved. The sign-in stays on this PC."));
+    sec.appendChild(el("div", "set-note", "Sign in to YouTube Music once: no adverts, your playlists and the ones you follow, and liking and adding songs. The sign-in stays on this PC."));
     const b = el("button", "mini-pill primary", "Sign in to YouTube Music"); b.onclick = libraryConnect; acts.appendChild(b);
   }
   sec.appendChild(acts);
@@ -683,13 +669,7 @@ function settingsLibrary(section) {
 
 /* ---------------------------------------------------------------- settings: who plays */
 
-function settingsPlayer(sec, mu, md) {
-  const own = md.source === "builtin", want = mu.player || "builtin";
-  const sel = document.createElement("select"); sel.id = "music-player";
-  for (const [v, t] of [["builtin", "Hellrider itself"], ["desktop", "the YouTube Music Desktop app"]]) { const o = el("option", "", t); o.value = v; o.selected = v === want; sel.appendChild(o); }
-  sel.onchange = async () => { await api("/api/settings", "PUT", { music: { player: sel.value } }); wantRestart("app"); };
-  sec.appendChild(field("YouTube Music is played by", sel));
-  if (!own) return;
+function settingsPlayer(sec, md) {
   const out = md.output || {};
   sec.appendChild(el("div", "set-note" + (md.connected ? "" : " warn"), md.connected ? (md.signed_in ? "Ready, signed in." : "Ready, but not signed in: YouTube Music then plays advertisements and does not know your playlists.") : (md.error || "Starting…")));
   if (out.state === "missing" || out.state === "error") sec.appendChild(el("div", "set-note warn", `It cannot play on “${out.wanted}”: ${out.error}. It uses Windows’ default device meanwhile.`));
@@ -705,47 +685,4 @@ function settingsPlayer(sec, mu, md) {
   const show = el("button", "mini-pill", "Show its window"); show.onclick = () => api("/api/music/player/show", "POST");
   const again = el("button", "mini-pill", "Start it again"); again.onclick = async () => { toast("Starting the player again"); await api("/api/music/player/restart", "POST"); renderSettings(); };
   acts.append(chk, show, again); sec.append(acts, res);
-}
-
-/* ---------------------------------------------------------------- settings: the Google account */
-
-function settingsAccount(section) {
-  const sec = section("Likes and playlists"); sec.id = "account-section";
-  const a = account();
-  if (a.by === "page") { sec.appendChild(el("div", "set-note", "Works with your YouTube Music sign-in above. You can like any song and add it to your playlists.")); return; }
-  if (a.connected) {
-    sec.appendChild(el("div", "set-note", "Signed in to Google. You can like any song and add it to your playlists."));
-    const out = el("button", "mini-pill", "Sign out"); out.onclick = async () => { await api("/api/music/account/disconnect", "POST"); toast("Signed out of Google"); renderSettings(); };
-    const acts = el("div", "ed-actions"); acts.appendChild(out); sec.appendChild(acts);
-    return;
-  }
-  if (a.error) sec.appendChild(el("div", "set-note warn", a.error));
-  sec.appendChild(el("div", "set-note", "To like any song and add songs to playlists, Hellrider needs your Google account. It is free and takes about ten minutes, once."));
-  const signIn = async () => { const r = await api("/api/music/account/connect", "POST"); if (r && r.ok) toast("Finish signing in, in the browser on the PC", "warning", 12000); };
-  if (a.configured) {
-    const acts = el("div", "ed-actions"), b = el("button", "mini-pill primary", "Sign in with Google"); b.onclick = signIn; acts.appendChild(b); sec.appendChild(acts);
-  }
-  const how = el("details", "acc-how"); how.open = !a.configured;
-  how.appendChild(el("summary", "", a.configured ? "Set it up again" : "How to set it up"));
-  const ol = el("ol");
-  const step = (...parts) => { const li = el("li"); li.append(...parts); ol.appendChild(li); };
-  const link = (text, href) => { const x = el("a", "", text); x.href = href; x.target = "_blank"; x.rel = "noopener"; return x; };
-  const b = t => el("b", "", t);
-  step("Open ", link("Google Cloud", "https://console.cloud.google.com/projectcreate"), " with the account you use for YouTube Music. Name the project ", b("Hellrider"), " and press ", b("Create"), ".");
-  step("Open ", link("YouTube Data API v3", "https://console.cloud.google.com/apis/library/youtube.googleapis.com"), " and press ", b("Enable"), ".");
-  step("Open ", link("Google Auth Platform", "https://console.cloud.google.com/auth/overview"), ", press ", b("Get started"), ": name Hellrider, your own email, audience ", b("External"), ".");
-  step("Under ", link("Audience", "https://console.cloud.google.com/auth/audience"), " press ", b("Publish app"), ". Otherwise Google signs you out every week.");
-  step("Under ", link("Clients", "https://console.cloud.google.com/auth/clients"), " press ", b("Create client"), ", type ", b("Desktop app"), ". Copy the client ID and the secret into the boxes below.");
-  step("Press ", b("Save and sign in"), ". Google warns that it has not verified the app: that is because it is your own. Choose ", b("Advanced"), ", then ", b("Go to Hellrider"), ".");
-  how.appendChild(ol);
-  const id = document.createElement("input"); id.type = "text"; id.autocomplete = "off"; id.spellcheck = false; id.placeholder = "….apps.googleusercontent.com";
-  const se = document.createElement("input"); se.type = "password"; se.autocomplete = "off"; se.placeholder = "GOCSPX-…";
-  how.append(field("Client ID", id), field("Client secret", se));
-  const save = el("button", "mini-pill primary", "Save and sign in");
-  save.onclick = async () => {
-    const r = await api("/api/music/account", "PUT", { client_id: id.value, client_secret: se.value });
-    if (r && r.ok) { se.value = ""; await signIn(); }
-  };
-  const acts = el("div", "ed-actions"); acts.appendChild(save); how.appendChild(acts);
-  sec.appendChild(how);
 }

@@ -112,6 +112,12 @@ async function api(path, method = "GET", body = null) {
   }
 }
 
+/* A page for the browser, which has no key: an address that works once. */
+async function openOnce(page) {
+  const r = await api("/api/ticket", "POST", { page });
+  if (r && r.ok) window.open(r.url, "_blank");
+}
+
 function toast(msg, kind = "ok", ms = 5000, undoToken = null) {
   const box = $("#toasts");
   while (box.children.length >= 3) box.firstChild.remove();     // never more than three on screen
@@ -210,6 +216,7 @@ function connectWS() {
     else if (m.t === "mixer") onMixer(m.data);
   };
   ws.onclose = () => {
+    if (state.wsOk) fetch("/api/state").then(r => { if (r.status === 403) location.reload(); }, () => {});   // new keys: this page is out
     state.wsOk = false;
     document.body.classList.add("offline");
     $("#offline").classList.remove("hidden");
@@ -307,7 +314,7 @@ function updateTop() {
   updateHears(s);
   const svc = (name, st, title) => { const it = document.querySelector(`#health .h-item[data-svc="${name}"]`); if (!it) return; it.classList.remove("ok", "warn", "bad"); if (st) it.classList.add(st); it.title = title; };
   const gxs = s.goxlr || {}; svc("goxlr", gxs.connected ? "ok" : "warn", gxs.connected ? `GoXLR${gxs.native ? "" : " Utility"} connected · fader ${gxs.percent ?? "?"} %` : gxs.error || "GoXLR not connected");
-  const md = music.data || {}; svc("ytm", md.connected && md.authed ? "ok" : md.paired ? "warn" : "", md.connected && md.authed ? "YouTube Music connected" : "YouTube Music not connected");
+  const md = music.data || {}; svc("ytm", md.connected ? "ok" : music.data ? "warn" : "", md.connected ? "YouTube Music connected" : "YouTube Music not connected");
   const bt = md.bot || {}; svc("bot", bt.status === "joined" ? "ok" : bt.status === "online" ? "warn" : bt.status === "error" ? "bad" : "", bt.status === "joined" ? `bot in ${bt.joined.channel}` : `bot ${bt.status || "off"}`);
   for (const [role, info] of Object.entries(s.devices || {})) {
     const it = document.querySelector(`#health .h-item[data-role="${role}"]`); if (!it) continue;
@@ -1472,23 +1479,8 @@ async function settingsMusic(c, section) {
 
   /* YouTube Music */
   const musec = section("YouTube Music");
-  settingsPlayer(musec, mu, md);
-  if (md.source !== "builtin") {
-  musec.appendChild(el("div", "set-note", md.paired ? (md.connected && md.authed ? "Paired and connected." : (md.error || "Paired, but YouTube Music is not reachable.")) : "Not paired yet."));
-  const pact = el("div", "ed-actions");
-  if (!md.paired) {
-    const pair = el("button", "mini-pill primary", "Connect to YouTube Music");
-    pair.onclick = async () => { const r = await api("/api/music/pair", "POST"); if (r && r.ok) toast("Now click Allow in YouTube Music (the code is shown at the bottom)", "warning", 9000); closeSheets(); };
-    pact.appendChild(pair);
-  } else {
-    const forget = el("button", "mini-pill", "Disconnect"); forget.onclick = async () => { await api("/api/music/forget", "POST"); toast("Disconnected from YouTube Music"); renderSettings(); };
-    pact.appendChild(forget);
-  }
-  musec.appendChild(pact);
-  if (!md.paired) musec.appendChild(el("div", "set-note", "One-time: in YouTube Music → Settings → Integrations turn on Companion Server and “Enable companion authorization”, press Connect here, then Allow in YouTube Music."));
-  }
+  settingsPlayer(musec, md);
   settingsLibrary(section);
-  settingsAccount(section);
 
   /* the music bot: the way the music reaches Discord */
   const bsec = section("Music bot");
@@ -1564,7 +1556,7 @@ async function settingsMusic(c, section) {
   const tap = state.engine.music_tap || {};
   df.appendChild(el("div", "set-note" + (tap.state === "running" || tap.state === "off" ? "" : " warn"), tap.state === "running" ? `capturing ${tap.device}` : tap.state === "off" ? "picked up as soon as the bot joins a channel" : (tap.error || tap.state)));
   fsec.appendChild(df);
-  fsec.appendChild(el("div", "set-note", md.source === "builtin" ? "Hellrider plays YouTube Music on this channel by itself. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider." : "Set YouTube Music’s output to this channel in the Mixer tab. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider."));
+  fsec.appendChild(el("div", "set-note", "Hellrider plays YouTube Music on this channel by itself. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider."));
 
   /* ducking */
   const dsec = section("Ducking");
@@ -1644,7 +1636,7 @@ function settingsTheme(c, section) {
   if (!isLite()) { const vsec = section("Tabs"); vsec.append(...appSwitches()); vsec.appendChild(el("div", "set-note", "Music, Mixer and GoXLR are always shown. These two are for game night.")); }
   const tsec = section("Text size");
   tsec.appendChild(radioRow([["", "Normal"], ["large", "Large"], ["larger", "Larger"]], prefs.get("hr.text", ""), v => { prefs.set("hr.text", v); applyTextSize(); syncTopbarHeight(); renderSettings(); }));
-  tsec.appendChild(el("div", "set-note", "All of this is for this device only: the window, a phone and a browser each keep their own."));
+  tsec.appendChild(el("div", "set-note", "All of this is for this window only: Hellrider’s own window and a browser each keep their own."));
 }
 
 function settingsControls(c, section) {
@@ -1761,29 +1753,23 @@ function settingsSystem(c, section) {
     restoreIn.value = "";
   };
   bact.append(dl, rs, restoreIn); bsec.appendChild(bact);
-  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip. Restoring replaces the current library."));
+  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip, but not the bot token. Restoring replaces the current library. Only restore a backup you made yourself: the session routines in it can start programs."));
 
   /* system */
   const ssec = section("System");
   const auRow = el("div", "set-row"); auRow.appendChild(el("label", "", "Start with Windows"));
   auRow.appendChild(makeSwitch(s.autostart, v => api("/api/settings", "PUT", { autostart: v }))); ssec.appendChild(auRow);
-  /* startup manager (full edition only: the GoXLR service and YouTube Music) */
-  if (!isLite()) {
+  /* a full-size GoXLR needs the Utility's service */
+  if (!isLite() && !(state.engine.goxlr || {}).native) {
   const la = state.engine.launcher || {}, lc = (la.cfg || s.launcher || {});
-  const lsec2 = section("Helpers at startup");
-  if (!(state.engine.goxlr || {}).native) {
+  const lsec2 = section("GoXLR Utility");
   const l1 = el("div", "set-row"); l1.appendChild(el("label", "", "Start the GoXLR Utility service if it is not running"));
   l1.appendChild(makeSwitch(lc.goxlr !== false, v => api("/api/settings", "PUT", { launcher: { goxlr: v } }))); lsec2.appendChild(l1);
   const l2 = el("div", "set-row"); l2.appendChild(el("label", "", "Close the Utility’s own window (Hellrider shows it in the GoXLR tab)"));
   l2.appendChild(makeSwitch(lc.close_goxlr_ui !== false, v => api("/api/settings", "PUT", { launcher: { close_goxlr_ui: v } }))); lsec2.appendChild(l2);
-  }
-  if (!la.own_player) {
-  const l3 = el("div", "set-row"); l3.appendChild(el("label", "", "Start YouTube Music hidden in its tray icon"));
-  l3.appendChild(makeSwitch(lc.ytmusic !== false, v => api("/api/settings", "PUT", { launcher: { ytmusic: v } }))); lsec2.appendChild(l3);
-  }
-  const lact = el("div", "ed-actions"); const lnow = el("button", "mini-pill", "Start helpers now"); lnow.onclick = async () => { await api("/api/launcher/start", "POST"); toast("Starting helpers…"); setTimeout(renderSettings, 4000); }; lact.appendChild(lnow); lsec2.appendChild(lact);
+  const lact = el("div", "ed-actions"); const lnow = el("button", "mini-pill", "Start it now"); lnow.onclick = async () => { await api("/api/launcher/start", "POST"); toast("Starting the GoXLR Utility…"); setTimeout(renderSettings, 4000); }; lact.appendChild(lnow); lsec2.appendChild(lact);
   const rep = la.report || {};
-  lsec2.appendChild(el("div", "set-note", `${(state.engine.goxlr || {}).native ? "" : `GoXLR service: ${la.goxlr_running ? "running" : "not running"}${rep.goxlr ? " (" + rep.goxlr + ")" : ""} · `}YouTube Music: ${la.ytmusic_running ? "running" : "not running"}${rep.ytmusic ? " (" + rep.ytmusic + ")" : ""}. Paths: ${la.goxlr_path || "?"} · ${la.ytmusic_path || "?"}. With these on you can remove both from Windows startup; YouTube Music hides cleanly if its own “Hide to tray on close” is on.`));
+  lsec2.appendChild(el("div", "set-note", `${la.goxlr_running ? "Running" : "Not running"}${rep.goxlr ? " (" + rep.goxlr + ")" : ""}. Path: ${la.goxlr_path || "?"}. With this on you can take it out of Windows’ startup.`));
   }
 
   const ncRow = el("div", "set-row"); ncRow.appendChild(el("label", "", "Warn about clock-correction storms"));
@@ -1793,20 +1779,32 @@ function settingsSystem(c, section) {
   const tt = el("button", "mini-pill primary", "Test tone → Discord"); tt.onclick = () => { api("/api/test-tone", "POST"); toast("Sent 1 s of pink noise to Discord"); };
   const rst = el("button", "mini-pill", "Restart engine"); rst.title = "Reopen the audio devices"; rst.onclick = () => { api("/api/engine/restart", "POST"); toast("Restarting the engine…", "warning"); };
   const rapp = el("button", "mini-pill", "Restart Hellrider"); rapp.title = "Quit everything — window, bot, audio — and start again"; rapp.onclick = restartApp;
-  const tm = el("button", "mini-pill", "Stream Deck URLs"); tm.onclick = () => window.open("/api/trigger-map", "_blank");
+  const tm = el("button", "mini-pill", "Button links"); tm.title = "An address for everything a button can do"; tm.onclick = () => openOnce("/api/trigger-map");
   const dg = el("button", "mini-pill", "Diagnostics & log"); dg.onclick = () => { closeSheets(); openSheet("diag"); };
   sact.append(tt, rst, rapp, tm, dg); ssec.appendChild(sact);
   ssec.appendChild(el("div", "set-note", "Hellrider runs in the background — there is no window to close by accident. Quit it from the tray icon next to the clock; the Hellrider shortcut starts it again."));
 
-  /* phone */
-  const qsec = section("Phone");
-  const qr = el("div", "qr-box");
-  const img = document.createElement("img"); img.src = "/qr.png"; img.alt = "QR code that opens this page on your phone";
-  qr.appendChild(img);
-  const lan = (state.engine.urls && state.engine.urls.lan) || "";
-  if (lan) qr.appendChild(el("div", "qr-url num", lan));
-  qr.appendChild(el("div", "qr-url", "Same Wi-Fi, then “Add to Home Screen”. The same address is the base for Stream Deck URLs."));
-  qsec.appendChild(qr);
+  settingsSecurity(section);
+}
+
+/* Who can reach Hellrider (app/guard.py) */
+function settingsSecurity(section) {
+  const sec = section("Security"); sec.id = "security-section";
+  sec.appendChild(el("div", "set-note", "Hellrider answers this PC only, and only its own window, your deck and your button links. Phones are switched off for now."));
+  const acts = el("div", "ed-actions"), fire = el("div");
+  const renew = el("button", "mini-pill", "Make new keys"); renew.title = "Shuts out every other window and every button link made before";
+  renew.onclick = async () => {
+    if (!confirm("Make new keys? Every button link you copied before stops working. The Ulanzi deck gets its new key by itself.")) return;
+    const r = await api("/api/security/new-keys", "POST"); if (r && r.ok) toast("New keys made. Old button links no longer work.");
+  };
+  acts.appendChild(renew); sec.append(acts, fire);
+  api("/api/security").then(r => {
+    if (!r || !r.firewall_rule) return;
+    fire.appendChild(el("div", "set-note", "An older version opened Windows’ firewall for the phone. Nothing uses that any more."));
+    const b = el("button", "mini-pill primary", "Close it"), a = el("div", "ed-actions");
+    b.onclick = async () => { b.disabled = true; const x = await api("/api/security/close-firewall", "POST"); b.disabled = false; if (x && x.ok) { fire.textContent = ""; toast("The firewall is closed again"); } };
+    a.appendChild(b); fire.appendChild(a);
+  });
 }
 
 /* ---------------------------------------------------------------- diagnostics */
@@ -1848,7 +1846,7 @@ function renderDiag() {
   const ss = el("div", "set-section"); ss.appendChild(el("h3", "", "This session"));
   const sbox = el("div", "logbox session", "loading…"); ss.appendChild(sbox);
   const sact = el("div", "ed-actions");
-  const sfull = el("button", "mini-pill", "Open full session log"); sfull.onclick = () => window.open("/logs/session.log", "_blank");
+  const sfull = el("button", "mini-pill", "Open full session log"); sfull.onclick = () => openOnce("/logs/session.log");
   sact.append(sfull); ss.appendChild(sact);
   ss.appendChild(el("div", "set-note", "Every voice, sound and scene you fired, with the time — for “which voice was the innkeeper?”"));
   body.appendChild(ss);
@@ -1861,7 +1859,7 @@ function renderDiag() {
   const ls = el("div", "set-section"); ls.appendChild(el("h3", "", "Recent log"));
   const box = el("div", "logbox", "loading…"); ls.appendChild(box);
   const lact = el("div", "ed-actions");
-  const full = el("button", "mini-pill primary", "Open full log"); full.onclick = () => window.open("/logs/hellrider.log", "_blank");
+  const full = el("button", "mini-pill primary", "Open full log"); full.onclick = () => openOnce("/logs/hellrider.log");
   const dlog = document.createElement("a"); dlog.className = "mini-pill"; dlog.href = "/logs/hellrider.log?download=1"; dlog.textContent = "Download log";
   const cp = el("button", "mini-pill", "Copy recent"); cp.onclick = () => { navigator.clipboard?.writeText(box.textContent).then(() => toast("Recent log copied"), () => toast("Copy failed", "error")); };
   lact.append(full, dlog, cp); ls.appendChild(lact);
@@ -2270,6 +2268,7 @@ function init() {
 
   api("/api/state").then(s => { if (s) onState(s); });
   connectWS();
+  api("/api/deck").then(d => { if (d && d.installed && d.installed !== d.version) toast("Your Ulanzi keys need an update before they work with this Hellrider: gear > System > Ulanzi deck.", "warning", 20000); });
 }
 
 init();

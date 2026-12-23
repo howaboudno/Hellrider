@@ -1,14 +1,17 @@
 """app/shell/player.js in a real browser, on the stand-in for YouTube Music
 (tests/fake_ytm). The real site: tests/setup/try_player.py, on GitHub."""
 
+import functools
+import http.server
 import json
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_ui import BROWSER, app_url, cdp  # noqa: E402,F401
+from test_ui import BROWSER, cdp  # noqa: E402,F401
 
 pytestmark = pytest.mark.skipif(BROWSER is None, reason="no Chromium browser installed")
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,11 +19,23 @@ SCRIPT = (ROOT / "app" / "shell" / "player.js").read_text(encoding="utf-8")
 SITE = (ROOT / "tests" / "fake_ytm" / "index.html").read_text(encoding="utf-8")
 
 
-def run(cdp, app_url, body, signed_in=True):
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    """An empty page of its own: Hellrider's pages forbid scripts put into them."""
+    folder = tmp_path_factory.mktemp("site")
+    (folder / "index.html").write_text("<!doctype html><meta charset=utf-8><body></body>")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(folder)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+
+
+def run(cdp, site, body, signed_in=True):
     """`body`: async code with go(cmd, data) -> the reply, and now() -> the last state."""
     html = SITE[SITE.index("<ytmusic-app>"):SITE.index("<script>")]
-    site = SITE[SITE.index("<script>") + 8:SITE.rindex("</script>")]
-    return cdp.run(app_url + "/", """(async () => {
+    code = SITE[SITE.index("<script>") + 8:SITE.rindex("</script>")]
+    cdp.inside.add(site + "/")
+    return cdp.run(site + "/", """(async () => {
       localStorage.setItem('fakeSignedIn', %s ? '1' : '0'); localStorage.setItem('fakeSeconds', '20');
       document.body.innerHTML = %s; window.__hellriderTest = true;
       const said = []; let hear;
@@ -36,11 +51,11 @@ def run(cdp, app_url, body, signed_in=True):
       const titles = () => now().player.queue.items.map(x => x.title.split(' ')[0]);
       await rest(400);
       %s
-    })()""" % (json.dumps(signed_in), json.dumps(html), json.dumps(signed_in), site, SCRIPT, body))
+    })()""" % (json.dumps(signed_in), json.dumps(html), json.dumps(signed_in), code, SCRIPT, body))
 
 
-def test_plays_and_every_button(cdp, app_url):  # noqa: F811
-    out = run(cdp, app_url, """
+def test_plays_and_every_button(cdp, site):  # noqa: F811
+    out = run(cdp, site, """
       const ready = said.filter(x => x.ready).length, empty = now().video;
       await go('setVolume', 0);
       await go('changeVideo', { playlistId: 'VLPLown' });
@@ -67,8 +82,8 @@ def test_plays_and_every_button(cdp, app_url):  # noqa: F811
     assert out["b"]["volume"] == 30 and out["b"]["muted"] and 4.5 < out["b"]["videoProgress"] < 8
 
 
-def test_likes_and_playlists_with_the_sign_in(cdp, app_url):  # noqa: F811
-    out = run(cdp, app_url, """
+def test_likes_and_playlists_with_the_sign_in(cdp, site):  # noqa: F811
+    out = run(cdp, site, """
       await go('setVolume', 0); await go('changeVideo', { videoId: 's1' });
       const before = now().video.likeStatus; await go('toggleLike'); const liked = now().video.likeStatus; await go('toggleLike'); const back = now().video.likeStatus;
       await go('rate', { videoId: 's3', like: true });
@@ -82,8 +97,8 @@ def test_likes_and_playlists_with_the_sign_in(cdp, app_url):  # noqa: F811
     assert [t["title"] for t in out["own"]] == ["First song", "Second song", "Third song", "Fourth song"]
 
 
-def test_says_what_it_cannot_do(cdp, app_url):  # noqa: F811
-    out = run(cdp, app_url, """
+def test_says_what_it_cannot_do(cdp, site):  # noqa: F811
+    out = run(cdp, site, """
       const like = await go('toggleLike'); await go('setVolume', 0); await go('changeVideo', { videoId: 's1' });
       const like2 = await go('toggleLike'), odd = await go('constructor'), bad = await go('playQueueIndex', 99);
       __fake.broken = 'music/get_queue'; const down = await go('queueAdd', { videoId: 's2', index: 1 });

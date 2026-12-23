@@ -126,8 +126,7 @@ ported (no effects, no sampler, no encoders on a Mini).
    "Go back to the old Hellrider.bat", undoes it; the old build's folder is
    never changed. TC-Helicon's own app was already switched off in Windows.
    Because the task runs so early: the GoXLR is opened before anything else,
-   the bot waits for the network, the phone address is filled in when there
-   is one, and sound devices that were late are looked for again.
+   the bot waits for the network, and sound devices that were late are looked for again.
 
 ## Faders out of step (measured 2026-12-10, firmware 1.3.1.50)
 

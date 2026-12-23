@@ -61,11 +61,6 @@ def close_hwnd(hwnd: int) -> bool:
     return True
 
 
-def hide_hwnd(hwnd: int) -> None:
-    import ctypes
-    ctypes.windll.user32.ShowWindow(hwnd, 0)       # SW_HIDE
-
-
 def default_browser() -> list[str] | None:
     """The user's default http handler as [exe, new-window-flag], or None if
     it isn't a browser we know how to ask for a new window."""

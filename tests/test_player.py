@@ -1,5 +1,5 @@
 """app/player.py with a stand-in for the window program: starting, falling
-over, hanging, and standing in for YouTube Music Desktop."""
+over, hanging, and starting again."""
 
 import json
 import sys
@@ -150,13 +150,13 @@ def test_no_webview2_says_what_to_do(desk):
     desk.plan(code=2)
     p = desk.player(start=False)
     p.start()
-    assert until(lambda: p.status == "failed") and "WebView2" in p.error and "Desktop" in p.error
+    assert until(lambda: p.status == "failed") and "WebView2" in p.error
 
 
-def test_stands_in_for_the_desktop_app(desk, tmp_path):
+def test_what_the_rest_of_hellrider_sees_of_it(desk, tmp_path):
     m = desk.music(resume_file=str(tmp_path / "resume.json"))
     s = m.snapshot()
-    assert s["source"] == "builtin" and s["paired"] and s["authed"] and s["connected"] and s["track"] is None
+    assert s["source"] == "builtin" and s["connected"] and s["track"] is None
     assert m.play("PLx") is None and until(lambda: m.snapshot()["player"]["playing"])
     assert m.snapshot()["playlistId"] == "PLx" and m.command("next") == "No next song"
     m.pin_volume = 100                                      # monitor mode: put back by itself
@@ -179,27 +179,16 @@ def test_a_play_that_does_not_take_gets_its_second_push(desk, monkeypatch):
 
 
 def test_likes_and_playlists_need_only_the_sign_in(desk):
-    class Google:
-        def snapshot(self):
-            return {"configured": False, "connected": False, "error": ""}
-
-        def configure(self, a, b):
-            return "asked Google"
-
-        def rate(self, *a):
-            raise RuntimeError("google")
-
     desk.plan(signedIn=True)
     m = desk.music()
-    a = m.account = P.PageAccount(m, Google())
-    assert a.snapshot()["connected"] and m.snapshot()["account"]["by"] == "page"
+    a = m.account = P.PageAccount(m)
+    assert a.snapshot()["connected"] and m.snapshot()["account"] == {"connected": True}
     assert a.liked(["a", "b"]) == {"a": True, "b": False} and a.create("x") == "PLnew"
     a.add("PLnew", "a"); a.rate("a", True)
-    assert a.configure("", "") == "asked Google"
     assert m.snapshot()["playlists"][0]["id"] == "LM"
     m.signed_in = False
     assert not a.snapshot()["connected"]
-    with pytest.raises(RuntimeError, match="google"):
+    with pytest.raises(RuntimeError, match="Sign in to YouTube Music"):
         a.rate("a", True)
 
 

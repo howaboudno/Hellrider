@@ -1,6 +1,6 @@
 # Hellrider — the voice editing manual
 
-Everything here is doable from the PC or the phone, mid-session, while
+Everything here is doable mid-session, while
 talking. You cannot break anything: every built-in voice has **Reset to
 default**, and if an experiment ever crashed the audio engine, your voice
 falls back to dry automatically.
@@ -37,7 +37,7 @@ anyone hearing the experiments. In `live` mode they hear what you hear.
 - **Reset to default** — built-in voices only; returns the *sound* to factory
   values. Your name and colour are kept — they aren't DSP settings.
 - **Delete** — custom voices only, and it asks twice. Built-ins can't be deleted.
-- Edits are **shared**: save on the PC and the phone sees it instantly, and
+- Edits are **shared**: every open window sees a save instantly, and
   vice versa. (Only the tap-vs-hold setting is per-device.)
 
 ### The live controls (added 16 Sep)
@@ -59,7 +59,7 @@ anyone hearing the experiments. In `live` mode they hear what you hear.
 - **Latency** (next to the meters) is the delay this app adds, mic to Discord.
   Settings → Audio → Latency has three profiles: Low latency (about 20–40 ms; takes the
   mic and the cable exclusively), Balanced, and Safe (troubleshooting only).
-- **Scenes** (button in the soundboard header, or S; a third tab on the phone):
+- **Scenes** (button in the soundboard header, or S; a third tab in a narrow window):
   one tap sets a voice *and* fires up to eight sounds. "Dragon lair" = Dragon
   voice + roar. Each scene has its own colour, icon and crossfade.
 - **Keyboard**, on the PC: 1–9 for your favourite voices in order, Space for
@@ -104,9 +104,8 @@ anyone hearing the experiments. In `live` mode they hear what you hear.
   System. The last tab you used is remembered per device.
 - **v2.0 sections** across the top: Hellrider · Music · GoXLR · Mixer ·
   Session (see `docs/setup.md` §8d).
-- **Music** (top of every tab): YouTube Music Desktop, controlled from
-  here and sent to Discord ducked under your voice - through the mic feed
-  or, for stereo at full bitrate, through a Discord bot. Setup in
+- **Music** (top of every tab): played by Hellrider
+  itself and sent to Discord in stereo by the music bot, ducked under your voice. Setup in
   `docs/setup.md` §8b/§8c; "You hear" and Discord's level are independent.
 
 ### Naming and colouring
@@ -118,8 +117,7 @@ anyone hearing the experiments. In `live` mode they hear what you hear.
 - **Order**: ▲ ▼ buttons at the bottom of every editor, or drag a row on the
   PC. Dropping a voice onto another voice also moves it into that group; a
   clip dropped onto another clip takes its category.
-- **Group and category headings** rename too: hover the heading (it's always
-  visible on the phone) and hit the pencil. Renaming a sound category moves
+- **Group and category headings** rename too: hover the heading and hit the pencil. Renaming a sound category moves
   every clip in it.
 - Colour starts out functional — voices are the blue family (general fantasy
   azure, Avernus indigo), the soundboard is ember, preview and settings are

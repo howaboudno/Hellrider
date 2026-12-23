@@ -77,9 +77,9 @@ def secrets() -> list[str]:
         walk(json.loads((ROOT / "data" / "settings.json").read_text(encoding="utf-8")))
     except (OSError, ValueError):
         pass
-    try:                                                # the Google sign-in (app/ytaccount.py)
-        walk(json.loads((ROOT / "data" / "google.json").read_text(encoding="utf-8")))
-    except (OSError, ValueError):
+    try:
+        found += json.loads((ROOT / "data" / "keys.json").read_text(encoding="utf-8")).values()
+    except (OSError, ValueError, AttributeError):
         pass
     return found
 

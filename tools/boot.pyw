@@ -49,10 +49,18 @@ def running(p: int) -> bool:
         return False
 
 
+def key() -> str:
+    """Lets this in at the Hellrider that runs from here (app/guard.py)."""
+    try:
+        return str(json.loads((HOME / "data" / "keys.json").read_text(encoding="utf-8")).get("local") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def ask(p: int, path: str, post: bool = False) -> dict:
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{p}{path}", data=b"" if post else None,
-                                     method="POST" if post else "GET")
+                                     method="POST" if post else "GET", headers={"X-Hellrider-Key": key()})
         with urllib.request.urlopen(req, timeout=3) as r:
             d = json.load(r)
             return d if isinstance(d, dict) else {}

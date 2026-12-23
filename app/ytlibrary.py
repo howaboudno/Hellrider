@@ -1,7 +1,7 @@
 """The user's YouTube Music library: the playlists they saved, other people's too.
 
-Neither YouTube Music Desktop's companion server nor Google's official API
-passes those on; only YouTube Music's own web page has them. So Hellrider's
+Google's official API does not pass those on; only YouTube Music's own web page
+has them. So Hellrider's
 window program opens that page (app/shell: HellriderWindow.exe --library), the
 user signs in to Google in it once, and from then on it is opened unseen for a
 few seconds now and then to read the list (app/shell/library.js).

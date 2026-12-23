@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import paths
 
-NOT_MOVED = re.compile(r"(presets_builtin\.json|qr\.png|restart\.json|window\.state|logon-task-before\.xml|"
+NOT_MOVED = re.compile(r"(presets_builtin\.json|qr\.png|keys\.json|google\.json|restart\.json|window\.state|logon-task-before\.xml|"
                        r"update-result\.json|(webview|ytmusic|before-update|update-download|logs|switchover)(/.*)?|"
                        r".*\.tmp|.*\.corrupt-.*)\Z", re.I)
 

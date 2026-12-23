@@ -3,7 +3,7 @@
 Open the diagnostics panel first (tap the status dot, top-left, or Settings →
 **Diagnostics & log**). It shows device states, underruns, drift corrections,
 DSP cost per block, and the recent log. **Open full log** shows the whole log
-in a new tab (also on the phone), **Download log** saves it, and the file
+in a new tab, once per press, **Download log** saves it, and the file
 itself is `logs\hellrider.log`. The app has no console window — it runs in the
 background and the log is where all of its output goes.
 
@@ -13,7 +13,7 @@ Every open Hellrider tab is a live client. Since 2026-09-19 a tab that is
 not on screen stops the meter stream and paints nothing, and `run.bat` no
 longer opens another window when a tab from before the restart is still
 there — but a dozen tabs left over from earlier sessions still cost a
-little each. Keep one tab (or the phone) and close the rest.
+little each. Keep one and close the rest.
 
 ## "Everyone stopped hearing me" / the app is gone
 
@@ -84,16 +84,29 @@ above it. The lamp beside the IN meter is green while the gate is open.
 Discord's Krisp is still on, or Discord input sensitivity is auto. Turn both
 off (setup.md §6).
 
-## Phone can't connect
+## "This page is locked"
 
-- Same network? Guest Wi-Fi and mobile data cannot reach the PC.
-- Firewall rule present? Run once as administrator:
-  `netsh advfirewall firewall add rule name="Hellrider" dir=in action=allow protocol=TCP localport=8787 profile=private`
-- Windows treats the Wi-Fi as a *Public* network? Set it to Private
-  (Settings → Network → your network → Network profile), or add the rule
-  with `profile=any`.
-- The QR encodes the PC's current LAN IP. If your router reassigned it,
-  restart Hellrider and re-scan (or give the PC a DHCP reservation).
+Hellrider lets in its own window, the Ulanzi deck and the button links you
+copied from it, and nothing else. Typing `http://127.0.0.1:8787` into a browser
+therefore shows a locked page: use the shortcut or tray → **Open UI**. If
+Hellrider's own window shows it, choose tray → **Quit** and start Hellrider
+again.
+
+## The deck keys or button links stopped working
+
+- **Ulanzi**: Settings → System → **Ulanzi deck** → update the keys, then quit
+  UlanziDeck from its tray icon and start it again. Version 1.11 of the keys is
+  the first that brings Hellrider's key along.
+- **Links in another program** (Stream Deck, AutoHotkey): copy them again from
+  Settings → System → **Button links**. A link has to end in `k=…`.
+- After **Make new keys** (Settings → System → Security) every link you copied
+  before is dead. That is what the button is for.
+- A deck on *another* PC cannot reach Hellrider any more.
+
+## The phone no longer opens Hellrider
+
+Right: since v4.3 Hellrider answers this PC only. Phones come back later, over a
+protected connection.
 
 ## GoXLR unplugged / driver restarted mid-session
 
@@ -134,8 +147,7 @@ in that voice's editor if you'd rather have a hard cut.
 
 The browser is running an old copy of the app's script against a new
 stylesheet. The server now forbids caching the UI, so this cannot recur after
-a restart; if you ever see it anyway, press **Ctrl+F5** on the PC, or close and
-reopen the home-screen app on the phone.
+a restart; if you ever see it anyway, press **Ctrl+F5**.
 
 ## Music: Discord hears no music
 
@@ -145,43 +157,13 @@ it captures but the level never moves, YouTube Music is not playing to
 that channel: Windows → Sound → Volume mixer → YouTube Music → Output.
 The strip's Discord level is separate from what you hear.
 
-## Music: play does nothing until I click in YouTube Music
-
-Fixed in v2.16. The real cause: with *Continue where you left off* **and**
-*...paused* both on (YouTube Music -> Settings -> Playback), YouTube Music
-Desktop opens its player in a mode that refuses every play until somebody
-clicks inside its window - it shows a "Start playback" bubble on its play
-button. Nothing sent from outside counts as that click.
-
-Hellrider therefore turns *Continue where you left off* **off** at its start
-(it logs `turned off "continue where you left off"`). YouTube Music then
-opens on its home page with nothing loaded, and the first play from the deck
-or the app starts the last song you played - Hellrider remembers it in
-`data\ytm_resume.json`. It starts from the beginning of that song, as before.
-
-If you turn the setting back on in YouTube Music, Hellrider turns it off
-again at its next start. The change counts from YouTube Music's next start,
-so right after updating, restart both (or just reboot).
-
-v2.15's safety net stays: a play that has not started after 3 seconds gets a
-pause and a play (`did not take ... - pause, then play` in
-`logs\hellrider.log`).
-
 ## Music: Hellrider's own player
 
 Settings > Music > **Check the player** goes through its parts one by one; a
 ✗ names what YouTube changed or what is missing. **Start it again** gives it
 a fresh start, **Show its window** shows the page itself. If a change by
-YouTube breaks it, set *YouTube Music is played by* to the YouTube Music
-Desktop app until an update repairs it. Its log lines are in
+YouTube breaks it, an update of Hellrider has to repair it. Its log lines are in
 `logs\hellrider.log` (`player`) and `logs\window.log`.
-
-## Music: "Not connected" / "no longer authorised" (YouTube Music Desktop)
-
-YouTube Music Desktop must be running with Companion Server on (its
-Settings → Integrations). "No longer authorised" means the app forgot
-Hellrider - press Connect again (turn on "Enable companion authorization"
-first, click Allow when the code appears).
 
 ## Music bot: "rejected the bot token" / "Server Members Intent"
 

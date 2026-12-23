@@ -1,4 +1,5 @@
-"""The Update button: looks for a newer Hellrider on GitHub and installs it.
+"""The Update button: looks for a newer Hellrider on GitHub, when asked to, and
+installs it. Nothing looks by itself.
 
 Only a Hellrider that came from Hellrider-Setup.exe updates itself. It lives in
 
@@ -29,6 +30,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -37,8 +39,7 @@ from . import VERSION, paths, storage
 
 log = logging.getLogger("update")
 
-FIRST_CHECK_S = 45           # well after the GoXLR, the engine and the window
-EVERY_S = 12 * 3600
+HOSTS = (".github.com", ".githubusercontent.com")
 RESULT = "update-result.json"
 RESULT_WAIT_S = 120
 _SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\Z")
@@ -54,7 +55,13 @@ def _open(url: str, timeout: float = 20.0):
         raise UpdateError("The update has an address Hellrider does not trust.")
     req = urllib.request.Request(url, headers={"User-Agent": "Hellrider", "Accept": "application/octet-stream"
                                                if "/releases/assets/" in url else "application/vnd.github+json"})
-    return urllib.request.urlopen(req, timeout=timeout)
+    r = urllib.request.urlopen(req, timeout=timeout)
+    u = urllib.parse.urlsplit(r.geturl())                 # GitHub passes a download on to another of its own
+    if not (u.scheme == "https" and ("." + (u.hostname or "")).endswith(HOSTS)) \
+            and not (api and r.geturl().startswith(api)):
+        r.close()
+        raise UpdateError("The update has an address Hellrider does not trust.")
+    return r
 
 
 def pick(releases: list, channel: str) -> dict | None:
@@ -139,23 +146,16 @@ class Updater:
     def start(self):
         if self.supported:
             threading.Thread(target=self._await_result, name="update-result", daemon=True).start()
-            threading.Thread(target=self._watch, name="update-check", daemon=True).start()
 
     def stop(self):
         self._stop.set()
-
-    def _watch(self):
-        wait = FIRST_CHECK_S
-        while not self._stop.wait(wait):
-            self.check(quiet=True)
-            wait = EVERY_S
 
     def _api(self) -> str:
         base = os.environ.get("HELLRIDER_UPDATE_API") or "https://api.github.com"
         return f"{base}/repos/{self.build['repo']}/releases"
 
-    def check(self, quiet: bool = False) -> dict:
-        """Ask GitHub. quiet: the timer; being offline is then not worth a word."""
+    def check(self) -> dict:
+        """Ask GitHub."""
         if not self.supported:
             return self.snapshot()
         with self._lock:
@@ -171,7 +171,7 @@ class Updater:
                 self.error = str(e)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log.info("update check: %s", e)
-                self.error = "" if quiet else "Could not reach GitHub to look for an update."
+                self.error = "Could not reach GitHub to look for an update."
             self._set(status="idle")
         return self.snapshot()
 

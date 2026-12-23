@@ -1,9 +1,37 @@
 # Hellrider — HTTP and WebSocket API
 
 Everything the UI does goes through this API, so anything else can drive
-Hellrider the same way: `curl`, a Stream Deck, Companion, AutoHotkey, a
-script. Base URL `http://127.0.0.1:8787` on the PC, `http://<pc-ip>:8787`
-on the LAN. **No authentication** — keep the port on your own network.
+Hellrider the same way: `curl`, a Stream Deck, AutoHotkey, a script. Base URL
+`http://127.0.0.1:8787`, on this PC only.
+
+## Who gets in
+
+Every request needs a key (`app/guard.py`). They are in `data\keys.json`, made at
+the first start, and *Settings > System > Security > Make new keys* replaces them.
+
+| key | sent as | may |
+|---|---|---|
+| `local` | header `X-Hellrider-Key` | everything; for your own scripts and Hellrider's own programs |
+| `ui` | cookie `hellrider` (HttpOnly, SameSite=Strict) | everything, from Hellrider's own page only |
+| `deck` | `?k=` in the address | GET `/trigger/*`, `/api/presets`, `/api/sounds`, `/api/scenes`, `/api/music/playlists`, `/api/music/art`, and `/ws` |
+
+```
+curl -H "X-Hellrider-Key: <local>" http://127.0.0.1:8787/api/state
+curl "http://127.0.0.1:8787/trigger/morph/on?k=<deck>"
+```
+
+A request is refused with `403` without a key or when a website sent it, with
+`421` when it was meant for another address than `127.0.0.1` or `localhost`, with
+`413` above 1 MB (512 MB for sounds, 2 GB for a restore) and with `411` without a
+length. Only `GET /api/app/version` needs no key: the updater asks it.
+
+| call | does |
+|---|---|
+| `GET /enter?t=` | a ticket that works once, within ten minutes: gives a window its cookie. Hellrider makes one for its own window and for tray → *Open UI* |
+| `POST /api/ticket` `{page}` | the address of a log, the button links or the backup, to be opened once in a browser: `{ok, url}` |
+| `GET /api/security` | `{firewall_rule}`: whether an older version's rule is still there |
+| `POST /api/security/new-keys` | replaces all three keys and closes every open connection |
+| `POST /api/security/close-firewall` | removes the old rule (Windows asks for an administrator) |
 
 Conventions:
 
@@ -50,17 +78,17 @@ gate_learning
 music_tap      {state, error, device, level, duck_db, drops, underruns, route, comp_db, source_volume, source_muted, bot_underruns, bot_drops}
 goxlr          {connected, error, serial, enabled, fader_channel, fader, fader_value, fader_muted, percent, device, profile, mic_profile, gate, compressor, faders}
 routine        {running, name, steps: [{line, status: running|ok|failed, detail}]}
-launcher       {cfg, report, goxlr_running, ytmusic_running, goxlr_path, ytmusic_path}
+launcher       {cfg, report, goxlr_running, goxlr_path}
 sample         {recording, seconds}
 diagnostics    {block, underruns{broadcast,monitor,input}, drift{drops,dups,last_minute}, fill{...}, cpu_ms_per_block, cpu_budget_ms, callback_errors, hard_errors}
 clients        {total, local}
-urls           {lan: "http://<pc-ip>:<port>", local: "http://127.0.0.1:<port>", port}
+urls           {local: "http://127.0.0.1:<port>", port}
 edition        "full" | "lite"
 ```
 
 In the **Lite** edition `routine`, `launcher` and `goxlr` are absent (or
-null), `/api/music` answers with `ytm: null, bot: null`, the routine and
-pairing endpoints answer 503, and `/api/trigger-map` lists no music or
+null), `/api/music` answers with `ytm: null, bot: null`, the routine
+endpoints answer 503, and `/api/trigger-map` lists no music or
 session URLs. Everything else — voices, sounds, scenes, settings, the
 mixer, the logs — is identical.
 
@@ -104,10 +132,8 @@ start its playlist. 404 unknown.
 | call | body / query | does |
 |---|---|---|
 | `GET /api/music` | — | `{ytm: <YouTube Music snapshot>, tap: <music_tap>, bot: <bot snapshot>, settings: settings.music}` |
-| `POST /api/music/pair` | — | start pairing; the code appears in `ytm.pairing` (503 if the client is not running) |
-| `POST /api/music/forget` | — | drop the token |
 | `POST /api/music/cmd` | `{command, data?}` | one of `playPause play pause next previous setVolume mute unmute seekTo shuffle repeatMode playQueueIndex toggleLike toggleDislike volumeUp volumeDown` (400 otherwise; 409 with YouTube Music's message) |
-| `POST /api/music/player/check` · `show` · `restart` | — | Hellrider's own player: test its parts, show its window, start it again (409 when YouTube Music Desktop plays) |
+| `POST /api/music/player/check` · `show` · `restart` | — | Hellrider's own player: test its parts, show its window, start it again |
 | `POST /api/music/play` | `{playlistId?, videoId?}` | play a playlist and/or a song |
 | `POST /api/music/play-item` | `{videoId?, playlistId?, browseId?, radio?}` | play a search result: a song, a playlist, an album (`browseId` → its audio playlist), or a radio from a song |
 | `GET /api/music/search` | `q, type=songs\|albums\|artists\|playlists\|videos, limit≤40` | `{results: [{type, title, subtitle, thumb, videoId, playlistId, browseId, duration}], error}` |
@@ -117,19 +143,15 @@ start its playlist. 404 unknown.
 | `POST /api/music/library/connect` / `disconnect` | — | the YouTube Music sign-in that shows saved playlists by other people: opens a window on the PC (409 if it is open) / signs out and deletes the sign-in |
 | `POST /api/music/playlists/follow` | `{text}` (one or more playlist links) or `{playlistId}` | put other people's playlists on Hellrider's list; `{ok, added, have, failed, left}`, 400 no playlist in it, 409 not shown by YouTube Music |
 | `POST /api/music/playlists/unfollow` | `{playlistId}` | take one off again (YouTube Music itself is not touched); 404 unknown |
-| `GET /api/music/art` | — | the current track's cover, fetched by Hellrider so a deck key can draw it on a canvas without tainting it; `Access-Control-Allow-Origin: *`, 404 when nothing is playing |
+| `GET /api/music/art` | — | the current track's cover, fetched by Hellrider so a deck key can draw it; 404 when nothing is playing |
 | `GET /api/music/devices` | — | `{devices: [{index, name, rate}]}` — playback devices a loopback can tap |
 | `GET /api/music/open` | `type=album\|artist\|playlist, id` | `{ok, title, subtitle, thumb, playlistId, mixId?, tracks, albums}`, or `{ok: false, reason}` (`private`: a playlist only its owner can see) |
 | `POST /api/music/queue` | `{op: "next"\|"end", videoId\|playlistId\|browseId}` or `{op: "remove", index}` | into / out of the queue |
-| `POST /api/music/like` | `{videoId, like}` | the song that plays through YouTube Music Desktop, any other through the account; 409 `{need: "account"}` without one |
-| `POST /api/music/liked` | `{ids}` | `{liked: {videoId: bool}}`, empty without an account |
+| `POST /api/music/like` | `{videoId, like}` | like a song; 409 without a sign-in |
+| `POST /api/music/liked` | `{ids}` | `{liked: {videoId: bool}}`, empty without a sign-in |
 | `POST /api/music/playlist-add` | `{videoId, playlistId}` or `{videoId, title}` | add to a playlist, or to a new private one |
-| `PUT /api/music/account` | `{client_id, client_secret}` | the user's own Google OAuth client |
-| `POST /api/music/account/connect` / `disconnect` | — | sign in (opens the browser on the PC) / out |
-| `GET /oauth/google` | — | where Google sends that browser back |
 
-YouTube Music snapshot: `connected, paired, authed, error, pairing{active,
-code, error}, track{title, artist, album, id, duration, thumb, like},
+YouTube Music snapshot: `connected, error, account{connected}, track{title, artist, album, id, duration, thumb, like},
 player{playing, state, progress, volume, muted, repeat, ad}, queue{index,
 items[{i, title, author, duration, videoId, selected}]}, playlists[{id,
 title, thumb, followed?, saved?}]` (`followed`: someone else's, from
@@ -181,7 +203,7 @@ Progress is in `state.routine` (pushed over the socket).
 |---|---|
 | `GET /api/launcher` | the launcher snapshot (cached 5 s) |
 | `POST /api/launcher/start` | run the helpers now |
-| `GET /api/goxlr/ui` | `{url, connected}` — where *this* client can reach the GoXLR Utility's web UI (LAN address for a phone) |
+| `GET /api/goxlr/ui` | `{url, connected}` — the GoXLR Utility's web UI |
 
 ## Engine
 
@@ -249,10 +271,10 @@ block_size, safe_mode, exclusive                                          -> eng
 crossfade_ms, morph_ms, preview_mode, notify_corrections, autostart
 gains: {broadcast_voice?, broadcast_sounds?, monitor_voice?, monitor_sounds?}
 gate: {enabled?, threshold_db?, attack_ms?, hold_ms?, release_ms?, floor_db?}
-music: {device?, duck_enabled?, duck_db?, duck_threshold_db?, monitor?, monitor_db?, monitor_mute?}   (token is ignored: pairing sets it)
+music: {device?, duck_enabled?, duck_db?, duck_threshold_db?, monitor?, monitor_db?, monitor_mute?}
 discord: {token?, enabled?, gain_db?, follow_user_id?, channel_id?, bitrate_kbps?}
 goxlr: {enabled?, fader_channel?, sync_volume?, sync_mute?}
-launcher: {goxlr?, ytmusic?, close_goxlr_ui?, goxlr_path?, ytmusic_path?}
+launcher: {goxlr?, close_goxlr_ui?}
 hotkeys: {enabled?, bindings?: [{combo, action}]}                        400 on a bad binding
 ```
 
@@ -263,9 +285,10 @@ Answer: `{ok, restarting}`.
 `GET /api/backup` — a zip download (`hellrider-backup-<stamp>.zip`) of
 `presets_user.json`, `sounds.json`, `settings.json`, `scenes.json`,
 `routines.json`, `mixer.json`, `music_recent.json`, `dm_sample.wav` and
-the sounds folder.
+the sounds folder. The bot token and the keys are not in it.
 `POST /api/restore` — multipart with the zip; `{ok, files, restarting}`
-(400 if it is not a Hellrider backup).
+(400 if it is not a Hellrider backup, or a damaged one: everything is checked
+before anything is replaced). This PC keeps its own bot token and program paths.
 
 ## Triggers
 
@@ -342,10 +365,8 @@ into the channel you are in.
 scene. A `hold/up` for a voice that something else has since replaced does
 nothing. Both take `?fade=ms`.
 
-Every `/trigger/...` answer, and the `GET /api/presets`, `/api/sounds` and
-`/api/scenes` listings, carry `Access-Control-Allow-Origin: *` — a deck
-plugin or a page on the LAN is a different origin and otherwise could not
-read the answer. No other endpoint does.
+An answer to the deck key carries `Access-Control-Allow-Origin: *`, because a deck
+plugin is a different origin and could not read it otherwise. No other answer does.
 
 ## Logs and misc
 
@@ -355,7 +376,6 @@ read the answer. No other endpoint does.
 | `GET /logs/hellrider.log[?download=1][&tail_kb=N]` | the log file as text |
 | `GET /api/session?n=200` | `{events: [{t, kind, label, detail}]}` — this session's voice/sound/scene events (≤ 1000) |
 | `GET /logs/session.log` | the session log file |
-| `GET /qr.png` | the phone QR |
 | `GET /` | the UI (`Cache-Control: no-cache`; assets are versioned by mtime) |
 | `/static/*` | assets |
 

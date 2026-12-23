@@ -10,6 +10,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import guard, paths
+
 log = logging.getLogger("single")
 WAIT_S = 60.0
 _held = []                      # kept until this program ends, however it ends
@@ -47,7 +49,8 @@ class _Lock:
 def _ask(port: int, path: str, post: bool = False) -> dict | None:
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b"" if post else None,
-                                     method="POST" if post else "GET")
+                                     method="POST" if post else "GET",
+                                     headers={guard.HEADER: guard.read_key(paths.DATA, "local")})
         with urllib.request.urlopen(req, timeout=2) as r:
             return json.load(r)
     except (OSError, ValueError):

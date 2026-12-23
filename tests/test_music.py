@@ -41,9 +41,9 @@ def run(t, n_blocks, voice_level):
 
 
 def test_clean_defaults_and_clamps():
-    c = clean({"gain_db": 99, "duck_db": 5, "device": "  Game ", "token": "", "enabled": True, "route": "mic"})
-    assert c["duck_db"] == 0.0 and c["device"] == "Game" and c["token"] is None
-    assert not {"gain_db", "enabled", "route"} & set(c)       # v3.6: the bot is the only way to Discord
+    c = clean({"gain_db": 99, "duck_db": 5, "device": "  Game ", "token": "old", "player": "desktop", "enabled": True, "route": "mic"})
+    assert c["duck_db"] == 0.0 and c["device"] == "Game"
+    assert not {"gain_db", "enabled", "route", "token", "player"} & set(c)       # v3.6: the bot is the only way to Discord
 
 
 def test_the_tap_is_wanted_while_the_bot_streams_or_the_headphones_play():

@@ -1,8 +1,6 @@
 """Playlists of other people that you follow, kept by Hellrider itself.
 
-YouTube Music Desktop's companion server fills its /playlists from the
-"add to playlist" menu, which only has the playlists you can edit. Google's
-YouTube Data API leaves the followed ones out as well. So they are added here
+The library has the ones you saved (app/ytlibrary.py). Others are added here
 by link, from a search, or while one plays, and kept in
 data/playlists_followed.json. YTMusic.snapshot() puts them after your own
 playlists, so everything that lists playlists (Music tab, scenes, routines,

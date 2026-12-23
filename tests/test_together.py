@@ -20,7 +20,7 @@ import psutil
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from conftest import ROOT, free_port, wait_port  # noqa: E402
+from conftest import ROOT, free_port, let_in, wait_port  # noqa: E402
 
 GOXLR_PORT = 14564
 STATUS = {"mixers": {"S1": {"hardware": {"device_type": "Mini"},
@@ -81,6 +81,7 @@ class App:
                                      env={**os.environ, "HELLRIDER_NO_AUDIO": "1", **env}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.url = f"http://127.0.0.1:{self.port}"
         assert wait_port(self.port), "app did not start"
+        let_in(self.port, self.data)
         if wait:
             assert self.until(lambda y: y["connected"], 60), self.music()
 
@@ -244,25 +245,5 @@ def test_a_key_right_after_the_start_waits():
     try:
         assert a.ask("/trigger/playlist/PLown") == (200, "OK")
         assert a.plays("s1", 30)
-    finally:
-        a.stop()
-
-
-def test_back_to_the_desktop_app_and_here_again():
-    a = App()
-    try:
-        a.ask("/api/settings", {"music": {"player": "desktop"}}, "PUT")
-        a.until(lambda y: False, 2.0)                       # settings are saved a moment later
-        a.stop(wipe=False)
-        a.start(wait=False)
-        y = a.music()
-        assert y["source"] == "desktop" and not y["paired"]
-        assert a.ask("/api/music/player/check", {})[0] == 409
-        assert not any("--player" in k.cmdline() or "fake_player" in " ".join(k.cmdline()) for k in psutil.Process(a.proc.pid).children())
-        a.ask("/api/settings", {"music": {"player": "builtin"}}, "PUT")
-        a.until(lambda y: False, 2.0)
-        a.stop(wipe=False)
-        a.start()
-        assert a.music()["source"] == "builtin"
     finally:
         a.stop()

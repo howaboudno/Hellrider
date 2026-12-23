@@ -7,8 +7,7 @@
           {state: {...}}           whenever something changed
           {ready: true}            once, when the page can take orders
 
-   `state` has the shape YouTube Music Desktop's companion server gives, so the
-   rest of Hellrider does not care which of the two plays (app/ytmusic.py).
+   `state` has the shape app/ytmusic.py reads.
 
    What this leans on, all of it the page's own:
      #movie_player   the YouTube player (play, pause, seek, volume, times)

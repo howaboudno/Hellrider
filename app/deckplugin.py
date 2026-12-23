@@ -32,12 +32,45 @@ def _version(folder: Path) -> str | None:
         return None
 
 
+def _key_file() -> Path | None:
+    where = _plugins()
+    return where / NAME / "plugin" / "key.js" if where and (where / NAME / "plugin").is_dir() else None
+
+
+def _keys(f: Path | None) -> dict:
+    """What key.js says: the port of each Hellrider here, and its key."""
+    try:
+        d = json.loads(f.read_text(encoding="utf-8").split("=", 1)[1].strip().rstrip(";"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError, IndexError, AttributeError):
+        return {}
+
+
+def has_key(key: str) -> bool:
+    return key in _keys(_key_file()).values()
+
+
+def give_key(key: str, port: int) -> None:
+    """Lets the keys on the deck in (app/guard.py). The plugin reads this file
+    when it starts and whenever it is refused, so a new key needs no restart."""
+    f = _key_file()
+    if f is None or _keys(f).get(str(port)) == key:
+        return
+    try:
+        tmp = f.with_name("key.js.tmp")
+        tmp.write_text(f"window.HELLRIDER_KEYS = {json.dumps({**_keys(f), str(port): key})};\n", encoding="utf-8")
+        os.replace(tmp, f)
+        log.info("the deck has its key")
+    except OSError as e:
+        log.warning("the deck did not get its key: %s", e)
+
+
 def snapshot() -> dict:
     where = _plugins()
     return {"deck": where is not None, "installed": _version(where / NAME) if where else None, "version": _version(SOURCE)}
 
 
-def install() -> str | None:
+def install(key: str = "", port: int = 8787) -> str | None:
     """An error, or None. UlanziDeck reads its plugins when it starts."""
     where = _plugins()
     if where is None:
@@ -57,4 +90,6 @@ def install() -> str | None:
     log.info("deck plugin: %s", (r.stdout or r.stderr).strip()[-300:])
     if r.returncode:
         return ((r.stderr or r.stdout).strip().splitlines() or ["The installer stopped"])[-1]
+    if key:
+        give_key(key, port)
     return None

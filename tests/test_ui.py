@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from conftest import free_port, spawn_app, wait_port  # noqa: E402
+from conftest import free_port, spawn_app, wait_port, way_in  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BROWSERS = [
@@ -42,6 +42,7 @@ class CDP:
         import websockets
         self._websockets = websockets
         self.url = ws_url
+        self.inside = set()
         self.n = 0
 
     async def _call(self, ws, method, **params):
@@ -61,6 +62,10 @@ class CDP:
             if width:
                 await self._call(ws, "Emulation.setDeviceMetricsOverride", width=int(width), height=1000,
                                  deviceScaleFactor=1, mobile=False)
+            if url not in self.inside:
+                self.inside.add(url)
+                await self._call(ws, "Page.navigate", url=way_in(url))
+                await asyncio.sleep(0.5)
             await self._call(ws, "Page.navigate", url=url)
             await asyncio.sleep(1.5)
             r = await self._call(ws, "Runtime.evaluate", expression=script,
@@ -265,7 +270,7 @@ def test_scene_create_trigger_delete(app_url, cdp):
     assert out["found"] and out["hears"] == "Devil" and out["gone"]
 
 
-def test_session_tab_picker_and_phone_url(app_url, cdp):
+def test_session_tab_picker_and_security(app_url, cdp):
     out = cdp.run(app_url + "/", PAGE_READY + """.then(async () => {
       setAppTab('session');
       await until(() => document.querySelector('#rt-pick-start').options.length > 5);
@@ -277,13 +282,13 @@ def test_session_tab_picker_and_phone_url(app_url, cdp):
       document.querySelector('#gear').click();
       await new Promise(r => setTimeout(r, 900));
       [...document.querySelectorAll('#settings-body .set-tab')].find(b => b.dataset.tab === 'system').click();
-      const urls = [...document.querySelectorAll('#settings-body .qr-url')].map(x => x.textContent);
+      const text = document.querySelector('#security-section').textContent;
       closeSheets();
-      return { added, endText, urls, lan: state.engine.urls && state.engine.urls.lan };
+      return { added, endText, text };
     })""")
     assert out["added"] == 'say "Roll initiative"\n'
     assert "bot off" in out["endText"]
-    assert out["lan"] and out["lan"].startswith("http://") and out["lan"] in out["urls"]
+    assert "this PC only" in out["text"] and "Make new keys" in out["text"]
 
 
 @pytest.mark.parametrize("width,mode", [(960, "wide"), (1100, "wide"), (1280, "wide-scenes"), (1600, "wide-scenes"), (430, "phone")])
@@ -398,7 +403,7 @@ def test_the_player_is_on_every_tab(app_url, cdp):
     out = cdp.run(app_url + "/", """(async () => {
       const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(v = fn()) && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 60)); return v; };
       await until(() => state.engine && state.engine.edition && music.data);
-      onMusic({ connected: true, authed: true, paired: true, pairing: {}, account: { configured: false, connected: false, error: '' },
+      onMusic({ connected: true, pairing: {}, account: { configured: false, connected: false, error: '' },
                 track: { id: 'v1', title: 'Song', artist: 'Someone', duration: 100, like: 1 },
                 player: { playing: false, state: 0, progress: 30, volume: 40, repeat: 0 },
                 queue: { index: 0, items: [{ i: 0, title: 'Song', author: 'Someone', duration: '1:40', videoId: 'v1', selected: true }] },
@@ -427,7 +432,7 @@ def test_the_player_is_on_every_tab(app_url, cdp):
     })()""")
     assert out["seen"] == [True, True, True] and out["mini"] and out["inside"]
     assert out["small"] == [False, True, True]        # whole on the Music tab, small elsewhere
-    assert "Google account" in out["needs"] and out["lists"] == ["Crypt"]
+    assert "sign in to YouTube Music" in out["needs"] and out["lists"] == ["Crypt"]
     assert out["menu"] == ["Play now", "Start a mix", "Like", "Add to playlist…", "Play next", "Add to queue", "Remove from queue"]
     assert out["time"] == "0:30"
     # the bot button: on the whole player only, and only for a bot that is set up
@@ -452,7 +457,7 @@ def test_music_settings_and_the_restart_bar(app_url, cdp):
       return r;
     })()""")
     assert "Bot" not in out["tabs"] and "Music" in out["tabs"]
-    assert out["heads"][:3] == ["YouTube Music", "Followed playlists", "Likes and playlists"] and "Music bot" in out["heads"]
+    assert out["heads"][:3] == ["YouTube Music", "Your YouTube Music", "Music bot"] and "Music bot" in out["heads"]
     assert "Send the music to Discord" not in out["labels"] and "Microphone feed" not in out["labels"]
     assert out["bar"] == ["Restart the bot", "Restart the bot and Hellrider"]
     assert out["bar2"][-1] == "Restart Hellrider"
@@ -464,7 +469,7 @@ def test_followed_playlists_on_the_music_tab(app_url, cdp):
       await until(() => state.engine && state.engine.edition && music.data);
       const F = 'PLffffffffffffff', N = 'PLnnnnnnnnnnnnnn';
       setAppTab('music');
-      onMusic({ ...music.data, connected: true, authed: true, paired: true, playlistId: 'VL' + N, account: { connected: true },
+      onMusic({ ...music.data, connected: true, playlistId: 'VL' + N, account: { connected: true },
                 playlists: [{ id: 'PLoooooooooooooo', title: 'Own' }, { id: F, title: 'Theirs', followed: true }],
                 library: { signed_in: false, busy: '', error: '' } });
       await until(() => document.querySelectorAll('#mu-browse .mu-card').length === 2);
@@ -502,7 +507,7 @@ def test_the_player_says_what_is_wrong(app_url, cdp):
     out = cdp.run(app_url + "/", """(async () => {
       const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(v = fn()) && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 60)); return v; };
       await until(() => state.engine && state.engine.edition && music.data);
-      const base = { ...music.data, source: "builtin", connected: true, authed: true, paired: true, error: "", signed_in: true, notice: "", refused: "", output: { wanted: "Game", state: "ok", error: "" },
+      const base = { ...music.data, source: "builtin", connected: true, error: "", signed_in: true, notice: "", refused: "", output: { wanted: "Game", state: "ok", error: "" },
         track: { id: "x", title: "A song", artist: "B", duration: 60, like: 1 }, player: { playing: true, progress: 3, volume: 50, repeat: 0 } };
       base.bot = { status: "online", configured: true };
       const note = more => { onMusic({ ...base, ...more }); const n = document.querySelector("#music .mu-note"); return [n.textContent, n.classList.contains("err")]; };
@@ -510,11 +515,11 @@ def test_the_player_says_what_is_wrong(app_url, cdp):
       const r = { fine: note({}), out: note({ signed_in: false }), dev: note({ output: { wanted: "Game", state: "missing", error: "That sound device is not connected" } }),
                   no: note({ refused: "Not available in your country" }), stuck: note({ notice: "The music got stuck." }) };
       prefs.set("hr.settingsTab", "music"); openSheet("settings");
-      await until(() => document.querySelector("#music-player"));
-      r.who = document.querySelector("#music-player").value; r.buttons = [...document.querySelectorAll(".set-page[data-tab=music] .mini-pill")].map(b => b.textContent);
+      await until(() => document.querySelector("#player-check"));
+      r.buttons = [...document.querySelectorAll(".set-page[data-tab=music] .mini-pill")].map(b => b.textContent);
       closeSheets(); return r;
     })()""")
     assert not out["fine"][1] and "Not signed in" in out["out"][0]
     assert "not connected" in out["dev"][0] and out["dev"][1]
     assert "your country" in out["no"][0] and out["no"][1] and "stuck" in out["stuck"][0]
-    assert out["who"] == "builtin" and {"Check the player", "Show its window", "Start it again"} <= set(out["buttons"])
+    assert {"Check the player", "Show its window", "Start it again"} <= set(out["buttons"])

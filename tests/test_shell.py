@@ -20,7 +20,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from conftest import free_port, spawn_app  # noqa: E402
+from conftest import free_port, spawn_app, way_in  # noqa: E402
 
 from app import paths, window  # noqa: E402
 
@@ -114,7 +114,7 @@ def app():
 @pytest.fixture(scope="module")
 def shell(app, tmp_path_factory):
     port = free_port()
-    s = Shell(app.url, tmp_path_factory.mktemp("shell"), port)
+    s = Shell(way_in(app.url), tmp_path_factory.mktemp("shell"), port)
     s.debug_port = port
     yield s
     s.quit()
@@ -195,7 +195,7 @@ def test_closing_hides_and_a_second_launch_brings_it_back(shell, message, wparam
 def test_quitting_while_the_page_is_still_starting_is_not_a_failure(app, tmp_path):
     """Exit code 2 means "no WebView2: use the browser" - it must not be
     mistaken for that just because Hellrider quit early."""
-    s = Shell(app.url, tmp_path)
+    s = Shell(way_in(app.url), tmp_path)
     s.quit()
     assert s.proc.returncode == 0
 
@@ -216,12 +216,12 @@ def test_always_on_top_lives_in_the_system_menu_and_is_remembered(shell):
 def test_it_opens_where_it_was_and_never_off_screen(app, tmp_path):
     state = tmp_path / "window.state"
     state.write_text("x=140\ny=120\nw=900\nh=700\nmaximized=0\non_top=0\n")
-    s = Shell(app.url, tmp_path)
+    s = Shell(way_in(app.url), tmp_path)
     assert rect(s.hwnd) == (140, 120, 900, 700)
     s.quit()
     assert s.proc.returncode == 0
     state.write_text("x=-30000\ny=-30000\nw=900\nh=700\nmaximized=0\non_top=0\n")
-    s = Shell(app.url, tmp_path)
+    s = Shell(way_in(app.url), tmp_path)
     x, y, _, _ = rect(s.hwnd)
     assert x > -3000 and y > -3000, "a position from an unplugged monitor was kept"
     s.quit()

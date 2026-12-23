@@ -44,9 +44,6 @@ Source: "..\..\dist\stage\runtime\{#Runtime}\*"; DestDir: "{app}\runtime\{#Runti
 Source: "find_old.ps1"; Flags: dontcopy
 Source: "..\stop.ps1"; Flags: dontcopy
 
-[Tasks]
-Name: "phone"; Description: "Let a phone on your Wi-Fi open Hellrider (Windows asks for an administrator)"; Flags: unchecked
-
 [Icons]
 Name: "{autodesktop}\{#Name}"; Filename: "{app}\Hellrider.exe"
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\Hellrider.exe"
@@ -142,9 +139,6 @@ begin
       SuppressibleMsgBox('Your voices, sounds and settings could not be copied. Hellrider starts without them; the old folder is as it was.',
         mbError, MB_OK, IDOK);
   end;
-  if WizardIsTaskSelected('phone') then
-    ShellExec('runas', 'netsh.exe', 'advfirewall firewall add rule name="Hellrider" dir=in action=allow protocol=TCP localport=8787 profile=private,domain',
-      '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

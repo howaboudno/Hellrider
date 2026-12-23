@@ -23,8 +23,7 @@ wins at once.
 
 Writing is separate from turning. A synchronous target (Hellrider's own
 gains) is written inside the lock, so read-modify-write cannot interleave.
-A rate-limited one (YouTube Music's companion server refuses a burst of
-commands) is written at most once per `gap` seconds, always with the latest
+A slow one (the music player's page, a GoXLR) is written at most once per `gap` seconds, always with the latest
 total, from one writer at a time - so a fast spin costs a handful of
 commands and the last one sent is always the last value turned to.
 
@@ -43,7 +42,7 @@ from . import paths
 
 log = logging.getLogger("dial")
 
-# YouTube Music's companion server: "Rate limit exceeded, retry in 1 second"
+# a target may refuse with "Rate limit exceeded, retry in 1 second"
 RATE_LIMITED = re.compile(r"rate.?limit", re.I)
 RETRY_AFTER = re.compile(r"retry in (\d+(?:\.\d+)?) ?s", re.I)
 RETRIES = 5                    # then give up until the knob moves again

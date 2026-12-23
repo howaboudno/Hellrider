@@ -11,8 +11,8 @@ need a GoXLR, YouTube Music or a Discord bot.
 - **Scenes**: one tap for a voice and its sounds.
 - **Windows mixer**: every app's volume and mute, which speakers and
   microphone Windows uses, and remembered per-app levels.
-- Runs on the PC and on a phone over your own Wi-Fi. No account, no
-  cloud, no telemetry — classic DSP only.
+- Answers this PC only. No account, no cloud, no telemetry — classic DSP
+  only.
 
 **Start with `START HERE.txt`, then `docs\setup.md`.**
 

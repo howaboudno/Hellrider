@@ -50,3 +50,7 @@ data/playlists_followed.json
 data/private_words.txt
 dist/
 build/
+
+# who may talk to this Hellrider (app/guard.py)
+data/keys.json
+tools/ulanzi-plugin/com.hellrider.ulanzideck.ulanziPlugin/plugin/key.js

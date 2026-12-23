@@ -7,10 +7,8 @@ second program to install, pair or keep alive, and no limit of one look per
 five seconds.
 
 `Player` owns that program: starts it, starts it again when it falls over,
-passes orders and news. `HostedMusic` puts it where YouTube Music Desktop's
-client (ytmusic.YTMusic) stood: the same methods, the same snapshot, so the
-engine, bot, mixer, routines, deck and page do not know the difference.
-Settings > Music chooses between the two ("music.player": builtin / desktop).
+passes orders and news. `HostedMusic` is that player to the rest of Hellrider (ytmusic.YTMusic has the
+part that does not care who plays).
 
 The sound: Windows knows programs by their file, and every WebView2 program on
 the PC shares one file, msedgewebview2.exe. So a per-program device (as the
@@ -136,7 +134,7 @@ class Player:
                 break
             if code == NO_WEBVIEW2:
                 self._set("failed", "Windows' WebView2 is missing or broken, so Hellrider cannot play YouTube Music itself. "
-                                    "Settings > Music can switch back to YouTube Music Desktop.")
+                                    "Settings > Music has a button to start it again.")
                 falls = len(BACKOFF)
             if self._meant:                       # for another device: no fall, so no waiting longer each time
                 self._meant, pause = False, 0
@@ -417,7 +415,7 @@ class HostedMusic(ytmusic.YTMusic):
         self.notice = ""                       # said in the player strip
         self._why = ""                         # it goes away on purpose: what to say instead of "stopped"
         self.refused = ""                      # why YouTube will not play this song
-        super().__init__("builtin", lambda t: None, on_change, resume_file)
+        super().__init__(on_change, resume_file)
         self.connected = False
         player.on_state = self._news
         player.on_change = self._moved
@@ -563,15 +561,6 @@ class HostedMusic(ytmusic.YTMusic):
             pl["trackState"] = 1                  # an advert first: the play did take
         return pl
 
-    def _refresh_playlists(self) -> None:
-        self.playlists_at = time.time()           # they come from the library (ytlibrary)
-
-    def pair(self) -> dict:
-        return self.pairing
-
-    def forget(self) -> None:
-        pass
-
     def stop(self) -> None:
         super().stop()
         self.player.stop()
@@ -591,54 +580,37 @@ class HostedMusic(ytmusic.YTMusic):
 
 
 class PageAccount:
-    """Likes and playlists. With the player's own sign-in when there is one: no
-    Google Cloud project needed. Otherwise with the user's Google account
-    (ytaccount.Account), whose words these are, and which does the rest."""
+    """Likes and playlists, with the sign-in of the player's own window: the
+    page does it, and Hellrider holds no password and no key of Google's."""
 
-    def __init__(self, music: HostedMusic, google):
-        self.music, self.google = music, google
-
-    def __getattr__(self, name):                    # configure, start, finish, sign_out
-        return getattr(self.google, name)
-
-    @property
-    def _page(self) -> bool:
-        return self.music.signed_in and self.music.connected
+    def __init__(self, music: HostedMusic):
+        self.music = music
 
     def snapshot(self) -> dict:
-        s = self.google.snapshot()
-        return {**s, "connected": True, "error": "", "by": "page"} if self._page else s
+        return {"connected": bool(self.music.signed_in and self.music.connected)}
 
     def _ask(self, cmd: str, data):
+        if not self.snapshot()["connected"]:
+            raise RuntimeError("Sign in to YouTube Music first (Settings > Music)")
         return self.music.player.ask(cmd, data, timeout=20.0) or {}
 
     def rate(self, video_id: str, like: bool) -> None:
-        if not self._page:
-            return self.google.rate(video_id, like)
         self._ask("rate", {"videoId": video_id, "like": bool(like)})
 
     def liked(self, ids: list[str]) -> dict[str, bool]:
-        if not self._page:
-            return self.google.liked(ids)
         out = {}
         for i in range(0, len(ids), 50):
             out.update({k: bool(v) for k, v in self._ask("liked", {"ids": ids[i:i + 50]}).items()})
         return out
 
     def add(self, playlist_id: str, video_id: str) -> None:
-        if not self._page:
-            return self.google.add(playlist_id, video_id)
         self._ask("playlistAdd", {"playlistId": playlist_id, "videoId": video_id})
 
     def create(self, title: str) -> str:
-        if not self._page:
-            return self.google.create(title)
         pid = self._ask("playlistCreate", {"title": title}).get("id")
         if not pid:
             raise RuntimeError("YouTube Music did not make the playlist")
         return pid
 
     def tracks(self, playlist_id: str, limit: int = 200) -> list[dict]:
-        if not self._page:
-            return self.google.tracks(playlist_id, limit)
         return self._ask("tracks", {"playlistId": playlist_id, "limit": limit}).get("tracks") or []

@@ -59,6 +59,11 @@ def _slug(name: str) -> str:
     return s[:40] or "sound"
 
 
+def _plain(name) -> bool:
+    """A bare file name, that stays in its folder."""
+    return isinstance(name, str) and re.fullmatch(r"\w[\w .()-]*", name) is not None
+
+
 def make_test_tone() -> np.ndarray:
     """1 s of -18 dBFS pink noise (§9.6 Test tone)."""
     rng = np.random.default_rng(42)
@@ -169,8 +174,10 @@ def process_clip(full: np.ndarray, trim_start: float, trim_end: float) -> tuple[
 class SoundLibrary:
     def __init__(self):
         data = storage.load_json(paths.SOUNDS_JSON, {"sounds": []})
-        self.meta: dict[str, dict] = {s["id"]: s for s in data["sounds"]}
-        self.order: list[str] = [s["id"] for s in data["sounds"]]
+        # these names become file names, and the list may have come with a backup
+        rows = [s for s in data["sounds"] if _plain(s.get("id")) and (not s.get("orig") or _plain(s["orig"]))]
+        self.meta: dict[str, dict] = {s["id"]: s for s in rows}
+        self.order: list[str] = [s["id"] for s in rows]
         self.arrays: dict[str, np.ndarray] = {TEST_TONE_ID: make_test_tone()}
         changed = False
         for sid in list(self.order):

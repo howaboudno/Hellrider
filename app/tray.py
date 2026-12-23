@@ -19,10 +19,10 @@ def make_icon(status: str) -> Image.Image:
 
 
 class Tray:
-    def __init__(self, engine, url: str, on_quit, on_safe_mode, on_open=None, on_restart=None):
+    def __init__(self, engine, url, on_quit, on_safe_mode, on_open=None, on_restart=None):
         self.on_restart = on_restart    # quit everything and start again
         self.engine = engine
-        self.url = url
+        self.url = url                  # fn() -> an address that lets a browser in, once
         self.on_quit = on_quit
         self.on_safe_mode = on_safe_mode
         self.on_open = on_open          # show the app window (None = open a browser)
@@ -36,11 +36,7 @@ class Tray:
             if self.on_open:
                 self.on_open()
             else:
-                webbrowser.open(self.url)
-
-        def show_qr(icon, item):
-            if paths.QR_PNG.exists():
-                os.startfile(paths.QR_PNG)
+                webbrowser.open(self.url())
 
         def restart(icon, item):
             threading.Thread(target=self.engine.restart, daemon=True).start()
@@ -67,7 +63,6 @@ class Tray:
 
         menu = pystray.Menu(
             pystray.MenuItem("Open UI", open_ui, default=True),
-            pystray.MenuItem("Show phone QR", show_qr),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Restart engine", restart),
             pystray.MenuItem("Restart Hellrider", restart_all),

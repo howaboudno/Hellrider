@@ -215,8 +215,8 @@ class Runner:
             raise RuntimeError("bot join | bot leave | bot on | bot off")
 
         if cmd == "music":
-            if not self.ytm or not self.ytm.token:
-                raise RuntimeError("YouTube Music is not paired")
+            if not self.ytm:
+                raise RuntimeError("Hellrider does not play music here")
             if arg in ("play", "pause", "next", "previous"):
                 err = self.ytm.command({"play": "play", "pause": "pause", "next": "next", "previous": "previous"}[arg])
             elif arg == "stop":

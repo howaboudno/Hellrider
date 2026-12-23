@@ -153,16 +153,6 @@ def test_hold_puts_a_voice_on_and_gives_the_old_one_back(app):
     assert call(app, "GET", "/trigger/preset/nope/hold/down")[0] == 404
 
 
-def test_deck_plugin_can_read_the_listings(app):
-    """The deck's settings page is another origin; only these three answer
-    it, and only for GET."""
-    for path in ("/api/presets", "/api/sounds", "/api/scenes", "/trigger/sounds/stop-all"):
-        with urllib.request.urlopen(app.url + path, timeout=10) as r:
-            assert r.headers.get("Access-Control-Allow-Origin") == "*", path
-    with urllib.request.urlopen(app.url + "/api/state", timeout=10) as r:
-        assert r.headers.get("Access-Control-Allow-Origin") is None
-
-
 def test_the_desk_toggles_and_the_knob(app):
     """One GET per deck key, and the answer is the new state so the key can
     light itself without asking again."""
@@ -211,15 +201,5 @@ def test_a_fast_spin_on_a_knob_loses_no_detent(app):
     assert call(app, "GET", "/trigger/volume/monitor_sounds?to=0")[1] == "0"
 
 
-def test_cover_art_is_served_for_whoever_draws_it(app):
-    """A deck key paints the cover onto a canvas, so it has to come from
-    Hellrider (cross-origin would taint it). No track paired here: 404, but
-    still readable by the key."""
-    st, _ = call(app, "GET", "/api/music/art")
-    assert st == 404
-    try:
-        urllib.request.urlopen(app.url + "/api/music/art", timeout=5)
-    except urllib.error.HTTPError as e:
-        assert e.headers.get("Access-Control-Allow-Origin") == "*"
-
-
+def test_cover_art_without_a_song(app):
+    assert call(app, "GET", "/api/music/art")[0] == 404

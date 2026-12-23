@@ -1,29 +1,30 @@
-"""HTTP API (§10). No auth — LAN only (D55). Every control endpoint is
-idempotent and safe to hammer (D51); /trigger/* GET aliases exist for Stream
-Deck / Companion style controllers (D52)."""
+"""HTTP API (§10), behind app/guard.py: only Hellrider's own window, its helpers
+and the deck get this far. Every control endpoint is idempotent and safe to
+hammer (D51); /trigger/* GET aliases exist for Stream Deck / Companion style
+controllers (D52)."""
 
 import asyncio
-import html
 import io
+import json
 import logging
-import os
 import re
 import threading
 import time
 import urllib.parse
 import urllib.request
-import webbrowser
 import zipfile
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
+from fastapi.responses import (HTMLResponse, JSONResponse,
                                PlainTextResponse, Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
 
 from . import VERSION, deckplugin, paths, storage, ytfollowed
+from .engine.soundboard import MAX_BYTES
 from .dial import Dial, DialError, setup_dial_log
+from .guard import Guard, Keys
 from .logging_setup import ring_log
 from .updater import UpdateError
 from .ws import Hub
@@ -34,6 +35,10 @@ BACKUP_FILES = ("presets_user.json", "sounds.json", "settings.json", "scenes.jso
                 "routines.json", "mixer.json", "music_recent.json",
                 "playlists_followed.json",
                 "dm_sample.wav")
+SECRETS = (("discord", "token"), ("music", "token"))      # never in a backup; the second is from before 4.3
+CLIP = re.compile(r"sounds/(orig/)?[\w][\w .()-]{0,120}\Z")
+RESTORE_FILE, RESTORE_ALL, RESTORE_COUNT = 64 * 1024 * 1024, 4 * 1024 ** 3, 5000
+ONCE = ("/api/trigger-map", "/logs/session.log", "/logs/hellrider.log")     # pages the window opens in the browser
 
 
 def _int_or_none(v):
@@ -43,11 +48,11 @@ def _int_or_none(v):
         return None
 
 
-def create_app(engine, extras: dict) -> FastAPI:
-    """extras (all optional except lan_url): hotkeys, apply_autostart(bool),
-    lan_url, lan_ip, ytm (YTMusic), bot (DiscordMusicBot), goxlr (GoXLRLink),
+def create_app(engine, extras: dict) -> Guard:
+    """extras (all optional): port, keys (guard.Keys), hotkeys, apply_autostart(bool),
+    ytm (player.HostedMusic), bot (DiscordMusicBot), goxlr (GoXLRLink),
     search (ytsearch.Search), mixer (Mixer), routines (RoutineStore),
-    runner (routines.Runner), launcher (Launcher), account (ytaccount.Account). docs/api.md lists every
+    runner (routines.Runner), launcher (Launcher), account (player.PageAccount). docs/api.md lists every
     route this builds."""
     ytm = extras.get("ytm")
     bot = extras.get("bot")
@@ -60,6 +65,8 @@ def create_app(engine, extras: dict) -> FastAPI:
     account = extras.get("account")
     updater = extras.get("updater")
     hub = Hub(engine, ytm, bot, mixer)
+    port = extras.get("port") or 8787
+    keys = extras.get("keys") or Keys(paths.DATA)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -70,23 +77,13 @@ def create_app(engine, extras: dict) -> FastAPI:
     app = FastAPI(title="Hellrider", version=VERSION, lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
-    # The deck plugin (and a Stream Deck, and anything else on the LAN) is a
-    # different origin. Without this header a browser still SENDS the GET but
-    # refuses to show the answer, so a key could never tell "done" from
-    # "Hellrider is not running". Only these may be read: the four listings
-    # the deck's settings page offers you by name, and the triggers, whose
-    # whole answer is "OK".
-    DECK_READABLE = ("/api/presets", "/api/sounds", "/api/scenes", "/api/music/playlists", "/api/music/art")
+    @app.exception_handler(json.JSONDecodeError)
+    async def not_json(request: Request, exc):
+        return JSONResponse({"ok": False, "error": "that is not JSON"}, 400)
 
-    @app.middleware("http")
-    async def no_stale_ui(request: Request, call_next):
-        resp = await call_next(request)
-        path = request.url.path
-        if path == "/" or path.startswith("/static/") or path.startswith("/logs/"):
-            resp.headers["Cache-Control"] = "no-cache, must-revalidate"
-        if request.method == "GET" and (path in DECK_READABLE or path.startswith("/trigger/")):
-            resp.headers["Access-Control-Allow-Origin"] = "*"
-        return resp
+    @app.exception_handler(Exception)
+    async def went_wrong(request: Request, exc):          # the log has the details, the answer does not
+        return JSONResponse({"ok": False, "error": "That did not work. The log says why (Diagnostics)."}, 500)
 
     def restart_later():
         threading.Thread(target=engine.restart, daemon=True).start()
@@ -226,7 +223,7 @@ def create_app(engine, extras: dict) -> FastAPI:
             return JSONResponse({"ok": False, "error": err}, 409)
         return {"ok": True}
 
-    # ------------------------------------------------------------ music (YouTube Music Desktop)
+    # ------------------------------------------------------------ music (YouTube Music)
 
     @app.get("/api/music")
     def get_music():
@@ -240,7 +237,7 @@ def create_app(engine, extras: dict) -> FastAPI:
         "show" its window, or "restart" it."""
         player = getattr(ytm, "player", None)
         if player is None:
-            return JSONResponse({"ok": False, "error": "YouTube Music Desktop plays the music now"}, 409)
+            return JSONResponse({"ok": False, "error": "Hellrider does not play music here"}, 409)
         if what == "check":
             return {"ok": True, **await asyncio.to_thread(player.check)}
         if what == "show":
@@ -326,7 +323,7 @@ def create_app(engine, extras: dict) -> FastAPI:
 
     @app.post("/api/deck/install")
     def post_deck_install():
-        err = deckplugin.install()
+        err = deckplugin.install(keys["deck"], port)
         return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True, **deckplugin.snapshot()}
 
     @app.post("/api/update/seen")
@@ -346,7 +343,7 @@ def create_app(engine, extras: dict) -> FastAPI:
         return {"ok": True}
 
     _art: dict = {}                      # thumbnail url -> (bytes, content type)
-    ART_HOSTS = ("googleusercontent.com", "ytimg.com", "ggpht.com")
+    ART_HOSTS = (".googleusercontent.com", ".ytimg.com", ".ggpht.com")
 
     def _biggest_thumb() -> str | None:
         """The UI picks a small cover for a 56 px strip; a deck draws it at
@@ -380,7 +377,7 @@ def create_app(engine, extras: dict) -> FastAPI:
             try:
                 with urllib.request.urlopen(url, timeout=5) as r:
                     kind = r.headers.get_content_type()
-                    if not kind.startswith("image/"):
+                    if not kind.startswith("image/") or not (urllib.parse.urlparse(r.geturl()).hostname or "").endswith(ART_HOSTS):
                         return Response(status_code=404)
                     _art[url] = (r.read(2_000_000), kind)
             except Exception as e:
@@ -395,18 +392,6 @@ def create_app(engine, extras: dict) -> FastAPI:
     def get_music_devices():
         from .engine.music import list_loopback_devices
         return {"devices": list_loopback_devices()}
-
-    @app.post("/api/music/pair")
-    def post_music_pair():
-        if not ytm:
-            return JSONResponse({"ok": False, "error": "music client not running"}, 503)
-        return {"ok": True, "pairing": ytm.pair()}
-
-    @app.post("/api/music/forget")
-    def post_music_forget():
-        if ytm:
-            ytm.forget()
-        return {"ok": True}
 
     @app.post("/api/music/cmd")
     async def post_music_cmd(req: Request):
@@ -507,15 +492,15 @@ def create_app(engine, extras: dict) -> FastAPI:
             return JSONResponse({"ok": False, "error": "unknown queue action"}, 400)
         return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True}
 
-    # ------------------------------------------------------------ likes and playlists (ytaccount.py)
+    # ------------------------------------------------------------ likes and playlists (player.PageAccount)
 
     def _need_account():
         return JSONResponse({"ok": False, "need": "account"}, 409)
 
     @app.post("/api/music/like")
     async def music_like(req: Request):
-        """{"videoId", "like": true|false}. The song that plays is liked in YouTube
-        Music Desktop itself; any other needs the user's account."""
+        """{"videoId", "like": true|false}. The song that plays is liked on
+        the page itself; any other needs the YouTube Music sign-in."""
         b = await req.json()
         vid, on = str(b.get("videoId") or ""), bool(b.get("like"))
         if not vid:
@@ -562,48 +547,6 @@ def create_app(engine, extras: dict) -> FastAPI:
         except Exception as e:
             return JSONResponse({"ok": False, "error": str(e)}, 409)
         return {"ok": True, "created": made}
-
-    @app.put("/api/music/account")
-    async def put_music_account(req: Request):
-        """{"client_id", "client_secret"}: the user's own Google OAuth client."""
-        b = await req.json()
-        if not account:
-            return JSONResponse({"ok": False, "error": "music client not running"}, 503)
-        err = account.configure(str(b.get("client_id") or ""), str(b.get("client_secret") or ""))
-        return JSONResponse({"ok": False, "error": err}, 400) if err else {"ok": True}
-
-    @app.post("/api/music/account/connect")
-    async def post_music_account_connect(req: Request):
-        """Opens Google's sign-in page in this PC's browser."""
-        if not account:
-            return JSONResponse({"ok": False, "error": "music client not running"}, 503)
-        try:
-            url = account.start(f"http://127.0.0.1:{req.url.port or 8787}/oauth/google")
-        except Exception as e:
-            return JSONResponse({"ok": False, "error": str(e)}, 409)
-        if not os.environ.get("HELLRIDER_NO_AUDIO"):
-            await asyncio.to_thread(webbrowser.open, url)
-        return {"ok": True}
-
-    @app.post("/api/music/account/disconnect")
-    async def post_music_account_disconnect():
-        if account:
-            await asyncio.to_thread(account.sign_out)
-        return {"ok": True}
-
-    @app.get("/oauth/google", response_class=HTMLResponse)
-    async def oauth_google(state: str = "", code: str = "", error: str = ""):
-        """Google sends the browser back here after the sign-in."""
-        try:
-            if not account:
-                raise RuntimeError("music client not running")
-            await asyncio.to_thread(account.finish, state, code, error)
-            head, text = "Signed in", "Hellrider can now like songs and add them to your playlists. You can close this tab."
-        except Exception as e:
-            head, text = "That did not work", str(e)
-        return HTMLResponse("<!doctype html><meta charset=utf-8><title>Hellrider</title>"
-                            "<body style='font:18px system-ui;max-width:34em;margin:18vh auto;padding:0 1em'>"
-                            f"<h1>{html.escape(head)}</h1><p>{html.escape(text)}</p>")
 
     # ------------------------------------------------------------ Windows mixer
 
@@ -711,12 +654,9 @@ def create_app(engine, extras: dict) -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/goxlr/ui")
-    def goxlr_ui(req: Request):
-        """Where this client can reach the GoXLR Utility's web UI."""
-        host = (req.headers.get("host") or "").split(":")[0]
-        local = host in ("127.0.0.1", "localhost", "::1")
-        ip = "127.0.0.1" if local else extras.get("lan_ip", "127.0.0.1")
-        return {"url": f"http://{ip}:14564/", "connected": bool(goxlr and goxlr.connected),
+    def goxlr_ui():
+        """Where the GoXLR Utility's web UI is."""
+        return {"url": "http://127.0.0.1:14564/", "connected": bool(goxlr and goxlr.connected),
                 "native": bool(getattr(goxlr, "native", False))}
 
     @app.get("/api/goxlr/panel")
@@ -919,6 +859,9 @@ def create_app(engine, extras: dict) -> FastAPI:
         for key, item in form.multi_items():
             if not isinstance(item, UploadFile):
                 continue
+            if (item.size or 0) > MAX_BYTES:
+                errors.append({"file": item.filename, "error": "larger than 20 MB"})
+                continue
             blob = await item.read()
             try:
                 imported.append(engine.library.import_bytes(
@@ -1054,7 +997,6 @@ def create_app(engine, extras: dict) -> FastAPI:
         if "gate" in body and isinstance(body["gate"], dict):
             engine.set_gate(body["gate"])
         if "music" in body and isinstance(body["music"], dict):
-            body["music"].pop("token", None)          # the token is set by pairing only
             engine.set_music(body["music"])
         if "discord" in body and isinstance(body["discord"], dict) and bot:
             s["discord"] = bot.configure(body["discord"])
@@ -1098,7 +1040,9 @@ def create_app(engine, extras: dict) -> FastAPI:
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             for name in BACKUP_FILES:
                 p = paths.DATA / name
-                if p.exists():
+                if name == "settings.json":
+                    z.writestr(name, json.dumps(_without_secrets(engine.settings), indent=2, ensure_ascii=False))
+                elif p.exists():
                     z.write(p, name)
             for p in paths.SOUNDS_DIR.glob("*.npy"):
                 z.write(p, f"sounds/{p.name}")
@@ -1114,39 +1058,68 @@ def create_app(engine, extras: dict) -> FastAPI:
     @app.post("/api/restore")
     async def post_restore(req: Request):
         form = await req.form()
-        blob = None
-        for _, item in form.multi_items():
-            if isinstance(item, UploadFile):
-                blob = await item.read()
-                break
-        if not blob:
+        item = next((x for _, x in form.multi_items() if isinstance(x, UploadFile)), None)
+        if item is None:
             return JSONResponse({"ok": False, "error": "no file"}, 400)
         try:
-            z = zipfile.ZipFile(io.BytesIO(blob))
-            names = z.namelist()
-            if "presets_user.json" not in names and "sounds.json" not in names:
-                return JSONResponse({"ok": False, "error": "not a Hellrider backup"}, 400)
-            n = 0
-            for name in names:
-                safe = name.replace("\\", "/")
-                if safe.startswith("/") or ".." in safe.split("/"):
-                    continue
-                if not (safe in BACKUP_FILES or safe.startswith("sounds/")):
-                    continue
-                dest = paths.DATA / safe
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(z.read(name))
-                n += 1
-        except zipfile.BadZipFile:
-            return JSONResponse({"ok": False, "error": "not a zip file"}, 400)
+            n = await asyncio.to_thread(_restore, item.file)
+        except ValueError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 400)
         log.info("restored %d files from backup — restarting engine", n)
         restart_later()
         return {"ok": True, "files": n, "restarting": True}
 
+    def _without_secrets(settings: dict) -> dict:
+        out = json.loads(json.dumps(settings))
+        for part, key in SECRETS:
+            if isinstance(out.get(part), dict):
+                out[part].pop(key, None)
+        return out
+
+    def _restore(file) -> int:
+        """Looks at the whole backup first, and only then writes anything."""
+        try:
+            with zipfile.ZipFile(file) as z:
+                rows = [(i, i.filename.replace("\\", "/")) for i in z.infolist() if not i.is_dir()]
+                if not {"presets_user.json", "sounds.json"} & {name for _, name in rows}:
+                    raise ValueError("not a Hellrider backup")
+                rows = [(i, name) for i, name in rows if name in BACKUP_FILES or CLIP.match(name)]
+                if len(rows) > RESTORE_COUNT or sum(i.file_size for i, _ in rows) > RESTORE_ALL \
+                        or any(i.file_size > RESTORE_FILE for i, _ in rows):
+                    raise ValueError("that backup is too large")
+                small = {}
+                for i, name in rows:
+                    if name.endswith(".json"):
+                        try:
+                            small[name] = json.loads(z.read(i))
+                        except ValueError:
+                            raise ValueError(f"the backup is damaged ({name})") from None
+                if "settings.json" in small:
+                    if not isinstance(small["settings.json"], dict):
+                        raise ValueError("the backup is damaged (settings.json)")
+                    new = _without_secrets(small["settings.json"])
+                    for part, key in SECRETS:            # the bot keeps the token it has here
+                        if (engine.settings.get(part) or {}).get(key):
+                            new[part] = {**(new.get(part) or {}), key: engine.settings[part][key]}
+                    was, now = engine.settings.get("launcher") or {}, new.get("launcher")
+                    if isinstance(now, dict):            # which program starts is not for a file to say
+                        now["goxlr_path"] = was.get("goxlr_path")
+                    small["settings.json"] = new
+                for i, name in rows:
+                    dest = paths.DATA / name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if name in small:
+                        storage.atomic_write_json(dest, small[name])
+                    else:
+                        dest.write_bytes(z.read(i))
+                return len(rows)
+        except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError):
+            raise ValueError("that is not a zip file Hellrider can read") from None
+
     # ------------------------------------------------------------ triggers (D52)
 
     def _trigger_urls() -> list[tuple[str, str]]:
-        base = extras.get("lan_url", "").rstrip("/")
+        base, key = f"http://127.0.0.1:{port}", keys["deck"]
         rows = [("No filter", f"{base}/trigger/bypass"),
                 ("Preview on", f"{base}/trigger/preview/on"),
                 ("Preview off", f"{base}/trigger/preview/off"),
@@ -1190,13 +1163,14 @@ def create_app(engine, extras: dict) -> FastAPI:
                          f"{base}/trigger/preset/{p['id']}/hold/up"))
         for m in engine.library.listing():
             rows.append((f"Sound: {m['name']}", f"{base}/trigger/sound/{m['id']}"))
-        return rows
+        return [(label, f"{url}{'&' if '?' in url else '?'}k={key}") for label, url in rows]
 
     @app.get("/api/trigger-map", response_class=PlainTextResponse)
     def trigger_map():
         lines = [f"{label}\n  {url}" for label, url in _trigger_urls()]
-        return ("Hellrider trigger URLs (GET any of these; add ?fade=<ms> to a "
-                "voice URL for a crossfade)\n\n" + "\n".join(lines) + "\n")
+        return ("Hellrider trigger URLs, for buttons on this PC (GET any of these; add &fade=<ms> to a "
+                "voice URL for a crossfade).\nThe k= at the end is a key: whoever has it can press "
+                "these buttons on this PC. Settings > System > Security makes new ones.\n\n" + "\n".join(lines) + "\n")
 
     @app.get("/trigger/bypass", response_class=PlainTextResponse)
     def t_bypass(fade: int | None = None):
@@ -1358,15 +1332,12 @@ def create_app(engine, extras: dict) -> FastAPI:
     dials["music dB"] = Dial("music dB", lambda: engine.music.cfg.get("monitor_db") or 0.0,
                              _monitor_db, -40.0, 6.0)
     if ytm:
-        # YouTube Music's volume as Hellrider knows it is up to a poll old,
-        # (and its own report lags a write by up to 5 s), and its companion
-        # server refuses a burst of commands: keep our own target until the
-        # reading catches up with what was written, write at most every 0.35 s
-        # (Hellrider's own player has no such limits)
+        # YouTube Music's volume as Hellrider knows it is a moment old: keep
+        # our own target until the reading catches up with what was written
         dials["music %"] = Dial(
             "music %", lambda: (ytm.snapshot().get("player") or {}).get("volume"),
             lambda v: ytm.command("setVolume", int(v)), 0, 100,
-            settle=1.0, gap=0.35 if ytm.source == "desktop" else 0.05, whole=True)
+            settle=1.0, gap=0.05, whole=True)
 
     @app.get("/trigger/volume/{target}", response_class=PlainTextResponse)
     def t_volume(target: str, delta: float | None = None, to: float | None = None,
@@ -1438,7 +1409,7 @@ def create_app(engine, extras: dict) -> FastAPI:
             "gains": st["settings"]["gains"],
             "playing": [{"voice": v["voice_id"], "sound": v["sound_id"]} for v in st["playing"]],
             "music": None if music is None else {
-                "paired": music["paired"], "connected": music["connected"],
+                "connected": music["connected"],
                 "playing": bool(player.get("playing")),
                 "title": track.get("title"), "artist": track.get("artist"),
                 "volume": (engine.music.cfg.get("monitor_db") if engine.music.cfg.get("monitor")
@@ -1460,11 +1431,36 @@ def create_app(engine, extras: dict) -> FastAPI:
 
     # ------------------------------------------------------------ misc
 
-    @app.get("/qr.png")
-    def qr_png():
-        if paths.QR_PNG.exists():
-            return FileResponse(paths.QR_PNG)
-        return Response(status_code=404)
+    @app.post("/api/ticket")
+    async def post_ticket(req: Request):
+        """{"page"}: an address that shows that page once, for a browser that has no key."""
+        body = await req.json()
+        page = body.get("page") if isinstance(body, dict) else None
+        if page == "" and req.scope.get("hellrider.who") == "local":        # to come in as the window does
+            return {"ok": True, "url": "/enter?" + urllib.parse.urlencode({"t": keys.ticket()})}
+        if page not in ONCE:
+            return JSONResponse({"ok": False, "error": "unknown page"}, 404)
+        return {"ok": True, "url": "/once?" + urllib.parse.urlencode({"page": page, "t": keys.ticket(page)})}
+
+    @app.get("/api/security")
+    def get_security():
+        from . import firewall
+        return {"deck_key": deckplugin.has_key(keys["deck"]), "firewall_rule": firewall.exists()}
+
+    @app.post("/api/security/new-keys")
+    def post_new_keys():
+        """Shuts out every window, deck and button link there is, but this one."""
+        keys.renew()
+        log.info("new keys")
+        resp = JSONResponse({"ok": True})
+        resp.headers["Set-Cookie"] = guard.cookie()
+        return resp
+
+    @app.post("/api/security/close-firewall")
+    def post_close_firewall():
+        from . import firewall
+        err = firewall.remove()
+        return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True}
 
     @app.get("/api/session")
     def session_log(n: int = 200):
@@ -1505,11 +1501,17 @@ def create_app(engine, extras: dict) -> FastAPI:
     @app.head("/")
     def index():
         html = (paths.STATIC / "index.html").read_text(encoding="utf-8")
-        for name in ("style.css", "app.js"):
+        for name in ("style.css", "app.js", "music.js", "boot.js"):
             v = int((paths.STATIC / name).stat().st_mtime)
             html = html.replace(f"/static/{name}\"", f"/static/{name}?v={v}\"")
         return HTMLResponse(html)
 
     app.mount("/static", StaticFiles(directory=paths.STATIC), name="static")
     app.state.hub = hub
-    return app
+
+    def renewed():
+        hub.drop_all()
+        deckplugin.give_key(keys["deck"], port)
+    keys.on_change = renewed
+    guard = Guard(app, keys, port)
+    return guard

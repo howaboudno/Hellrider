@@ -24,11 +24,10 @@ def test_links_are_found_in_pasted_text():
 
 
 def test_kept_and_listed_after_your_own(tmp_path, monkeypatch):
-    monkeypatch.setattr(ytmusic.YTMusic, "_loop", lambda self: None)
     f = ytfollowed.Followed(tmp_path / "f.json")
     f.add("VL" + A, " Tavern ", "t.jpg")
     f.add(B, "Mine after all")
-    y = ytmusic.YTMusic(None, lambda t: None)
+    y = ytmusic.YTMusic()
     try:
         y.playlists = [{"id": "VL" + B, "title": "Mine", "thumb": None}]
         y.followed = ytfollowed.Followed(tmp_path / "f.json")          # as after a restart
@@ -53,8 +52,8 @@ def test_a_damaged_file_is_no_reason_to_stop(tmp_path):
 def test_over_the_api(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from app import api
-    monkeypatch.setattr(ytmusic.YTMusic, "_loop", lambda self: None)
-    y = ytmusic.YTMusic(None, lambda t: None)
+    from app.guard import Keys
+    y = ytmusic.YTMusic()
     y.followed = ytfollowed.Followed(tmp_path / "f.json", on_change=y._touch)
     played = []
     y.play = lambda playlist_id=None, video_id=None: played.append(playlist_id)
@@ -65,7 +64,9 @@ def test_over_the_api(tmp_path, monkeypatch):
                 raise KeyError("contents")
             return {"title": "Tavern", "thumb": None}
 
-    c = TestClient(api.create_app(SimpleNamespace(settings={"gains": {}}), {"ytm": y, "search": Search(), "lan_url": "http://x"}))
+    keys = Keys(tmp_path)
+    c = TestClient(api.create_app(SimpleNamespace(settings={"gains": {}}), {"ytm": y, "search": Search(), "keys": keys}),
+                   base_url="http://127.0.0.1:8787", headers={"X-Hellrider-Key": keys["local"]})
     try:
         follow = lambda **b: c.post("/api/music/playlists/follow", json=b)
         r = follow(text=f"https://music.youtube.com/playlist?list={A} https://music.youtube.com/playlist?list={B}")

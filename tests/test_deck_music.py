@@ -106,12 +106,15 @@ async def _music(app, plugin_url):
         proc.kill()
 
 
-def test_every_music_key(drawn, plugin_url):  # noqa: F811
-    app = App()
-    try:
-        asyncio.run(_music(app, plugin_url))
-    finally:
-        app.stop()
+@pytest.fixture(scope="module")
+def app():
+    a = App()
+    yield a
+    a.stop()
+
+
+def test_every_music_key(drawn, app, plugin_url):  # noqa: F811
+    asyncio.run(_music(app, plugin_url))
 
 
 def test_the_keys_are_installed_from_settings(monkeypatch, tmp_path):
@@ -125,7 +128,7 @@ def test_the_keys_are_installed_from_settings(monkeypatch, tmp_path):
     (there / "manifest.json").write_text('{"Version": "1.9.0"}')
     s = deckplugin.snapshot()
     assert s["deck"] and s["installed"] == "1.9.0" and s["version"] != "1.9.0"
-    assert deckplugin.install() is None
+    assert deckplugin.install("the-key", 8787) is None and deckplugin.has_key("the-key")
     assert deckplugin.snapshot()["installed"] == s["version"]
     assert (there / "plugin" / "themes.js").exists() and (there / "assets" / "icons" / "music.png").exists()
     assert "1.9.0" in (tmp_path / "data" / "deck-plugin-before" / "manifest.json").read_text()
