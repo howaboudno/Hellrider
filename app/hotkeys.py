@@ -76,26 +76,6 @@ def known(action: str) -> bool:
     return head in ("preset", "sound", "scene") and bool(rest)
 
 
-def check(bindings) -> list[dict]:
-    """The bindings in one spelling. Raises ValueError with what is wrong with them."""
-    if not isinstance(bindings, list) or len(bindings) > 100:
-        raise ValueError("that is not a list of hotkeys")
-    out, seen = [], {}
-    for n, b in enumerate(bindings, 1):
-        b = b if isinstance(b, dict) else {}
-        try:
-            combo = parse(b.get("combo"))[0]
-        except ValueError as e:
-            raise ValueError(f"Hotkey {n}: {e}") from None
-        if not known(b.get("action")):
-            raise ValueError(f"Hotkey {n}: choose what it does")
-        if combo in seen:
-            raise ValueError(f"Hotkeys {seen[combo]} and {n} are the same key. Give one of them another")
-        seen[combo] = n
-        out.append({"combo": combo, "action": str(b["action"])})
-    return out
-
-
 class HotkeyManager:
     def __init__(self, engine, ytm=None, mixer=None, goxlr=None):
         self.engine, self.ytm, self.mixer, self.goxlr = engine, ytm, mixer, goxlr

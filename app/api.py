@@ -1150,8 +1150,9 @@ def create_app(engine, extras: dict) -> Guard:
         if "hotkeys" in body:
             hk, new = s["hotkeys"], body["hotkeys"]
             hk["enabled"] = bool(new.get("enabled", hk["enabled"]))
-            if "bindings" in new:
-                hk["bindings"] = new["bindings"]
+            if isinstance(new.get("bindings"), list):
+                hk["bindings"] = [{"combo": str(b.get("combo") or ""), "action": str(b.get("action") or "")}
+                                  for b in new["bindings"][:100] if isinstance(b, dict)]
             if extras.get("hotkeys"):
                 await asyncio.to_thread(extras["hotkeys"].rebuild, hk["enabled"], hk["bindings"])
         if "notify_corrections" in body:

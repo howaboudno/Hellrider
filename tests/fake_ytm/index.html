@@ -57,6 +57,7 @@
     const q = state.queue;
     if (a.type === "SET_REPEAT") q.repeatMode = a.payload;
     else if (a.type === "ADD_ITEMS") { const s = at(); q.items = [...q.items.slice(0, a.payload.index), ...a.payload.items, ...q.items.slice(a.payload.index)]; if (s >= a.payload.index) mark(s + a.payload.items.length); }
+    else if (a.type === "MOVE_ITEM") { if (!fake.still) { q.items = q.items.slice(); q.items.splice(a.payload.toIndex, 0, ...q.items.splice(a.payload.fromIndex, 1)); } }
     else if (a.type === "REMOVE_ITEM") q.items = q.items.filter((x, i) => i !== a.payload);
   };
   document.addEventListener("yt-navigate", e => {
@@ -76,7 +77,7 @@
     if (fake.broken === what) return { ok: false, status: 500, json: async () => ({}) };
     if (what === "music/get_queue") return answer({ queueDatas: (b.videoIds || LISTS[b.playlistId] || []).map(id => ({ content: item(id) })) });
     if (what.startsWith("like/")) { fake.likes[b.target.videoId] = { "like/like": "LIKE", "like/dislike": "DISLIKE" }[what] || "INDIFFERENT"; return answer({}); }
-    if (what === "playlist/create") { LISTS.PLnew = []; return answer({ playlistId: "PLnew" }); }
+    if (what === "playlist/create") { LISTS.PLnew = (b.videoIds || []).slice(); return answer({ playlistId: "PLnew" }); }
     if (what === "browse/edit_playlist") { (LISTS[b.playlistId] = LISTS[b.playlistId] || []).push(b.actions[0].addedVideoId); return answer({ status: "STATUS_SUCCEEDED" }); }
     if (what === "browse") {
       if (b.continuation) return answer({ onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [row("s4")] } }] });

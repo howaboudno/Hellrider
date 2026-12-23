@@ -360,6 +360,9 @@
     },
     queueRemove: i => needStore().dispatch({ type: "REMOVE_ITEM", payload: Number(i) }),
     queueMove, queueSave,
+    raw: async d => { const s = needStore(), q = () => s.getState().queue, l = () => [q().items || [], q().automixItems || []].map(a => a.slice(0, 9).map(x => (songIn(x) || {}).videoId.slice(0, 4) + (songIn(x).selected ? "*" : "")).join(" ") + " (" + a.length + ")");
+      const was = l(); let err = ""; if (d.join) { s.dispatch(added((q().automixItems || []).slice(), (q().items || []).length)); } if (d.a) try { s.dispatch(d.a); } catch (e) { err = String(e); } await new Promise(r => setTimeout(r, 1200));
+      return { was, now: l(), err, keys: Object.keys(q()).join(","), auto: q().autoplay, q: JSON.stringify(q(), (k, v) => k === "items" || k === "automixItems" ? undefined : v).slice(0, 600) }; },
     rate: d => rate(d.videoId, !!d.like),
     liked: d => liked(d.ids || []),
     playlistAdd, playlistCreate, tracks,

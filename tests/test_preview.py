@@ -227,6 +227,46 @@ def test_the_eq_presets(page, cdp):  # noqa: F811
 
 
 @browser
+def test_the_queue_playlists_and_search(page, cdp):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), rows = () => [...document.querySelectorAll('#mu-queue .pl-title')].map(x => x.textContent), was = rows();
+      setAppTab('music'); await wait(200); const before = rows(), r = document.querySelectorAll('#mu-queue .pl-row'), mid = x => { const b = x.getBoundingClientRect(); return b.top + b.height / 2; };
+      const ev = (t, on, y) => on.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, clientX: r[3].getBoundingClientRect().left + 90, clientY: y }));
+      ev('pointerdown', r[3].querySelector('.pl-title'), mid(r[3])); ev('pointermove', window, mid(r[2])); ev('pointermove', window, mid(r[1]) - 5); ev('pointerup', window, mid(r[1]) - 5);
+      const title = music.data.track.title; r[3].click(); await wait(300); const after = rows(), plays = music.data.track.title === title;
+      const names = h => { const head = [...document.querySelectorAll('#mu-browse .mu-head')].find(x => x.textContent.startsWith(h)); return head ? [...head.nextElementSibling.querySelectorAll('.mu-card:not(.hidden) .mu-card-name')].map(x => x.textContent) : []; };
+      document.querySelector('#mu-save').click(); const name = document.querySelector('.pop input'); name.value = 'Tonight'; document.querySelector('.pop form').requestSubmit(); await wait(300); const mine = names('Your playlists');
+      await api('/api/music/playlists/pin', 'POST', { playlistId: music.data.playlists.find(p => p.title === 'Tonight').id, on: true }); await wait(200); const pinned = names('Pinned');
+      const f = document.querySelector('#mu-filter'); f.value = 'liked'; f.dispatchEvent(new Event('input')); const narrowed = document.querySelectorAll('.mu-card:not(.hidden)').length, covers = [...document.querySelectorAll('.mu-card .pl-art')].every(a => a.style.backgroundImage || a.querySelector('svg'));
+      const q = document.querySelector('#mu-q'); for (const t of ['h', 'ha', 'har']) { q.value = t; q.dispatchEvent(new Event('input')); await wait(40); } await wait(500);
+      const heads = [...document.querySelectorAll('#mu-browse h3')].map(x => x.textContent), asked = HR_PREVIEW.calls.length;
+      return { before, after, plays, mine, pinned, narrowed, covers, heads };
+    })()""", 1280)
+    b, a = out["before"], out["after"]
+    assert a[:5] == [b[0], b[3], b[1], b[2], b[4]] and len(a) == len(b) and out["plays"], out        # dragged, and not also clicked
+    assert "Tonight" in out["mine"] and out["pinned"] == ["Tonight"] and out["narrowed"] == 1 and out["covers"], out
+    assert out["heads"] == ["Best match", "Songs", "Albums", "Artists"] or out["heads"][-1] == "Playlists", out
+
+
+@browser
+def test_hotkeys_warn_about_the_same_key(page, cdp):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)); document.querySelector('#gear').click(); await wait(300);
+      [...document.querySelectorAll('#settings .set-tab')].find(x => x.textContent.includes('Controls')).click(); await wait(200);
+      const rows = () => [...document.querySelectorAll('.hk-row')], key = o => document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...o }));
+      const n = rows().length, saved = () => STATE().length; const STATE = () => state.engine.settings.hotkeys.bindings;
+      [...document.querySelectorAll('#settings button')].find(x => x.textContent === 'Add a hotkey').click();
+      const last = () => rows().at(-1); last().querySelector('select').value = 'music:like'; last().querySelector('select').onchange(); await wait(100);
+      last().querySelector('.hk-key').click(); key({ keyCode: 75 }); const waits = last().querySelector('.hk-key').textContent;      // K alone: refused
+      key({ keyCode: 39, ctrlKey: true, altKey: true }); await wait(100); const warned = [...document.querySelectorAll('.hk-wrong')].map(x => x.textContent), kept = saved();
+      last().querySelector('.hk-key').click(); key({ keyCode: 125 }); await wait(200);
+      return { n, waits, warned, kept, shown: last().querySelector('.hk-key').textContent, wrong: document.querySelectorAll('.hk-wrong').length, now: saved() };
+    })()""", 1280)
+    assert out["waits"] == "Press the keys…" and len(out["warned"]) == 2 and "Next song" in out["warned"][1], out
+    assert out["kept"] == out["n"] and out["shown"] == "F14" and out["wrong"] == 0 and out["now"] == out["n"] + 1, out
+
+
+@browser
 def test_it_cannot_reach_anything(page, cdp):  # noqa: F811
     """Every way out a page has, tried from inside it, against a server that counts."""
     hits = []
