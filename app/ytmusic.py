@@ -238,7 +238,7 @@ class YTMusic:
         return self._send("queueRemove", index)
 
     def move(self, source: int, target: int, video_id: str) -> str | None:
-        """The song at `source` goes to `target`, counted without it. `video_id` is
+        """The song at `source` goes to `target`. `video_id` is
         the song meant: the queue may have moved on since the user saw it."""
         return self._send("queueMove", {"from": source, "to": target, "videoId": video_id})
 

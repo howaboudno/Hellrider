@@ -20,6 +20,8 @@ const MU = {
   up: stroke("M6 14.5l6-6 6 6"),
   back: stroke("M14.5 6l-6 6 6 6"),
   next: stroke("M4 6h16 M4 11h9 M4 16h7 M16 12.5v7l5-3.5z"),
+  pin: stroke("M9 4h6 M10 4v5l-3 4h10l-3-4V4 M12 13v7"),
+  grip: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M9 6v.01 M15 6v.01 M9 12v.01 M15 12v.01 M9 18v.01 M15 18v.01"/></svg>`,
   end: stroke("M4 6h16 M4 11h16 M4 16h9 M17 14v6 M14 17h6"),
 };
 
@@ -193,6 +195,10 @@ function songMenu(anchor, it, opt = {}) {
     const known = knownPlaylist(it.playlistId);
     if (known && known.followed && !known.saved) items.push(menuItem(UI.cross, "Remove from Hellrider", () => unfollowPlaylist(it)));
     else if (canFollow(it.playlistId)) items.push(menuItem(MU.add, "Add to followed playlists", () => followPlaylists({ playlistId: it.playlistId })));
+  }
+  if (it.type === "playlist" && it.playlistId && knownPlaylist(it.playlistId)) {
+    const on = !!knownPlaylist(it.playlistId).pinned;
+    items.push(menuItem(MU.pin, on ? "Not on top any more" : "Keep on top", () => api("/api/music/playlists/pin", "POST", { playlistId: it.playlistId, on: !on })));
   }
   if (opt.queueIndex >= 0) items.push(menuItem(UI.cross, "Remove from queue", () => api("/api/music/queue", "POST", { op: "remove", index: opt.queueIndex })));
   openPop(anchor, it.title || "Song", el("div", "pop-title", it.title || "Song"), ...items);
@@ -421,7 +427,7 @@ async function botJoinLeave() {
    Left: find something (your playlists and recent songs, search results, or the
    inside of a playlist, album or artist). Right: what is up next. */
 
-const mpage = { kind: "songs", q: "", views: [], sig: {}, recent: [], home: { listen_again: [], mixes: [] }, turn: 0 };
+const mpage = { kind: "all", filter: "", views: [], sig: {}, recent: [], home: { listen_again: [], mixes: [] }, turn: 0 };
 
 function artBox(it) {
   const a = el("div", "pl-art");
@@ -512,18 +518,33 @@ function drawHome(box) {
   const grid = (pls, subtitle) => {
     const g = el("div", "mu-grid");
     for (const p of pls) {
-      const it = { type: "playlist", title: (p.title || "").trim(), playlistId: p.id, subtitle, thumb: p.thumb };
+      const it = { type: "playlist", title: (p.title || "").trim(), playlistId: p.id, subtitle: subtitle || (p.followed ? "followed playlist" : "your playlist"), thumb: p.thumb };
       const card = el("div", "mu-card"); card.setAttribute("role", "button"); card.tabIndex = 0; card.title = "Open";
       const play = iconBtn("", UI.play, `Play ${it.title}`, () => playItem(it));
-      card.append(el("span", "mu-card-name", it.title), play);
+      const art = artBox(it); if (p.id === "LM") art.innerHTML = MU.hearted;
+      const more = iconBtn("more", MU.dots, "More", () => songMenu(more, it));
+      card.dataset.name = it.title.toLowerCase();
+      card.append(art, el("span", "mu-card-name", it.title), play, more);
       card.onclick = () => openItem(it);
       card.onkeydown = ev => { if (ev.target === card && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); openItem(it); } };
-      card.oncontextmenu = ev => { ev.preventDefault(); songMenu(play, it); };
+      card.oncontextmenu = ev => { ev.preventDefault(); songMenu(more, it); };
       g.appendChild(card);
     }
     return g;
   };
-  const own = (d.playlists || []).filter(p => !p.followed), followed = (d.playlists || []).filter(p => p.followed);
+  const pinned = (d.playlists || []).filter(p => p.pinned), rest = (d.playlists || []).filter(p => !p.pinned);
+  const own = rest.filter(p => !p.followed), followed = rest.filter(p => p.followed);
+  if (pinned.length + rest.length > 1) {
+    const find = document.createElement("input"), none = el("div", "set-note hidden", "No playlist with that name.");
+    find.type = "search"; find.id = "mu-filter"; find.placeholder = "Filter your playlists"; find.setAttribute("aria-label", "Filter your playlists"); find.value = mpage.filter;
+    const narrow = () => {
+      mpage.filter = find.value; const words = find.value.toLowerCase().split(/\s+/).filter(Boolean), cards = [...box.querySelectorAll(".mu-card")];
+      for (const c of cards) c.classList.toggle("hidden", !words.every(w => c.dataset.name.includes(w)));
+      none.classList.toggle("hidden", !words.length || cards.some(c => !c.classList.contains("hidden")));
+    };
+    find.oninput = narrow; box.append(find, none); queueMicrotask(narrow);
+  }
+  if (pinned.length) { const head = el("div", "mu-head"); head.append(el("h3", "", "Pinned")); box.append(head, grid(pinned)); }
   if (own.length) {
     const head = el("div", "mu-head"); head.append(el("h3", "", "Your playlists"));
     const ref = el("button", "mini-pill", "Refresh"); ref.onclick = async () => { await api("/api/music/playlists/refresh", "POST"); toast("Playlists refreshed"); }; head.appendChild(ref);
@@ -544,19 +565,41 @@ function drawHome(box) {
   box.appendChild(listOf(recent.slice(0, mpage.allRecent ? 60 : 8)));
   if (recent.length > 8 && !mpage.allRecent) { const b = el("button", "mini-pill mu-more", `Show all ${recent.length}`); b.onclick = () => { mpage.allRecent = true; mpage.sig.home = ""; drawView(); }; box.appendChild(b); }
 }
-async function doSearch() {
+const KINDS = [["songs", "Songs", ["song", "video"]], ["albums", "Albums", ["album"]], ["artists", "Artists", ["artist"]], ["playlists", "Playlists", ["playlist"]]];
+/* everything together: the best hit, then a few of each, each with a way to more */
+function drawAll(box, results, q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean), said = new Set();
+  const mine = ((music.data && music.data.playlists) || []).filter(p => words.every(w => (p.title || "").toLowerCase().includes(w))).slice(0, 5)
+    .map(p => ({ type: "playlist", title: p.title, playlistId: p.id, subtitle: p.followed ? "followed playlist" : "your playlist", thumb: p.thumb }));
+  const block = (title, items, kind) => {
+    items = items.filter(x => { const k = x.videoId && x.type !== "album" ? x.videoId : bareId(x.playlistId) || x.browseId; if (said.has(k)) return false; said.add(k); return true; });
+    if (!items.length) return;
+    const head = el("div", "mu-head"); head.appendChild(el("h3", "", title));
+    if (kind) { const more = el("button", "mini-pill", "Show more"); more.onclick = () => setKind(kind); head.appendChild(more); }
+    box.append(head, listOf(items));
+  };
+  block("Best match", results.slice(0, 1));
+  for (const [kind, title, types] of KINDS) block(title, [...(kind === "playlists" ? mine : []), ...results.filter(x => types.includes(x.type))], kind);
+}
+function setKind(kind) { mpage.kind = kind; $$("#mu-kinds .radio-pill").forEach(x => x.classList.toggle("on", x.dataset.kind === kind)); doSearch(); }
+async function doSearch(typing = false) {
+  clearTimeout(mpage.wait);
   const q = $("#mu-q").value.trim();
   const top = mpage.views[mpage.views.length - 1];
   if (!q) { mpage.views = []; mpage.turn++; drawView(); return; }
-  const v = { kind: "search", data: null, draw(box) {
-    if (!this.data) { box.appendChild(el("div", "set-note", "Searching…")); return; }
-    if (this.data.error) box.appendChild(el("div", "set-note warn", this.data.error));
-    else if (!this.data.results.length) box.appendChild(el("div", "set-note", "Nothing found."));
-    box.appendChild(listOf(this.data.results));
+  const kind = mpage.kind, before = top && top.kind === "search" ? top : null;
+  if (typing && before && before.q === q && before.type === kind) return;
+  /* while you type the last results stay until the new ones are there */
+  const v = { kind: "search", q, type: kind, data: null, shown: typing && before ? before.shown || before : null, draw(box) {
+    const d = this.data || (this.shown && this.shown.data);
+    if (!d) { box.appendChild(el("div", "set-note", "Searching…")); return; }
+    if (d.error) box.appendChild(el("div", "set-note warn", d.error));
+    else if (!d.results.length) box.appendChild(el("div", "set-note", "Nothing found."));
+    if ((this.data ? kind : this.shown.type) === "all") drawAll(box, d.results, this.data ? q : this.shown.q); else box.appendChild(listOf(d.results));
   } };
-  if (top && top.kind === "search") mpage.views.pop();
+  if (before) mpage.views.pop();
   showView(v);
-  const r = await api(`/api/music/search?q=${encodeURIComponent(q)}&type=${mpage.kind}&limit=25`);
+  const r = await api(`/api/music/search?q=${encodeURIComponent(q)}&type=${kind}&limit=${kind === "all" ? 40 : 25}${typing ? "&typing=1" : ""}`);
   v.data = r && r.results ? r : { results: [], error: "Search failed" };
   if (mpage.views[mpage.views.length - 1] === v) drawView();
 }
@@ -606,18 +649,21 @@ async function renderMusicPage(full, trackChanged) {
     if (r && r.recent) mpage.recent = r.recent;
     if (h && h.listen_again) mpage.home = h;
   }
+  const typing = document.activeElement && document.activeElement.id === "mu-filter";
   const home = JSON.stringify([!!music.data, d.playlists, d.library && [d.library.signed_in, d.library.busy === "signin", d.library.error], mpage.recent.slice(0, 3).map(x => x.id), (mpage.home.listen_again || []).map(x => x.videoId), (mpage.home.mixes || []).map(x => x.videoId)]);
-  if (!mpage.views.length && home !== mpage.sig.home) { mpage.sig.home = home; const at = browse().scrollTop; drawView(); browse().scrollTop = at; }
+  if (!mpage.views.length && home !== mpage.sig.home) { mpage.sig.home = home; const at = browse().scrollTop; drawView(); browse().scrollTop = at; if (typing) { const f = $("#mu-filter"); if (f) f.focus(); } }
   const items = (d.queue && d.queue.items) || [];
-  const sig = JSON.stringify(items.map(i => [i.videoId, i.selected, i.title]));
-  if (sig !== mpage.sig.queue) {
+  const own = d.queue && d.queue.own != null ? d.queue.own : items.length;
+  const sig = JSON.stringify([own, items.map(i => [i.videoId, i.selected, i.title])]);
+  if (sig !== mpage.sig.queue && !mpage.dragging) {
     const first = mpage.sig.queue === undefined;
     mpage.sig.queue = sig;
     const q = $("#mu-queue"), at = q.scrollTop; q.textContent = "";
     if (!items.length) q.appendChild(el("div", "set-note", "The queue is empty. Play a song, or start a mix from one."));
-    for (const it of items) q.appendChild(queueRow(it));
+    items.forEach((it, i) => { if (i === own) q.appendChild(el("div", "set-note mu-auto", "After that, chosen by YouTube Music:")); q.appendChild(queueRow(it)); });
+    $("#mu-save").classList.toggle("hidden", !items.length);
     q.scrollTop = at;
-    const sel = q.querySelector(".now"); if (sel && first) q.scrollTop = Math.max(0, sel.offsetTop - q.clientHeight / 3);
+    const sel = q.querySelector(".now"); if (sel && first) q.scrollTop = Math.max(0, sel.offsetTop - q.firstElementChild.offsetTop - q.clientHeight / 3);
     loadLikes(items.map(i => i.videoId));
   }
   markPlaying();
@@ -629,18 +675,84 @@ function queueRow(it) {
   const song = { type: "song", videoId: it.videoId, title: it.title, subtitle: it.author };
   const more = iconBtn("more", MU.dots, "More", () => songMenu(more, song, { queueIndex: it.i }));
   tools.append(like, more);
-  row.append(el("div", "pl-dur pl-n", String(it.i + 1)), wrap, el("div", "pl-dur", it.duration || ""), tools);
+  const grip = el("div", "mu-grip"); grip.innerHTML = MU.grip; grip.prepend(el("span", "pl-dur pl-n", String(it.i + 1))); grip.title = "Drag to another place";
+  row.append(grip, wrap, el("div", "pl-dur", it.duration || ""), tools);
   const go = () => mcmd("playQueueIndex", it.i);
   row.onclick = go;
-  row.onkeydown = ev => { if (ev.target === row && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); go(); } };
+  row.onkeydown = ev => {
+    if (ev.target !== row) return;
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); }
+    if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) { ev.preventDefault(); const to = it.i + (ev.key === "ArrowUp" ? -1 : 1); moveSong(it.i, to).then(() => { const r = $$("#mu-queue .pl-row")[to]; if (r) r.focus(); }); }
+  };
   row.oncontextmenu = ev => { ev.preventDefault(); songMenu(more, song, { queueIndex: it.i }); };
   return row;
+}
+/* a song to another place in the queue: shown at once, YouTube Music follows */
+async function moveSong(from, to) {
+  const q = music.data && music.data.queue; if (!q || !q.items[from]) return;
+  to = Math.max(0, Math.min(q.items.length - 1, to)); if (to === from) return;
+  const [it] = q.items.splice(from, 1); q.items.splice(to, 0, it); if (Math.max(from, to) >= q.own) q.own = q.items.length;
+  q.items.forEach((x, i) => { x.i = i; });
+  renderMusicPage(false, false);
+  const r = await api("/api/music/queue", "POST", { op: "move", from, to, videoId: it.videoId });
+  if (!r || !r.ok) { const d = await api("/api/music"); if (d && d.ytm) onMusic({ ...d.ytm, bot: d.bot }); }
+}
+/* a mouse drags the whole row, a finger its handle (the rest scrolls) */
+function initQueueDrag(q) {
+  q.addEventListener("pointerdown", e => {
+    const row = e.target.closest(".pl-row"); if (!row || e.button || e.target.closest("button")) return;
+    if (e.pointerType !== "mouse" && !e.target.closest(".mu-grip")) return;
+    const rows = [...q.querySelectorAll(".pl-row")], from = rows.indexOf(row), z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+    const scroller = q.scrollHeight > q.clientHeight + 2 ? q : document.scrollingElement, start = e.clientY, scroll0 = scroller.scrollTop, step = (rows[1] || row).offsetTop - rows[0].offsetTop || row.offsetHeight;
+    const mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
+    let to = from, y = start, frame = 0;
+    const paint = () => {
+      const by = y - start + (scroller.scrollTop - scroll0) * (scroller === q ? z : 1), at = mids[from] + by;
+      to = mids.reduce((n, m, i) => n + (i !== from && m < at ? 1 : 0), 0);
+      rows.forEach((r, i) => { r.style.transform = i === from ? `translateY(${by / z}px)` : i > from && i <= to ? `translateY(${-step}px)` : i < from && i >= to ? `translateY(${step}px)` : ""; });
+    };
+    const edge = () => {                                        // near the edge of the list: it scrolls along
+      const b = scroller === q ? q.getBoundingClientRect() : { top: 0, bottom: innerHeight }, d = y < b.top + 48 ? y - b.top - 48 : y > b.bottom - 48 ? y - b.bottom + 48 : 0;
+      if (d) { scroller.scrollTop += Math.max(-14, Math.min(14, d / 3)); paint(); }
+      frame = requestAnimationFrame(edge);
+    };
+    const move = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      y = ev.clientY;
+      if (!mpage.dragging) { if (Math.abs(y - start) < 6) return; mpage.dragging = true; q.classList.add("sorting"); row.classList.add("lifted"); frame = requestAnimationFrame(edge); }
+      ev.preventDefault(); paint();
+    };
+    const end = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); cancelAnimationFrame(frame);
+      if (!mpage.dragging) return;
+      mpage.dragging = false; q.classList.remove("sorting"); row.classList.remove("lifted"); rows.forEach(r => { r.style.transform = ""; });
+      addEventListener("click", stopClick, true); setTimeout(() => removeEventListener("click", stopClick, true));       // letting go is not a click on the song
+      if (ev.type === "pointerup") moveSong(from, to); else renderMusicPage(false, false);
+    };
+    addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+  });
+}
+const stopClick = e => { e.stopPropagation(); e.preventDefault(); };
+function openSaveQueue(anchor) {
+  if (!account().connected) { askAccount(anchor, "To save the queue as a playlist, sign in to YouTube Music once."); return; }
+  const form = el("form", "pop-new"), name = document.createElement("input"); name.type = "text"; name.placeholder = "Name of the playlist"; name.maxLength = 100; name.setAttribute("aria-label", "Name of the playlist");
+  const ok = el("button", "mini-pill primary", "Save"); ok.type = "submit"; form.append(name, ok);
+  form.onsubmit = async e => {
+    e.preventDefault(); const title = name.value.trim(); if (!title) { name.focus(); return; }
+    ok.disabled = true; const r = await api("/api/music/queue", "POST", { op: "save", title }); ok.disabled = false;
+    if (r && r.ok) { closePop(); toast(`Saved ${r.songs} songs as ${title}`); }
+  };
+  openPop(anchor, "Save the queue as a playlist", el("div", "pop-title", "Save the queue as a playlist"), el("div", "pop-text", "A new, private playlist in your YouTube Music with these songs in this order."), form);
+  name.focus();
 }
 function initMusic() {
   $("#mu-search").onsubmit = e => { e.preventDefault(); doSearch(); };
   $("#mu-q").addEventListener("search", () => { if (!$("#mu-q").value) doSearch(); });
+  $("#mu-q").addEventListener("input", () => { clearTimeout(mpage.wait); const n = $("#mu-q").value.trim().length; if (!n || n > 1) mpage.wait = setTimeout(doSearch, 250, true); });
+  initQueueDrag($("#mu-queue")); $("#mu-save").onclick = () => openSaveQueue($("#mu-save"));
   $("#mu-back").onclick = goBack;
-  $$("#mu-kinds .radio-pill").forEach(b => b.onclick = () => { mpage.kind = b.dataset.kind; $$("#mu-kinds .radio-pill").forEach(x => x.classList.toggle("on", x === b)); doSearch(); });
+  $$("#mu-kinds .radio-pill").forEach(b => b.onclick = () => setKind(b.dataset.kind));
 }
 
 /* ---------------------------------------------------------------- the YouTube Music library */

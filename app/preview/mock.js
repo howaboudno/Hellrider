@@ -365,6 +365,7 @@
       playback: [...DEVICES.filter(d => d.kind === "playback").map(d => d.name), DEV.broadcast].map(name => ({ name, max_input_channels: 0, max_output_channels: 2 })), current: S.devices })],
 
     ["POST /api/music/cmd", b => { const f = PLAYER[b.command]; if (!f) { report.unknown.push("music " + b.command); return sorry("unknown command"); } f(b.data); pushMusic(); return ok(); }],
+    ["GET /api/music", () => { const { bot, ...ytm } = musicData(); return { ytm, bot }; }],
     ["GET /api/music/recent", () => ({ recent: recent.map(song).map(s => ({ id: s.id, title: s.title, artist: s.artist, thumb: s.thumb })) })],
     ["GET /api/music/home", () => ({ listen_again: [1, 4, 6, 8, 10, 2].map(i => ({ type: "song", videoId: SONGS[i].id, title: SONGS[i].title, subtitle: SONGS[i].artist, thumb: SONGS[i].thumb })),
       mixes: once(SONGS, "artist").map(s => ({ type: "song", videoId: s.id, title: `${s.artist} mix`, subtitle: `from ${s.title}`, thumb: cover(s.artist), mix: true, song_title: s.title, artist: s.artist })) })],

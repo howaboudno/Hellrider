@@ -88,14 +88,14 @@ def test_the_queue_in_another_order_and_as_a_playlist(cdp, site):  # noqa: F811
       const up = await go('queueMove', { from: 2, to: 1, videoId: 's3' }), a = titles(); await go('queueMove', { from: 0, to: 2, videoId: 's1' }); const b = titles(), at = now().player.queue.selectedItemIndex;
       const old = await go('queueMove', { from: 0, to: 1, videoId: 's1' });
       const st = document.querySelector('ytmusic-app').getState().queue; st.automixItems = [{ playlistPanelVideoRenderer: { videoId: 's4', title: { runs: [{ text: 'Fourth song' }] } } }]; await rest(700);
-      const own = now().player.queue.own, all = titles(); const joined = await go('queueMove', { from: 3, to: 1, videoId: 's4' }), c = titles();
+      const own = now().player.queue.own, all = titles(); const joined = await go('queueMove', { from: 3, to: 1, videoId: 's4' }), c = titles(), after = now().player.queue.own;
       const saved = (await go('queueSave', { title: 'Tonight' })).value, inside = (await go('tracks', { playlistId: 'PLnew' })).value.tracks.map(t => t.videoId);
       const how = __fake.calls.find(x => x[0] === 'playlist/create')[1];
       __fake.still = true; const stuck = await go('queueMove', { from: 0, to: 1, videoId: 's3' });
-      return { up: up.ok, a, b, at, old, own, all, joined, c, saved, inside, how, stuck };""")
+      return { up: up.ok, a, b, at, old, own, all, joined, c, saved, inside, how, stuck, after };""")
     assert out["up"] and out["a"] == ["First", "Third", "Second"] and out["b"] == ["Third", "Second", "First"] and out["at"] == 2      # it plays on
     assert not out["old"]["ok"] and "changed" in out["old"]["error"]
-    assert out["own"] == 3 and out["all"][3] == "Fourth" and out["joined"]["ok"] and out["c"][:4] == ["Third", "Fourth", "Second", "First"], out
+    assert out["own"] == 3 and out["all"][3] == "Fourth" and out["joined"]["ok"] and out["c"] == ["Third", "Fourth", "Second", "First"] and out["after"] == 4, out
     assert out["saved"] == {"id": "PLnew", "songs": 4} and out["inside"] == ["s3", "s4", "s2", "s1"]
     assert out["how"]["privacyStatus"] == "PRIVATE" and out["how"]["title"] == "Tonight"
     assert not out["stuck"]["ok"] and "YouTube Music has changed" in out["stuck"]["error"]

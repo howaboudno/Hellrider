@@ -233,7 +233,7 @@ def test_the_queue_playlists_and_search(page, cdp):  # noqa: F811
       setAppTab('music'); await wait(200); const before = rows(), r = document.querySelectorAll('#mu-queue .pl-row'), mid = x => { const b = x.getBoundingClientRect(); return b.top + b.height / 2; };
       const ev = (t, on, y) => on.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, clientX: r[3].getBoundingClientRect().left + 90, clientY: y }));
       ev('pointerdown', r[3].querySelector('.pl-title'), mid(r[3])); ev('pointermove', window, mid(r[2])); ev('pointermove', window, mid(r[1]) - 5); ev('pointerup', window, mid(r[1]) - 5);
-      const title = music.data.track.title; r[3].click(); await wait(300); const after = rows(), plays = music.data.track.title === title;
+      const title = music.data.track.title; document.querySelectorAll('#mu-queue .pl-row')[1].click(); await wait(300); const after = rows(), plays = music.data.track.title === title;
       const names = h => { const head = [...document.querySelectorAll('#mu-browse .mu-head')].find(x => x.textContent.startsWith(h)); return head ? [...head.nextElementSibling.querySelectorAll('.mu-card:not(.hidden) .mu-card-name')].map(x => x.textContent) : []; };
       document.querySelector('#mu-save').click(); const name = document.querySelector('.pop input'); name.value = 'Tonight'; document.querySelector('.pop form').requestSubmit(); await wait(300); const mine = names('Your playlists');
       await api('/api/music/playlists/pin', 'POST', { playlistId: music.data.playlists.find(p => p.title === 'Tonight').id, on: true }); await wait(200); const pinned = names('Pinned');
@@ -245,7 +245,7 @@ def test_the_queue_playlists_and_search(page, cdp):  # noqa: F811
     b, a = out["before"], out["after"]
     assert a[:5] == [b[0], b[3], b[1], b[2], b[4]] and len(a) == len(b) and out["plays"], out        # dragged, and not also clicked
     assert "Tonight" in out["mine"] and out["pinned"] == ["Tonight"] and out["narrowed"] == 1 and out["covers"], out
-    assert out["heads"] == ["Best match", "Songs", "Albums", "Artists"] or out["heads"][-1] == "Playlists", out
+    assert out["heads"][0] == "Best match" and {"Albums", "Artists"} <= set(out["heads"]), out
 
 
 @browser

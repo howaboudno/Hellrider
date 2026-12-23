@@ -174,24 +174,59 @@ def real():
     from app.player import HostedMusic, Player
     player = Player(HOME)
     music = HostedMusic(player)
+    t0 = time.time()
     player.start()
-    until(lambda: player.status == "ready", 90)
-    raw = lambda **d: player.ask("raw", d, timeout=20)
-    def song():
-        music.command("changeVideo", {"videoId": "dQw4w9WgXcQ"})
-        time.sleep(6)
-    song()
-    print("start", raw(), flush=True)
-    print("MOVE 3>1 flat", raw(a={"type": "MOVE_ITEM", "payload": {"fromIndex": 3, "toIndex": 1}}), flush=True)
-    print("MOVE 5>7 flat", raw(a={"type": "MOVE_ITEM", "payload": {"fromIndex": 5, "toIndex": 7}}), flush=True)
-    print("REMOVE 4 flat", raw(a={"type": "REMOVE_ITEM", "payload": 4}), flush=True)
-    print("CLEAR auto", raw(a={"type": "CLEAR_AUTOMIX_ITEMS"}), flush=True)
-    print("SET auto", raw(a={"type": "SET_AUTOMIX_ITEMS", "payload": []}), flush=True)
-    print("join", raw(join=True), flush=True)
-    for i in range(3):
-        music.command("next"); time.sleep(4)
-        print("next", raw()["now"], flush=True)
-    n = len(music.snapshot()["queue"]["items"])
+    tell("the real site gets ready", until(lambda: player.status == "ready", 60), f"{time.time() - t0:.1f} s {player.error}")
+    parts = player.check()["parts"]
+    for k, v in parts.items():
+        if k in ("Signed in", "Sound devices are visible"):
+            print("   -  ", k, v, flush=True)
+        else:
+            tell(k, v)
+
+    def state():
+        s = music.snapshot()
+        return s["player"]["state"], s["player"]["progress"], s["player"]["ad"], (s["track"] or {}).get("title"), len(s["queue"]["items"]), s["refused"]
+
+    for what, order in (("a song", ("changeVideo", {"videoId": "dQw4w9WgXcQ"})), ("the next one", ("next", None)),
+                        ("a playlist", ("changeVideo", {"playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs"})),
+                        ("another from the queue", ("playQueueIndex", 2)), ("a mix", ("changeVideo", {"videoId": "dQw4w9WgXcQ", "playlistId": "RDAMVMdQw4w9WgXcQ"}))):
+        before = (music.snapshot()["track"] or {}).get("id")
+        err = music.command(*order)
+        ok = err is None and until(lambda: (music.snapshot()["track"] or {}).get("id") not in (None, before)
+                                   and (music.snapshot()["player"]["playing"] or music.snapshot()["player"]["ad"]), 20)
+        if not ok and "not a bot" in music.refused:    # YouTube distrusts GitHub's machines; the order itself arrived
+            print(f"   -   {what}: the order arrived, but YouTube wants a sign-in from this machine {state()}", flush=True)
+            moved = (music.snapshot()["track"] or {}).get("id") not in (None, before)
+            tell(f"changes to {what}", moved)
+        else:
+            tell(f"plays {what}", ok, f"{err or ''} {state()}")
+        time.sleep(3)
+        print("       3 s later:", state(), flush=True)
+        queue = lambda: [x["videoId"] for x in music.snapshot()["queue"]["items"]]
+        was = queue()
+        print("       in the queue:", len(was), "of which the user's own:", music.snapshot()["queue"].get("own"), flush=True)
+        for source, target in ((3, 1), (1, 4), (len(was) - 1, 2)):
+            if len(was) > 5:
+                was = queue()
+                err = music.move(source, target, was[source])
+                want = [v for i, v in enumerate(was) if i != source]
+                want.insert(target, was[source])
+                tell(f"moves song {source} to {target} in the queue", err is None and until(lambda: queue()[:6] == want[:6], 5), f"{err or ''} {queue()[:6]} {len(queue())}")
+        if what == "a song" and ok:
+            from app.engine import eq
+            from app.engine.music import MusicTap
+            tap, gains = MusicTap(256), [0, 0, 0, 0, 0, 0, 0, -12, -12, -12]
+            tap.pid_of, tap.stereo_on = (lambda: player.process), True
+            tap.start()
+            for on in (False, True):
+                if on:
+                    player.set_eq({"gains": gains, "pre": eq.headroom(gains)})
+                    time.sleep(3)
+                peak = []
+                until(lambda: peak.append(tap.level) or max(peak) > 0.01 and len(peak) > 10, 15)
+                tell(f"the song sounds {'with' if on else 'without'} an EQ", max(peak) > 0.01, f"{max(peak):.3f} {tap.state} {tap.error} {music.state.get('eq')}")
+            tap.stop()
     music.stop()
 
 

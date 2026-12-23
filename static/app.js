@@ -1726,35 +1726,81 @@ function settingsControls(c, section) {
     isec.appendChild(field("Keyboard shortcuts", grid, "when this page has focus"));
   }
 
-  /* hotkeys */
-  const hsec = section("Global hotkeys");
-  const hkState = JSON.parse(JSON.stringify(s.hotkeys));
-  const hEn = el("div", "set-row"); hEn.appendChild(el("label", "", "Enabled system-wide"));
-  hEn.appendChild(makeSwitch(hkState.enabled, v => { hkState.enabled = v; })); hsec.appendChild(hEn);
-  const hkList = el("div", "set-section");
-  const actions = [["bypass", "No filter"], ["stop-all", "Stop all sounds"], ["preview:toggle", "Preview toggle"], ["morph:toggle", "MORPH toggle"]];
-  state.scenes.forEach(sc => actions.push([`scene:${sc.id}`, `Scene: ${sc.name}`]));
-  state.presets.forEach(p => actions.push([`preset:${p.id}`, `Voice: ${p.name}`]));
-  state.sounds.forEach(m => actions.push([`sound:${m.id}`, `Sound: ${m.name}`]));
-  const renderHk = () => {
-    hkList.textContent = "";
-    hkState.bindings.forEach((b, i) => {
-      const row = el("div", "hk-row");
-      const combo = document.createElement("input"); combo.type = "text"; combo.placeholder = "<ctrl>+<alt>+1"; combo.value = b.combo || "";
-      combo.onchange = () => { b.combo = combo.value.trim(); };
-      const act = document.createElement("select");
-      for (const [v, label] of actions) { const o = el("option", "", label); o.value = v; if (v === b.action) o.selected = true; act.appendChild(o); }
-      act.onchange = () => { b.action = act.value; };
-      const rm = el("button", "mini-pill danger", "Remove"); rm.onclick = () => { hkState.bindings.splice(i, 1); renderHk(); };
-      row.append(combo, act, rm); hkList.appendChild(row);
-    });
-  };
-  renderHk(); hsec.appendChild(hkList);
-  const hact = el("div", "ed-actions");
-  const addHk = el("button", "mini-pill", "Add hotkey"); addHk.onclick = () => { hkState.bindings.push({ combo: "", action: "bypass" }); renderHk(); };
-  const saveHk = el("button", "mini-pill primary", "Save hotkeys"); saveHk.onclick = async () => { const r = await api("/api/settings", "PUT", { hotkeys: hkState }); if (r && r.ok) toast("Hotkeys saved"); };
-  hact.append(addHk, saveHk); hsec.appendChild(hact);
+  settingsHotkeys(section("Hotkeys"), s.hotkeys);
 
+}
+
+/* ---- hotkeys (app/hotkeys.py): they work while a game has the keyboard */
+const HK_KEY = { 19: "pause", 32: "space", 33: "page_up", 34: "page_down", 35: "end", 36: "home", 37: "left", 38: "up", 39: "right", 40: "down", 45: "insert", 46: "delete",
+  106: "num_multiply", 107: "num_add", 109: "num_subtract", 110: "num_decimal", 111: "num_divide", 173: "media_volume_mute", 174: "media_volume_down", 175: "media_volume_up",
+  176: "media_next", 177: "media_previous", 178: "media_stop", 179: "media_play_pause", 187: "equal", 188: "comma", 189: "minus", 190: "period" };
+const hkKey = c => c >= 48 && c <= 57 || c >= 65 && c <= 90 ? String.fromCharCode(c).toLowerCase() : c >= 96 && c <= 105 ? `num_${c - 96}` : c >= 112 && c <= 135 ? `f${c - 111}` : HK_KEY[c] || null;
+const hkSay = combo => combo.split("+").map(p => { p = p.replace(/[<>]/g, "").replaceAll("_", " "); return p.length > 1 ? p[0].toUpperCase() + p.slice(1) : p.toUpperCase(); }).join(" + ");
+let hkListening = null;                                    // ends the wait for a key
+function hkListen(button, got) {
+  if (hkListening) hkListening();
+  const was = button.textContent; button.textContent = "Press the keys…"; button.classList.add("waits");
+  api("/api/hotkeys/listen", "POST", { on: true });
+  const end = combo => {
+    document.removeEventListener("keydown", key, true); button.removeEventListener("blur", stop); clearTimeout(timer); hkListening = null;
+    button.classList.remove("waits"); button.textContent = combo ? hkSay(combo) : was;
+    if (combo) got(combo); else api("/api/hotkeys/listen", "POST", { on: false });
+  };
+  const stop = () => end(null), timer = setTimeout(stop, 19000);
+  const key = e => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if ([16, 17, 18, 91, 92, 225].includes(e.keyCode)) return;            // Shift, Ctrl, Alt, Windows: the key itself still comes
+    if (e.keyCode === 27) { stop(); return; }
+    const k = hkKey(e.keyCode), alone = k && /^(f\d+|media_\w+)$/.test(k);
+    if (!k) { toast("Hellrider cannot use that key. Try another one", "warning"); return; }
+    if (!alone && !(e.ctrlKey || e.altKey || e.metaKey)) { toast(`${hkSay(k)} needs Ctrl, Alt or the Windows key with it, or you could not type it any more`, "warning"); return; }
+    end([e.ctrlKey && "<ctrl>", e.altKey && "<alt>", e.shiftKey && "<shift>", e.metaKey && "<win>", k.length > 1 ? `<${k}>` : k].filter(Boolean).join("+"));
+  };
+  document.addEventListener("keydown", key, true); button.addEventListener("blur", stop); hkListening = stop;
+}
+function settingsHotkeys(sec, saved) {
+  const hk = { enabled: !!saved.enabled, bindings: saved.bindings.map(b => ({ ...b })) }; let info = { bindings: [], apps: [] };
+  sec.append(el("div", "set-note", "Keys that work while a game or another window is in front. Such a key then belongs to Hellrider: the game does not get it. Changes are kept at once."));
+  const row = el("div", "set-row"), list = el("div", "set-section"), sw = el("span", "hk-on"); row.append(el("label", "", "Hotkeys on"), sw); sec.append(row, list);
+  const twin = b => b.combo ? hk.bindings.find(x => x !== b && x.combo === b.combo) : null;
+  const save = async () => {
+    draw();
+    if (hk.bindings.some(twin)) return;                    // one key, two jobs: the rows say so, the old ones stay
+    const r = await api("/api/settings", "PUT", { hotkeys: { enabled: hk.enabled, bindings: hk.bindings.filter(b => b.combo && b.action) } });
+    if (r && r.ok) await look();
+  };
+  const look = async () => { const r = await api("/api/hotkeys"); if (r && r.bindings) { info = r; if (!hkListening) draw(); } };
+  const jobs = () => {
+    const out = isLite() ? [] : [["Music", [["music:toggle", "Play / pause"], ["music:next", "Next song"], ["music:previous", "Previous song"], ["music:like", "Like this song"], ["music:up", "Music louder"], ["music:down", "Music softer"], ["music:mute", "Mute the music for you"]]]];
+    out.push(["Microphone", [["mic:mute", "Mute / unmute mic"]]]);
+    const three = (kind, id, name) => [[`${kind}:up:${id}`, `${name} louder`], [`${kind}:down:${id}`, `${name} softer`], [`${kind}:mute:${id}`, `Mute ${name}`]];
+    out.push(["Groups in the Mixer", ["Games", "Chat", "Browser", "Other"].flatMap(g => three("group", g, g))]);
+    out.push(["Apps", info.apps.filter(a => a.exe !== "hellrider-music").flatMap(a => three("app", a.exe, a.name))]);
+    out.push(["Voice changer", [["bypass", "No filter"], ["stop-all", "Stop all sounds"], ["preview:toggle", "Preview on / off"], ["morph:toggle", "MORPH on / off"],
+      ...state.scenes.map(x => [`scene:${x.id}`, `Scene: ${x.name}`]), ...state.presets.map(x => [`preset:${x.id}`, `Voice: ${x.name}`]), ...state.sounds.map(x => [`sound:${x.id}`, `Sound: ${x.name}`])]]);
+    return out;
+  };
+  const draw = () => {
+    sw.replaceChildren(makeSwitch(hk.enabled, v => { hk.enabled = v; save(); }));
+    list.textContent = "";
+    const all = jobs(), name = a => { for (const [, g] of all) for (const [v, t] of g) if (v === a) return t; return a.split(":").slice(1).join(" "); };
+    for (const b of hk.bindings) {
+      const line = el("div", "hk-row"), key = el("button", "mini-pill hk-key", b.combo ? hkSay(b.combo) : "Choose a key"); key.onclick = () => hkListen(key, combo => { b.combo = combo; save(); });
+      const act = document.createElement("select"); act.setAttribute("aria-label", "What it does");
+      if (!b.action) act.appendChild(el("option", "", "Choose what it does")).value = "";
+      for (const [title, g] of all) { if (!g.length) continue; const og = document.createElement("optgroup"); og.label = title; for (const [v, t] of g) { const o = el("option", "", t); o.value = v; og.appendChild(o); } act.appendChild(og); }
+      if (b.action && !act.querySelector(`option[value="${CSS.escape(b.action)}"]`)) { const o = el("option", "", name(b.action)); o.value = b.action; act.prepend(o); }
+      act.value = b.action; act.onchange = () => { b.action = act.value; save(); };
+      const rm = iconBtn("", UI.cross, "Remove this hotkey", () => { hk.bindings.splice(hk.bindings.indexOf(b), 1); save(); });
+      line.append(key, act, rm); list.appendChild(line);
+      const other = twin(b), now = info.bindings.find(x => x.combo === b.combo && x.action === b.action);
+      const wrong = other ? `The same key as ${other.action ? `“${name(other.action)}”` : "another row"}. Give one of them another key.` : now && now.error ? `${hkSay(b.combo)}: ${now.error}. Choose another key.` : "";
+      if (wrong) line.appendChild(el("div", "set-note warn hk-wrong", wrong));
+    }
+  };
+  const add = el("button", "mini-pill", "Add a hotkey"); add.onclick = () => { if (!hk.bindings.length) hk.enabled = true; hk.bindings.push({ combo: "", action: "" }); draw(); };
+  const acts = el("div", "ed-actions"); acts.appendChild(add); sec.appendChild(acts);
+  draw(); look();
 }
 
 /* ---- the Update button (app/updater.py) */

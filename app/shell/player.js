@@ -96,7 +96,7 @@
 
   function look() {
     const p = player(), s = store(), st = s ? s.getState() : null;
-    const q = (st && st.queue) || {}, all = [...(q.items || []), ...(q.automixItems || [])];
+    const q = (st && st.queue) || {}, all = flat(q);
     const items = []; let index = -1;
     for (const it of all.slice(0, QUEUE_MAX)) {
       const v = songIn(it); if (!v) continue;
@@ -302,20 +302,36 @@
     }
     return { tracks: out.slice(0, want) };
   }
-  /* another place in the queue: from and to count as the list does without the song, videoId is what the user saw there.
-     What YouTube Music adds by itself (automixItems) cannot be moved on its side; dragged up, a song joins the queue */
-  function queueMove(d) {
-    const s = needStore(), q = () => s.getState().queue, own = q().items || [], from = Number(d.from), it = [...own, ...(q().automixItems || [])][from], v = songIn(it);
-    if (!v || v.videoId !== d.videoId) throw new Sorry("The queue changed meanwhile. Try again");
-    const inside = from < own.length, to = Math.max(0, Math.min(own.length - (inside ? 1 : 0), Number(d.to) || 0));
-    if (inside && to === from) return;
-    s.dispatch(inside ? { type: "MOVE_ITEM", payload: { fromIndex: from, toIndex: to } } : added([it], to));
-    if ((songIn((q().items || [])[to]) || {}).videoId !== v.videoId) throw new Sorry("YouTube Music has changed and its queue cannot be sorted from here");
+  /* The queue as the user sees it: their own songs (items), then what YouTube Music plays after those by itself
+     (automixItems). It lets nobody touch the second part, so to sort or remove in there all of it joins the user's own
+     first; its copy is hidden from then on. Every order's number counts in this list. */
+  const gone = new Set(), idOf = x => (songIn(x) || {}).videoId;
+  function flat(q) {
+    const own = q.items || [], auto = q.automixItems || [], has = new Set(own.map(idOf));
+    return auto.some(x => (songIn(x) || {}).selected) ? [...own, ...auto] : [...own, ...auto.filter(x => !has.has(idOf(x)) && !gone.has(idOf(x)))];
   }
-  const added = (items, index) => { const q = needStore().getState().queue; return { type: "ADD_ITEMS", payload: { nextQueueItemId: q.nextQueueItemId, index, items, shuffleEnabled: q.shuffleEnabled, shouldAssignIds: true } }; };
-  const wholeQueue = q => { const own = q.items || [], has = new Set(own.map(x => (songIn(x) || {}).videoId)); return [...own, ...(q.automixItems || []).map(x => has.has((songIn(x) || {}).videoId) ? null : x)]; };
+  const queueNow = () => needStore().getState().queue;
+  const added = (items, index) => { const q = queueNow(); return { type: "ADD_ITEMS", payload: { nextQueueItemId: q.nextQueueItemId, index, items, shuffleEnabled: q.shuffleEnabled, shouldAssignIds: true } }; };
+  function owned(i) {                                      // -> is it in the user's own part? From here on it is
+    const n = (queueNow().items || []).length;
+    if (i >= n) needStore().dispatch(added(flat(queueNow()).slice(n), n));
+  }
+  /* from and to: its place now, and the one it gets; videoId is what the user saw there */
+  function queueMove(d) {
+    const from = Number(d.from), list = flat(queueNow()), to = Math.max(0, Math.min(list.length - 1, Number(d.to) || 0));
+    if (!list[from] || idOf(list[from]) !== d.videoId) throw new Sorry("The queue changed meanwhile. Try again");
+    if (to === from) return;
+    owned(Math.max(from, to));
+    needStore().dispatch({ type: "MOVE_ITEM", payload: { fromIndex: from, toIndex: to } });
+    if (idOf((queueNow().items || [])[to]) !== d.videoId) throw new Sorry("YouTube Music has changed and its queue cannot be sorted from here");
+  }
+  function queueRemove(i) {
+    const it = flat(queueNow())[Number(i)]; if (!it) throw new Sorry("That song is not in the queue any more");
+    owned(Number(i)); gone.add(idOf(it));
+    needStore().dispatch({ type: "REMOVE_ITEM", payload: Number(i) });
+  }
   async function queueSave(d) {
-    const ids = wholeQueue(needStore().getState().queue).map(x => (songIn(x) || {}).videoId).filter(Boolean);
+    const ids = flat(queueNow()).map(idOf).filter(Boolean);
     if (!ids.length) throw new Sorry("The queue is empty");
     return { ...await playlistCreate({ title: d.title, videoIds: ids }), songs: ids.length };
   }
@@ -340,13 +356,14 @@
     toggleDislike: () => like(likedNow() === 0 ? 1 : 0),
     changeVideo: d => {
       if (!d || !(d.videoId || d.playlistId)) throw new Sorry("Nothing to play");
+      gone.clear();
       listId = d.playlistId ? String(d.playlistId).replace(/^VL/, "") : null;
       const watchEndpoint = {}; if (d.videoId) watchEndpoint.videoId = d.videoId; if (listId) watchEndpoint.playlistId = listId;
       if (player() && store()) open({ watchEndpoint });
       else location.href = "/watch?" + new URLSearchParams({ ...(d.videoId ? { v: d.videoId } : {}), ...(listId ? { list: listId } : {}) });
     },
     playQueueIndex: i => {
-      const q = needStore().getState().queue, v = songIn([...(q.items || []), ...(q.automixItems || [])][Number(i)]);
+      const v = songIn(flat(queueNow())[Number(i)]);
       if (!v) throw new Sorry("That song is not in the queue any more");
       open(v.navigationEndpoint && v.navigationEndpoint.watchEndpoint ? { watchEndpoint: v.navigationEndpoint.watchEndpoint } : { watchEndpoint: { videoId: v.videoId } });
     },
@@ -355,14 +372,11 @@
       const r = await ask("music/get_queue", d.videoId ? { videoIds: [d.videoId] } : { playlistId: String(d.playlistId).replace(/^VL/, "") });
       const items = (r.queueDatas || []).map(x => x.content).filter(Boolean);
       if (!items.length) throw new Sorry("YouTube Music has nothing to add there");
+      items.forEach(x => gone.delete(idOf(x)));
       const q = s.getState().queue, n = (q.items || []).length;
       s.dispatch(added(items, Math.min(n, d.index ?? n)));
     },
-    queueRemove: i => needStore().dispatch({ type: "REMOVE_ITEM", payload: Number(i) }),
-    queueMove, queueSave,
-    raw: async d => { const s = needStore(), q = () => s.getState().queue, l = () => [q().items || [], q().automixItems || []].map(a => a.slice(0, 9).map(x => (songIn(x) || {}).videoId.slice(0, 4) + (songIn(x).selected ? "*" : "")).join(" ") + " (" + a.length + ")");
-      const was = l(); let err = ""; if (d.join) { s.dispatch(added((q().automixItems || []).slice(), (q().items || []).length)); } if (d.a) try { s.dispatch(d.a); } catch (e) { err = String(e); } await new Promise(r => setTimeout(r, 1200));
-      return { was, now: l(), err, keys: Object.keys(q()).join(","), auto: q().autoplay, q: JSON.stringify(q(), (k, v) => k === "items" || k === "automixItems" ? undefined : v).slice(0, 600) }; },
+    queueRemove, queueMove, queueSave,
     rate: d => rate(d.videoId, !!d.like),
     liked: d => liked(d.ids || []),
     playlistAdd, playlistCreate, tracks,
