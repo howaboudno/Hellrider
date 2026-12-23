@@ -161,6 +161,27 @@ def test_controls_respond(page, cdp):  # noqa: F811
 
 
 @browser
+def test_the_eq_presets(page, cdp):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), names = () => [...document.querySelectorAll('.eq-presets [data-eq]')].map(b => b.textContent);
+      const on = () => document.querySelector('.eq-presets .on').textContent, r = {}, $1 = s => document.querySelector(s);
+      prefs.set('hr.settingsTab', 'music'); openSheet('settings'); await wait(300);
+      r.names = names(); r.locked = $1('.eq-band input').disabled; r.standard = !!$1('#eq-delete');
+      $1('[data-eq=bass]').click(); await wait(80); r.chosen = on(); r.on = state.engine.eq?.on;
+      $1('#eq-add').click(); await wait(50);
+      $1('#eq-name').value = 'Bass'; $1('#eq-name').oninput(); $1('#eq-save').click(); await wait(80); r.twice = !!$1('#eq-name');     // that name is taken
+      $1('#eq-name').value = 'Mine'; $1('#eq-name').oninput(); const s = $1('.eq-band input'); s.value = 12; s.oninput(); $1('#eq-save').click(); await wait(80);
+      r.mine = [on(), $1('.eq-band .v').textContent];
+      $1('#eq-change').click(); $1('#eq-name').value = 'Renamed'; $1('#eq-name').oninput(); $1('#eq-save').click(); await wait(80); r.renamed = names().at(-1);
+      $1('#eq-delete').click(); await wait(80); r.gone = !names().includes('Renamed'); r.unknown = HR_PREVIEW.unknown; closeSheets();
+      return r;
+    })()""")
+    assert out["names"] == ["Bass", "Less bass", "Vocals", "Treble", "Softer treble", "Rock", "Speech"]
+    assert out["locked"] and not out["standard"] and out["chosen"] == "Bass" and out["twice"]
+    assert out["mine"] == ["Mine", "+12"] and out["renamed"] == "Renamed" and out["gone"] and out["unknown"] == []
+
+
+@browser
 def test_it_cannot_reach_anything(page, cdp):  # noqa: F811
     """Every way out a page has, tried from inside it, against a server that counts."""
     hits = []

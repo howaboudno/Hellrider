@@ -34,7 +34,7 @@ SOUNDS = [("Door knock", "Indoors", "ember", "door", 1.2, 9.0, False),
           ("Bell", "Indoors", "moss", "bell", 3.0, 1.6, False)]
 READ = {"state": "/api/state", "panel": "/api/goxlr/panel", "goxlr_ui": "/api/goxlr/ui", "music": "/api/music",
         "devices": "/api/devices", "deck": "/api/deck", "security": "/api/security", "settings": "/api/settings",
-        "mixer": "/api/mixer", "routines": "/api/routines", "presets": "/api/presets", "sounds": "/api/sounds",
+        "mixer": "/api/mixer", "eq": "/api/eq", "routines": "/api/routines", "presets": "/api/presets", "sounds": "/api/sounds",
         "scenes": "/api/scenes", "home": "/api/music/home"}
 
 

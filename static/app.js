@@ -128,6 +128,7 @@ function toast(msg, kind = "ok", ms = 5000, undoToken = null) {
   if (undoToken) {
     const b = el("button", "undo", "Undo");
     b.onclick = async () => {
+      if (typeof undoToken === "function") { t.remove(); undoToken(); return; }
       const r = await api(`/api/undo/${undoToken}`, "POST");
       t.remove();
       if (r && r.ok) toast(`Restored “${r.restored}”`);
@@ -1497,6 +1498,69 @@ async function settingsDeck(section) {
   acts.appendChild(go); sec.appendChild(acts);
 }
 
+/* the EQ: what the user hears, never the listeners (app/equalizer.py) */
+function settingsEq(section) {
+  const sec = section("EQ"); sec.id = "eq-section";
+  const send = async (path, method, body) => { const r = await api("/api/eq" + path, method, body); if (r && r.ok) draw(r); return r; };
+  const hz = f => f >= 1000 ? `${f / 1000}k` : `${Math.round(f)}`, db = v => `${v > 0 ? "+" : ""}${v}`;
+  let edit = null;                                         // {id, name, gains}: open in the editor; id null = a new one
+  function bandSliders(d, gains, locked) {
+    const box = el("div", "eq-bands");
+    d.bands.forEach((f, i) => {
+      const col = el("div", "eq-band"), v = el("span", "v", db(gains[i])), r = document.createElement("input"), hold = el("div", "eq-hold");
+      Object.assign(r, { type: "range", min: -d.limit, max: d.limit, step: 1, value: gains[i], disabled: locked });
+      r.setAttribute("aria-label", `${hz(f)} Hz`);
+      const fill = () => r.style.setProperty("--fill", `${(Number(r.value) + d.limit) / d.limit * 50}%`); fill();
+      r.oninput = () => { gains[i] = Number(r.value); v.textContent = db(gains[i]); fill(); hear(gains); };
+      r.ondblclick = () => { if (!locked) { r.value = 0; r.oninput(); } };
+      hold.appendChild(r); col.append(v, hold, el("span", "hz", hz(f))); box.appendChild(col);
+    });
+    return box;
+  }
+  const hear = throttle(gains => { if (edit) api("/api/eq", "PUT", { listen: gains }); }, 120);
+  const open = p => { edit = p; api("/api/eq", "PUT", { listen: p.gains }); draw(sec.d); if (!p.id) $("#eq-name").focus(); };
+  function draw(d) {
+    sec.d = d; sec.textContent = ""; sec.appendChild(el("h3", "", "EQ"));
+    const now = d.presets.find(p => p.id === d.preset) || d.presets[0];
+    const onRow = el("div", "set-row"); onRow.append(el("label", "", "Change the sound of the music"), makeSwitch(d.on, on => { edit = null; send("", "PUT", { on }); })); sec.appendChild(onRow);
+    const list = el("div", "eq-presets");
+    for (const p of d.presets) {
+      const b = el("button", "mini-pill" + (p.id === d.preset ? " on" : ""), p.name); b.dataset.eq = p.id; b.setAttribute("aria-pressed", String(p.id === d.preset));
+      b.onclick = () => { edit = null; send("", "PUT", { preset: p.id, on: true }); };
+      list.appendChild(b);
+    }
+    const add = el("button", "mini-pill primary", "Add preset"); add.id = "eq-add"; add.onclick = () => open({ id: null, name: "", gains: d.on ? [...now.gains] : d.bands.map(() => 0) });
+    list.appendChild(add); sec.appendChild(list);
+    if (!edit) {
+      const look = bandSliders(d, [...now.gains], true); look.classList.toggle("off", !d.on); sec.appendChild(look);
+      if (now.own) {
+        const acts = el("div", "ed-actions"), ch = el("button", "mini-pill", `Change “${now.name}”`), del = el("button", "mini-pill danger", "Delete");
+        ch.id = "eq-change"; ch.onclick = () => open({ id: now.id, name: now.name, gains: [...now.gains] });
+        del.id = "eq-delete"; del.onclick = async () => { const r = await send(`/preset/${now.id}`, "DELETE");
+          if (r && r.ok) toast(`Deleted ${now.name}`, "", 8000, () => send("/preset", "POST", { name: now.name, gains: now.gains })); };
+        acts.append(ch, del); sec.appendChild(acts);
+      }
+    } else {
+      const name = document.createElement("input"); name.id = "eq-name"; name.type = "text"; name.maxLength = 40; name.value = edit.name; name.placeholder = "Name of the preset"; name.setAttribute("aria-label", "Name of the preset");
+      name.oninput = () => { edit.name = name.value; };
+      const acts = el("div", "ed-actions"), save = el("button", "mini-pill primary", "Save"), no = el("button", "mini-pill", "Cancel"), zero = el("button", "mini-pill", "All to 0");
+      save.id = "eq-save"; save.onclick = async () => {
+        const e = edit; edit = null;
+        const r = await send(e.id ? `/preset/${e.id}` : "/preset", e.id ? "PUT" : "POST", { name: e.name, gains: e.gains });
+        if (!r || !r.ok) { edit = e; name.focus(); } else toast(`Saved ${e.name}`);
+      };
+      name.onkeydown = e => { if (e.key === "Enter") save.click(); };
+      no.id = "eq-cancel"; no.onclick = () => { edit = null; api("/api/eq", "PUT", { listen: null }); draw(d); };
+      zero.onclick = () => { edit.gains.fill(0); hear(edit.gains); draw(d); };
+      acts.append(save, no, zero); sec.append(name, bandSliders(d, edit.gains, false), acts);
+      if (!d.on) sec.appendChild(el("div", "set-note", "You hear it while you move the bands. Saving it switches the EQ on."));
+    }
+    sec.appendChild(el("div", "set-note", "Only you hear this. A preset that raises something first turns the whole song down by as much, so it cannot crackle: turn up your own volume if it is too quiet."));
+  }
+  api("/api/eq").then(d => { if (d && d.ok) draw(d); else sec.classList.add("hidden"); });
+  closers.push(() => { if (edit) api("/api/eq", "PUT", { listen: null }); });
+}
+
 async function settingsMusic(c, section) {
   const { s, gx, md, mu, bot, dc } = c;
   const put = body => api("/api/settings", "PUT", body);
@@ -1506,6 +1570,7 @@ async function settingsMusic(c, section) {
   const musec = section("YouTube Music");
   settingsPlayer(musec, md);
   settingsLibrary(section);
+  settingsEq(section);
 
   /* the music bot: the way the music reaches Discord */
   const bsec = section("Music bot");
@@ -2160,6 +2225,7 @@ function renderRoutineLog() {
 /* ---------------------------------------------------------------- sheets / tabs / scenes column */
 
 const sheetOpen = () => $$(".sheet").some(s => !s.classList.contains("hidden"));
+const closers = [];                                       // what an open sheet has to put back
 function openSheet(id) {
   closeSheets();
   document.body.classList.add("sheet-open");
@@ -2168,6 +2234,7 @@ function openSheet(id) {
   if (id === "diag") { renderDiag(); diagTimer = setInterval(renderDiag, 2500); }
 }
 function closeSheets() {
+  for (const f of closers.splice(0)) f();
   document.body.classList.remove("sheet-open");
   $("#scrim").classList.add("hidden"); $$(".sheet").forEach(s => s.classList.add("hidden"));
   if (diagTimer) { clearInterval(diagTimer); diagTimer = null; }

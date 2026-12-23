@@ -100,6 +100,7 @@ class Engine:
         self.music = MusicTap(self.block, s.get("music"))
         if old_tap is not None:
             self.music.stereo_on = old_tap.stereo_on   # the Discord bot keeps playing across restarts
+            self.music.eq = old_tap.eq
             self.music.pid_of, self.music.comp, self.music._comp_now = old_tap.pid_of, old_tap.comp, old_tap.comp
         self.sample: np.ndarray | None = self._load_sample()   # user's test line
         self._rec_until = 0.0             # > 0 while recording the test line

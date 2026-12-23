@@ -35,7 +35,7 @@ from .ws import Hub
 log = logging.getLogger("api")
 
 BACKUP_FILES = ("presets_user.json", "sounds.json", "settings.json", "scenes.json",
-                "routines.json", "mixer.json", "music_recent.json",
+                "routines.json", "mixer.json", "music_recent.json", "eq.json",
                 "playlists_followed.json",
                 "dm_sample.wav")
 SECRETS = (("discord", "token"), ("music", "token"))      # never in a backup; the second is from before 4.3
@@ -63,6 +63,7 @@ def create_app(engine, extras: dict) -> Guard:
     search = extras.get("search")
     mixer = extras.get("mixer")
     listening = extras.get("listening")
+    equalizer = extras.get("equalizer")
     routines = extras.get("routines")
     runner = extras.get("runner")
     launcher = extras.get("launcher")
@@ -610,6 +611,42 @@ def create_app(engine, extras: dict) -> Guard:
         if body.get("comms"):
             mixer.set_default_device(did, comms=True)
         return {"ok": True}
+
+    # ------------------------------------------------------------ EQ (equalizer.py)
+
+    async def _eq(req: Request | None, f):
+        """One change to the EQ. -> how it is now."""
+        if not equalizer:
+            return JSONResponse({"ok": False, "error": "no music player in this edition"}, 409)
+        body = await req.json() if req is not None else {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "that is not an EQ"}, 400)
+        try:
+            await asyncio.to_thread(f, body)
+        except ValueError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 400)
+        return {"ok": True, **equalizer.snapshot()}
+
+    @app.get("/api/eq")
+    async def get_eq():
+        return await _eq(None, lambda b: None)
+
+    @app.put("/api/eq")
+    async def put_eq(req: Request):
+        """{"on"?, "preset"?}, or {"listen": ten bands in dB | null} while the editor is open."""
+        return await _eq(req, lambda b: equalizer.listen(b["listen"]) if "listen" in b else equalizer.choose(b.get("on"), b.get("preset")))
+
+    @app.post("/api/eq/preset")
+    async def post_eq_preset(req: Request):
+        return await _eq(req, lambda b: equalizer.add(b.get("name"), b.get("gains")))
+
+    @app.put("/api/eq/preset/{pid}")
+    async def put_eq_preset(pid: str, req: Request):
+        return await _eq(req, lambda b: equalizer.change(pid, b.get("name"), b.get("gains")))
+
+    @app.delete("/api/eq/preset/{pid}")
+    async def delete_eq_preset(pid: str):
+        return await _eq(None, lambda b: equalizer.delete(pid))
 
     @app.put("/api/output")
     async def put_output(req: Request):

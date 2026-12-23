@@ -162,7 +162,8 @@ def test_topbar_fits_every_width(app_url, cdp, width):
 def test_nothing_in_the_top_bar_overlaps_or_is_cut_off(app_url, cdp, width):
     """With and without the voice changer in use, on every tab: what shows is whole, and side by side."""
     out = cdp.run(app_url + "/", PAGE_READY + """.then(async () => {
-      const real = onState, bad = [], seen = {};
+      onState = () => {};                                  // the server's news would undo what is set here
+      const bad = [], seen = {};
       const parts = ['#statusdot', '#brand', '#test-mark', '#health', '#output', '#gear', '#hears', '#meters', '#latency', '#bypass', '#morph', '#preview', '#stopall', '#apptabs'];
       markTest({ channel: 'test-x', version: '10.10.10', build: 1234 });
       prefs.set('hr.show.hellrider', '1'); prefs.set('hr.show.session', '1'); applyEdition();

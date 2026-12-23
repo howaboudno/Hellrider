@@ -276,6 +276,7 @@
 
   const ok = more => ({ ok: true, ...more }), sorry = error => ({ status: 409, ok: false, error });
   const NO = "That does nothing in the preview.";
+  const E = copy(R.eq), eqNow = () => copy(E);
   const quiet = () => { note(NO); return ok(); };
   const ANSWERS = [
     ["GET /api/state", () => stateData()],
@@ -403,6 +404,12 @@
       for (const k of ["default", "comms"]) if (b[k]) DEVICES.filter(x => x.kind === d.kind).forEach(x => { x[k] = x === d; });
       pushMixer(); return ok();
     }],
+    ["GET /api/eq", eqNow],
+    ["PUT /api/eq", b => { if ("listen" in b) return eqNow(); if (b.preset) E.preset = b.preset; if ("on" in b) E.on = b.on; return eqNow(); }],
+    ["POST /api/eq/preset", b => { if (!String(b.name || "").trim()) return sorry("give it a name"); if (E.presets.some(p => p.name.toLowerCase() === b.name.trim().toLowerCase())) return sorry(`there is already a preset called ${b.name.trim()}`);
+      const p = { id: "own-" + (E.n = (E.n || 0) + 1), name: b.name.trim(), gains: b.gains, own: true }; E.presets.push(p); E.preset = p.id; E.on = true; return eqNow(); }],
+    ["PUT /api/eq/preset/:id", (id, b) => { Object.assign(E.presets.find(p => p.id === id && p.own) || {}, b); return eqNow(); }],
+    ["DELETE /api/eq/preset/:id", id => { E.presets = E.presets.filter(p => p.id !== id || !p.own); if (E.preset === id) { E.preset = E.presets[0].id; E.on = false; } return eqNow(); }],
     ["PUT /api/output", b => { if ("mute" in b) b.volume = b.mute ? 0 : 60; setChannel("Headphones", Math.round(b.volume * 2.55)); pushPanel(); return ok(); }],
     ["PUT /api/mixer/rule", b => { for (const a of APPS) if (a.exe === b.exe) a.rule = b.remove ? null : { ...(a.rule || {}), ...(b.volume != null ? { volume: b.volume } : {}), ...(b.mute != null ? { mute: b.mute } : {}) }; pushMixer(); return ok({ rules: mixerData().rules }); }],
 

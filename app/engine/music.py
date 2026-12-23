@@ -26,6 +26,7 @@ import time
 import numpy as np
 
 from .. import SR
+from . import eq
 
 log = logging.getLogger("music")
 
@@ -70,6 +71,7 @@ class MusicTap:
         self.comp = 1.0
         self._comps: list[tuple] = []            # (until when, an older one that may still be in the sound)
         self._comp_now = 1.0
+        self.eq = eq.Undo()          # takes the user's EQ out of the bot's copy
         self._tap = None             # proctap.ProcessTap
         self.state = "off"           # off | running | missing | error
         self.error = ""
@@ -164,6 +166,7 @@ class MusicTap:
         was, self._comp_now = self._comp_now, self._undo()
         if was != 1.0 or self._comp_now != 1.0:
             x = x * np.linspace(was, self._comp_now, n, dtype=np.float32)[:, None]
+        x = self.eq.hear(x)
         self.level = math.sqrt(float(np.dot(x[:, 0], x[:, 0]) + np.dot(x[:, 1], x[:, 1])) / max(1, 2 * n))
         if not self.stereo_on:
             return
