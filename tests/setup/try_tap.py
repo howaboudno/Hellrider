@@ -1,0 +1,74 @@
+"""Recording one program (app/engine/proctap.py) on a Windows machine with a
+sound device, for GitHub (see .github/workflows/player.yml): only that program
+and what it started, left and right apart, at a level its device does not touch."""
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app.engine.proctap import ProcessTap  # noqa: E402
+
+RATE = 48000
+TONE = """
+import sys, time, numpy as np, sounddevice as sd
+left, right, level, wait = map(float, sys.argv[1:5])
+time.sleep(wait)
+t = np.arange(48000 * 30) / 48000
+sd.play(np.stack([level * np.sin(6.283185307 * f * t) for f in (left, right)], axis=1).astype("float32"), 48000, blocking=True)
+"""
+HOLDER = "import subprocess, sys, time; subprocess.run([sys.executable, '-c', *sys.argv[1:]])"
+failed = []
+
+
+def tell(what, ok, more=""):
+    print(f"{'  ok  ' if ok else ' FAIL '} {what} {more}", flush=True)
+    if not ok:
+        failed.append(what)
+
+
+def tone(*a):
+    return [sys.executable, "-c", TONE, *map(str, a)]
+
+
+def listen(pid, before, seconds):
+    got = []
+    tap = ProcessTap(pid, lambda x: got.append(x.copy()))
+    time.sleep(before + seconds)
+    tap.close()
+    x = np.concatenate(got) if got else np.zeros((1, 2), "float32")
+    print(f"       {len(got)} pieces, {len(x)} frames in {before + seconds} s, peak {np.abs(x).max():.4f}", flush=True)
+    return x[-int(seconds * RATE):]
+
+
+def level(x, hz):
+    """The size of that tone in it."""
+    t = np.arange(len(x)) / RATE
+    return 2 * abs(np.mean(x * np.exp(-2j * np.pi * hz * t)))
+
+
+one = subprocess.Popen(tone(440, 660, 0.25, 0))
+other = subprocess.Popen(tone(1000, 1000, 0.25, 0))
+time.sleep(4)
+x = listen(one.pid, 1, 2)
+tell("it is heard, at its own level", abs(level(x[:, 0], 440) - 0.25) < 0.02, f"{level(x[:, 0], 440):.3f}")
+tell("left stays left and right stays right", level(x[:, 1], 660) > 0.2 and level(x[:, 0], 660) < 0.002 and level(x[:, 1], 440) < 0.002,
+     f"{level(x[:, 1], 660):.3f} {level(x[:, 0], 660):.5f} {level(x[:, 1], 440):.5f}")
+tell("the other program is not", level(x[:, 0], 1000) < 0.002, f"{level(x[:, 0], 1000):.5f}")
+later = subprocess.Popen([sys.executable, "-c", HOLDER, TONE, "550", "550", "0.25", "4"])
+x = listen(later.pid, 9, 2)
+tell("a program it starts later is heard too", level(x[:, 0], 550) > 0.2, f"{level(x[:, 0], 550):.3f}")
+try:
+    ProcessTap(4_000_000_000, lambda x: None).close()
+    print("   -   a program that is not there gives silence", flush=True)
+except OSError as e:
+    print("   -   a program that is not there:", e, flush=True)
+for p in (one, other, later):
+    p.kill()
+if failed:
+    sys.exit("failed: " + ", ".join(failed))
