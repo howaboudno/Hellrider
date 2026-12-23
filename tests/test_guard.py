@@ -320,7 +320,11 @@ def test_rubbish_tells_nothing_and_breaks_nothing(app):
         if any(x in path for x in skip):
             continue
         for body in odd if method in ("POST", "PUT") else [None]:
-            st, _, b = ask(app, method, path, body, **k)
+            try:
+                st, _, b = ask(app, method, path, body, **k)
+            except TimeoutError:
+                log = b"".join(f.read_bytes() for f in (app.data / "logs").glob("hellrider.log")).decode("utf-8", "replace")
+                raise AssertionError(f"no answer within 10 s: {method} {path} {body and body[:80]}\n{log[-3000:]}") from None
             assert not inside.search(b), (method, path, body, b[:300])
     for q in ("to=nan", "to=inf", "delta=-inf", "to=1e999", "to=x"):
         assert ask(app, "GET", "/trigger/volume/monitor_voice?" + q, **k)[0] == 400, q
