@@ -255,6 +255,10 @@ class Mixer:
     def set_device_mute(self, device_id: str, mute: bool):
         self._dev_pending.append(("mute", str(device_id), bool(mute)))
 
+    def toggle_mic(self) -> None:
+        """Mute, or not any more, the microphone Windows gives to calls."""
+        self._dev_pending.append(("mic", "", None))
+
     def set_default_device(self, device_id: str, comms: bool = False):
         """Make it the device Windows plays to / records from (or the one it
         gives to calls, which Windows keeps separately)."""
@@ -348,6 +352,10 @@ class Mixer:
                         roles = [ERole.eCommunications] if value else [ERole.eConsole, ERole.eMultimedia]
                         AudioUtilities.SetDefaultDevice(device_id, roles)
                         log.info("default %sdevice -> %s", "call " if value else "", device_id)
+                    elif kind == "mic":
+                        vol = AudioUtilities.CreateDevice(AudioUtilities.GetDeviceEnumerator().GetDefaultAudioEndpoint(
+                            EDataFlow.eCapture.value, ERole.eCommunications.value)).EndpointVolume
+                        vol.SetMute(not vol.GetMute(), None)
                     else:
                         d = device_of(device_id)
                         if d is None:

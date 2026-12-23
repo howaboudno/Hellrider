@@ -123,7 +123,7 @@
     const playing = (p && p.getPlaylistId && p.getPlaylistId()) || new URLSearchParams(location.search).get("list") || (id ? listId : null);
     return { player: { trackState: track, videoProgress: p && p.getCurrentTime && !ad ? p.getCurrentTime() || 0 : 0,
                        volume: p ? Math.round(p.getVolume()) : null, muted: !!(p && p.isMuted && p.isMuted()), adPlaying: ad,
-                       queue: { items, selectedItemIndex: index, repeatMode: { NONE: 0, ALL: 1, ONE: 2 }[q.repeatMode] ?? 0,
+                       queue: { items, own: Math.min(items.length, (q.items || []).length), selectedItemIndex: index, repeatMode: { NONE: 0, ALL: 1, ONE: 2 }[q.repeatMode] ?? 0,
                                 shuffleEnabled: !!q.shuffleEnabled } },
              video, playlistId: playing || null, signedIn: !!signKey(), output, eq, trouble: refused || trouble };
   }
@@ -272,7 +272,7 @@
   }
   async function playlistCreate(d) {
     if (!signKey()) throw new Sorry("Sign in to YouTube Music first: gear > Music");
-    const r = await ask("playlist/create", { title: String(d.title).slice(0, 150), privacyStatus: "PRIVATE" });
+    const r = await ask("playlist/create", { title: String(d.title).slice(0, 150), privacyStatus: "PRIVATE", ...(d.videoIds ? { videoIds: d.videoIds } : {}) });
     if (!r.playlistId) throw new Sorry("YouTube Music did not make the playlist");
     return { id: r.playlistId };
   }
@@ -301,6 +301,23 @@
       r = await ask("browse", { continuation: more });
     }
     return { tracks: out.slice(0, want) };
+  }
+  /* another place in the queue: from and to count as the list does without the song, videoId is what the user saw there.
+     What YouTube Music adds by itself (automixItems) cannot be moved on its side; dragged up, a song joins the queue */
+  function queueMove(d) {
+    const s = needStore(), q = () => s.getState().queue, own = q().items || [], from = Number(d.from), it = [...own, ...(q().automixItems || [])][from], v = songIn(it);
+    if (!v || v.videoId !== d.videoId) throw new Sorry("The queue changed meanwhile. Try again");
+    const inside = from < own.length, to = Math.max(0, Math.min(own.length - (inside ? 1 : 0), Number(d.to) || 0));
+    if (inside && to === from) return;
+    s.dispatch(inside ? { type: "MOVE_ITEM", payload: { fromIndex: from, toIndex: to } } : added([it], to));
+    if ((songIn((q().items || [])[to]) || {}).videoId !== v.videoId) throw new Sorry("YouTube Music has changed and its queue cannot be sorted from here");
+  }
+  const added = (items, index) => { const q = needStore().getState().queue; return { type: "ADD_ITEMS", payload: { nextQueueItemId: q.nextQueueItemId, index, items, shuffleEnabled: q.shuffleEnabled, shouldAssignIds: true } }; };
+  const wholeQueue = q => { const own = q.items || [], has = new Set(own.map(x => (songIn(x) || {}).videoId)); return [...own, ...(q.automixItems || []).map(x => has.has((songIn(x) || {}).videoId) ? null : x)]; };
+  async function queueSave(d) {
+    const ids = wholeQueue(needStore().getState().queue).map(x => (songIn(x) || {}).videoId).filter(Boolean);
+    if (!ids.length) throw new Sorry("The queue is empty");
+    return { ...await playlistCreate({ title: d.title, videoIds: ids }), songs: ids.length };
   }
   const likedNow = () => { const p = needPlayer(), id = (p.getVideoData() || {}).video_id, s = store(); return id ? likeOf(s && s.getState(), id) : -1; };
 
@@ -339,9 +356,10 @@
       const items = (r.queueDatas || []).map(x => x.content).filter(Boolean);
       if (!items.length) throw new Sorry("YouTube Music has nothing to add there");
       const q = s.getState().queue, n = (q.items || []).length;
-      s.dispatch({ type: "ADD_ITEMS", payload: { nextQueueItemId: q.nextQueueItemId, index: Math.min(n, d.index ?? n), items, shuffleEnabled: q.shuffleEnabled, shouldAssignIds: true } });
+      s.dispatch(added(items, Math.min(n, d.index ?? n)));
     },
     queueRemove: i => needStore().dispatch({ type: "REMOVE_ITEM", payload: Number(i) }),
+    queueMove, queueSave,
     rate: d => rate(d.videoId, !!d.like),
     liked: d => liked(d.ids || []),
     playlistAdd, playlistCreate, tracks,

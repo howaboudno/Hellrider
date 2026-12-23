@@ -434,11 +434,13 @@ def create_app(engine, extras: dict) -> Guard:
         return {"ok": True}
 
     @app.get("/api/music/search")
-    def music_search(q: str = "", type: str = "songs", limit: int = 20):
+    def music_search(q: str = "", type: str = "all", limit: int = 20, typing: int = 0):
+        """type: songs | albums | artists | playlists | videos, or all of them together.
+        typing=1: more letters may follow, only the newest of these is looked up."""
         if not search:
             return {"results": [], "error": "search not available"}
         kind = type if type in ("songs", "albums", "artists", "playlists", "videos") else None
-        res = search.search(q, kind, limit=min(40, max(1, limit)))
+        res = search.search(q, kind, limit=min(40, max(1, limit)), typing=bool(typing))
         return {"results": res, "error": search.error}
 
     @app.get("/api/music/home")
@@ -494,7 +496,9 @@ def create_app(engine, extras: dict) -> Guard:
     @app.post("/api/music/queue")
     async def music_queue(req: Request):
         """{"op": "next" | "end", "videoId" | "playlistId" | "browseId" (an album)} or
-        {"op": "remove", "index"}."""
+        {"op": "remove", "index"} or {"op": "move", "from", "to", "videoId"} (the song's
+        place, its new one, and which song it is) or {"op": "save", "title"}: the queue
+        as a new, private playlist."""
         b = await req.json()
         if not ytm:
             return JSONResponse({"ok": False, "error": "music client not running"}, 503)
@@ -506,6 +510,19 @@ def create_app(engine, extras: dict) -> Guard:
             err = await asyncio.to_thread(ytm.enqueue, op, vid, None if vid else pl)
         elif op == "remove" and isinstance(b.get("index"), int) and b["index"] >= 0:
             err = await asyncio.to_thread(ytm.dequeue, b["index"])
+        elif op == "move" and all(isinstance(b.get(k), int) and b[k] >= 0 for k in ("from", "to")):
+            err = await asyncio.to_thread(ytm.move, b["from"], b["to"], str(b.get("videoId") or ""))
+        elif op == "save" and str(b.get("title") or "").strip():
+            title = str(b["title"]).strip()[:150]
+            if not account or not account.snapshot()["connected"]:
+                return _need_account()
+            try:
+                made = await asyncio.to_thread(account.save_queue, title)
+            except Exception as e:
+                return JSONResponse({"ok": False, "error": str(e)}, 409)
+            ytm.playlists = [*ytm.playlists, {"id": made["id"], "title": title, "thumb": None}]    # YouTube Music's own list follows
+            ytm._touch()
+            return {"ok": True, **made}
         else:
             return JSONResponse({"ok": False, "error": "unknown queue action"}, 400)
         return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True}
@@ -850,6 +867,19 @@ def create_app(engine, extras: dict) -> Guard:
                                  "YouTube Music would not show that playlist. It may be private."}, 409)
         return {"ok": True, "added": added, "have": have, "failed": failed, "left": max(0, left)}
 
+    @app.post("/api/music/playlists/pin")
+    async def post_music_playlists_pin(req: Request):
+        """{"playlistId", "on"}: keep it on top of the list."""
+        b = await req.json()
+        pid = str(b.get("playlistId") or "").removeprefix("VL")
+        if not ytm or not pid:
+            return JSONResponse({"ok": False, "error": "which playlist?"}, 400)
+        s = engine.settings
+        s["music"]["pinned"] = ytm.pinned = [*(p for p in ytm.pinned if p != pid), *([pid] if b.get("on") else [])][-50:]
+        storage.write_settings(paths.SETTINGS_JSON, s)
+        ytm._touch()
+        return {"ok": True}
+
     @app.post("/api/music/playlists/unfollow")
     async def post_music_playlists_unfollow(req: Request):
         """{"playlistId"}: off Hellrider's list. YouTube Music itself is not touched."""
@@ -1118,15 +1148,12 @@ def create_app(engine, extras: dict) -> Guard:
             s["preview_mode"] = body["preview_mode"]
             engine.set_preview_mode(body["preview_mode"])
         if "hotkeys" in body:
-            hk = s["hotkeys"]
-            hk["enabled"] = bool(body["hotkeys"].get("enabled", hk["enabled"]))
-            if "bindings" in body["hotkeys"]:
-                hk["bindings"] = body["hotkeys"]["bindings"]
+            hk, new = s["hotkeys"], body["hotkeys"]
+            hk["enabled"] = bool(new.get("enabled", hk["enabled"]))
+            if "bindings" in new:
+                hk["bindings"] = new["bindings"]
             if extras.get("hotkeys"):
-                err = extras["hotkeys"].rebuild(hk["enabled"], hk["bindings"])
-                if err:
-                    storage.write_settings(paths.SETTINGS_JSON, s)
-                    return JSONResponse({"ok": False, "error": err}, 400)
+                await asyncio.to_thread(extras["hotkeys"].rebuild, hk["enabled"], hk["bindings"])
         if "notify_corrections" in body:
             s["notify_corrections"] = bool(body["notify_corrections"])
         if "autostart" in body and bool(body["autostart"]) != s["autostart"]:
@@ -1141,6 +1168,21 @@ def create_app(engine, extras: dict) -> Guard:
         if needs_restart:
             restart_later()
         return {"ok": True, "restarting": needs_restart}
+
+    # ------------------------------------------------------------ hotkeys
+
+    @app.get("/api/hotkeys")
+    def get_hotkeys():
+        """The hotkeys, each with what is wrong with it ("another program has this key")."""
+        hk = extras.get("hotkeys")
+        return hk.snapshot() if hk else {"enabled": False, "bindings": [], "apps": []}
+
+    @app.post("/api/hotkeys/listen")
+    async def post_hotkeys_listen(req: Request):
+        """{"on"}: Settings waits for a key to be pressed, so none of them does anything (20 s at most)."""
+        if extras.get("hotkeys"):
+            await asyncio.to_thread(extras["hotkeys"].pause, 20.0 if (await req.json()).get("on") else 0)
+        return {"ok": True}
 
     # ------------------------------------------------------------ backup / restore
 

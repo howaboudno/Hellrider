@@ -94,7 +94,7 @@ def app_url():
 def cdp():
     port = free_port()
     prof = tempfile.mkdtemp(prefix="hellrider-ui-prof-")
-    proc = subprocess.Popen([BROWSER, "--headless=new", "--disable-gpu", "--no-first-run",
+    proc = subprocess.Popen([BROWSER, "--headless=new", "--autoplay-policy=no-user-gesture-required", "--disable-gpu", "--no-first-run",
                              "--no-default-browser-check", f"--remote-debugging-port={port}",
                              f"--user-data-dir={prof}", "--window-size=1800,900", "about:blank"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -484,7 +484,7 @@ def test_music_settings_and_the_restart_bar(app_url, cdp):
       return r;
     })()""")
     assert "Bot" not in out["tabs"] and "Music" in out["tabs"]
-    assert out["heads"][:3] == ["YouTube Music", "Your YouTube Music", "Music bot"] and "Music bot" in out["heads"]
+    assert out["heads"][:3] == ["YouTube Music", "Your YouTube Music", "EQ"] and "Music bot" in out["heads"]
     assert "Send the music to Discord" not in out["labels"] and "Microphone feed" not in out["labels"]
     assert out["bar"] == ["Restart the bot", "Restart the bot and Hellrider"]
     assert out["bar2"][-1] == "Restart Hellrider"

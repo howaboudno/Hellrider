@@ -190,7 +190,7 @@ def real():
 
     for what, order in (("a song", ("changeVideo", {"videoId": "dQw4w9WgXcQ"})), ("the next one", ("next", None)),
                         ("a playlist", ("changeVideo", {"playlistId": "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs"})),
-                        ("another from the queue", ("playQueueIndex", 2))):
+                        ("another from the queue", ("playQueueIndex", 2)), ("a mix", ("changeVideo", {"videoId": "dQw4w9WgXcQ", "playlistId": "RDAMVMdQw4w9WgXcQ"}))):
         before = (music.snapshot()["track"] or {}).get("id")
         err = music.command(*order)
         ok = err is None and until(lambda: (music.snapshot()["track"] or {}).get("id") not in (None, before)
@@ -203,6 +203,16 @@ def real():
             tell(f"plays {what}", ok, f"{err or ''} {state()}")
         time.sleep(3)
         print("       3 s later:", state(), flush=True)
+        queue = lambda: [x["videoId"] for x in music.snapshot()["queue"]["items"]]
+        was = queue()
+        print("       in the queue:", len(was), "of which the user's own:", music.snapshot()["queue"].get("own"), flush=True)
+        for source, target in ((3, 1), (1, 4), (len(was) - 1, 2)):
+            if len(was) > 5:
+                was = queue()
+                err = music.move(source, target, was[source])
+                want = [v for i, v in enumerate(was) if i != source]
+                want.insert(target, was[source])
+                tell(f"moves song {source} to {target} in the queue", err is None and until(lambda: queue()[:6] == want[:6], 5), f"{err or ''} {queue()[:6]} {len(queue())}")
         if what == "a song" and ok:
             from app.engine import eq
             from app.engine.music import MusicTap
