@@ -1115,16 +1115,17 @@ def create_app(engine, extras: dict) -> Guard:
                     small["settings.json"] = new
                 if "routines.json" in small:         # nor may a file bring commands along
                     r = small["routines.json"] if isinstance(small["routines.json"], dict) else {}
-                    mine = f"{routines.start}\n{routines.end}" if routines else ""
                     for part in ("start", "end"):
                         if isinstance(r.get(part), str):
-                            r[part], k = without_programs(r[part], mine)
+                            r[part], k = without_programs(r[part])
                             off += k
                     small["routines.json"] = r
                 for i, name in rows:
                     dest = paths.DATA / name
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    if name in small:
+                    if name == "settings.json":
+                        storage.write_settings(dest, small[name])
+                    elif name in small:
                         storage.atomic_write_json(dest, small[name])
                     else:
                         dest.write_bytes(z.read(i))

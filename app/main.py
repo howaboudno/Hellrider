@@ -290,6 +290,7 @@ def main():
         detach_console()
     log.info("%s v%s starting", APP_NAME, VERSION)
 
+    plain = storage.has_plain(paths.SETTINGS_JSON)
     settings = storage.read_settings(paths.SETTINGS_JSON)
     port = int(args.port or settings["port"])                # --port never persists
     from . import single
@@ -301,7 +302,9 @@ def main():
         except Exception as e:
             log.warning("could not update the autostart entry: %s", e)
     storage.drop_old(settings)
-    storage.write_settings(paths.SETTINGS_JSON, settings)   # fill in new defaults
+    storage.write_settings(paths.SETTINGS_JSON, settings)   # fill in new defaults, encrypt the token
+    if not plain:                    # else after the update has proved itself (updater.py)
+        storage.seal_copies(paths.DATA)
     keys = guard.Keys(paths.DATA)
 
     # Lite: what a friend without a GoXLR, a music bot or a Stream Deck needs.

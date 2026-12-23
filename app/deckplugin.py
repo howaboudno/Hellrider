@@ -17,6 +17,7 @@ log = logging.getLogger("deck")
 ROOT = Path(__file__).resolve().parent.parent
 NAME = "com.hellrider.ulanzideck.ulanziPlugin"
 SOURCE = ROOT / "tools" / "ulanzi-plugin" / NAME
+DISCORD = "com.hellrider.discord.ulanziPlugin"       # the separate Discord keys; only kept up to date where they are
 
 
 def _plugins() -> Path | None:
@@ -67,7 +68,27 @@ def give_key(key: str, port: int) -> None:
 
 def snapshot() -> dict:
     where = _plugins()
-    return {"deck": where is not None, "installed": _version(where / NAME) if where else None, "version": _version(SOURCE)}
+    d = {"deck": where is not None, "installed": _version(where / NAME) if where else None, "version": _version(SOURCE)}
+    there, new = _version(where / DISCORD) if where else None, _version(SOURCE.with_name(DISCORD))
+    if there and new and not (where / DISCORD).is_symlink():
+        d["discord"] = {"installed": there, "version": new}
+    return d
+
+
+def _update_discord(there: Path) -> str | None:
+    """New program files in the Discord keys that are on the deck; their pictures stay."""
+    if _version(there) is None or there.is_symlink():
+        return None
+    try:
+        kept = paths.DATA / "discord-plugin-before"
+        shutil.rmtree(kept, ignore_errors=True)
+        shutil.copytree(there, kept)
+        for name in ("plugin", "property-inspector", "package.json", "README.md", "manifest.json"):      # the version last
+            src = SOURCE.with_name(DISCORD) / name
+            (shutil.copytree(src, there / name, dirs_exist_ok=True) if src.is_dir() else shutil.copy2(src, there / name))
+    except OSError as e:
+        return f"The Discord keys could not be updated: {e}"
+    return None
 
 
 def install(key: str = "", port: int = 8787) -> str | None:
@@ -92,4 +113,4 @@ def install(key: str = "", port: int = 8787) -> str | None:
         return ((r.stderr or r.stdout).strip().splitlines() or ["The installer stopped"])[-1]
     if key:
         give_key(key, port)
-    return None
+    return _update_discord(where / DISCORD)

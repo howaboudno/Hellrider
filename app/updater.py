@@ -132,6 +132,8 @@ class Updater:
                 d = json.loads(f.read_text(encoding="utf-8"))
                 f.unlink()
                 if isinstance(d, dict):
+                    if d.get("ok"):
+                        storage.seal_copies(self.home / "data")
                     self._set(result=d, told=False)
                 return
             except (OSError, ValueError):

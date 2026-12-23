@@ -5,7 +5,7 @@
   "Icon": "assets/icons/plugin.png",
   "Category": "Hellrider Discord",
   "CategoryIcon": "assets/icons/category.png",
-  "Version": "1.1.0",
+  "Version": "1.2.0",
   "UUID": "com.hellrider.discord.deck",
   "Type": "JavaScript",
   "CodePath": "plugin/app.js",

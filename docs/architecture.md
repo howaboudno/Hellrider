@@ -516,7 +516,7 @@ settings save; any bad binding aborts registration with an error.
 ## 9. Session routines
 
 `routines.py` — `parse(text)`: per line, strip, skip blanks and `#`
-comments (a `#` after `open`/`run` belongs to the line), `shlex` in
+comments (a `#` after `open` belongs to the line), `shlex` in
 non-POSIX mode, quotes stripped. `RoutineStore` keeps `start`/`end` in
 `data\routines.json` (defaults on first run; the v2.0 default End that
 said `bot leave` is upgraded once to `bot off`). `Runner.run(name,
@@ -649,6 +649,8 @@ voice samples the tests use, `tools\stop.ps1` is run.bat's failsafe,
 - Every control endpoint is idempotent and safe to hammer (D51);
   `/trigger/*` are GET aliases for controllers that can only fetch a URL
   (D52).
+- The bot token is encrypted on disk with DPAPI (`dpapi.py`, called by `storage.read_settings` /
+  `write_settings`). Copies from before an update are encrypted once that update has proved itself.
 - The bot token never reaches the UI (`public_settings()` masks it) and is in
   no backup; it is in `settings.json`.
 - The UI is deliberately single-file and framework-free; CSS colour is

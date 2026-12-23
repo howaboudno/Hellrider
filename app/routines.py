@@ -17,15 +17,17 @@ A routine is plain text, one action per line, edited in the Session tab
     preview on | off
     morph on | off
     goxlr profile "My profile"           # loads a Utility profile
-    open https://... | open "C:\\path\\app.exe" | open "C:\\file.pdf"
+    open https://...                     # web addresses only
     close urls                           # closes the browser window(s) this routine opened
     close "obsidian"                     # closes windows of that program (WM_CLOSE, then kill after 8 s)
-    run "any command line"               # like a .bat line (cmd /c)
     wait 2                               # seconds
     say "Toast text"
 
 Every step reports ok / failed with a reason; a failed step never stops
 the routine (the point is to get to the table).
+
+A routine cannot start a program, open a file or run a command (4.4): whoever
+got hold of the text could otherwise do anything on this PC.
 """
 
 import logging
@@ -45,9 +47,8 @@ bot join
 music search "dnd ambience tavern"
 voice dry
 preview off
-# your own pages and programs, for example:
+# your own pages, for example:
 # open https://www.dndbeyond.com/my-campaigns
-# open "C:\\Program Files\\Obsidian\\Obsidian.exe"
 """
 DEFAULT_END = """# End D&D session
 bot off
@@ -80,10 +81,8 @@ ACTIONS = [
     ("morph off", "MORPH off (or: morph on)"),
     ('goxlr profile "My profile"', "Load a GoXLR Utility profile"),
     ("open https://www.dndbeyond.com/", "Open a URL (the first one gets a new browser window, the rest become its tabs)"),
-    ('open "C:\\Program Files\\Obsidian\\Obsidian.exe"', "Start a program, or open a file with its app"),
     ("close urls", "Close the browser window(s) this routine opened"),
     ('close "obsidian"', "Close a program's windows (kill after 8 s)"),
-    ('run "echo hello"', "Any command line, like a .bat line (waits for it)"),
     ("wait 2", "Seconds"),
     ('say "Roll initiative"', "Show a toast on every screen"),
 ]
@@ -95,7 +94,7 @@ def parse(text: str) -> list[list[str]]:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        if "#" in line and not line.startswith("open ") and not line.startswith("run "):
+        if "#" in line and not line.startswith("open "):
             line = line.split("#", 1)[0].strip()
         try:
             parts = shlex.split(line, posix=False)
@@ -107,19 +106,24 @@ def parse(text: str) -> list[list[str]]:
     return steps
 
 
-def without_programs(text: str, known: str = "") -> tuple[str, int]:
-    """A routine that came in a backup: lines that start a program or a file are
-    switched off, unless this PC's own routines have the very same line.
+WEB = ("http://", "https://")
+
+
+def without_programs(text: str) -> tuple[str, int]:
+    """Lines that start a program, open a file or run a command, as comments.
     -> the text, and how many lines."""
-    mine, out, n = {x.strip() for x in known.splitlines()}, [], 0
+    out, n = [], 0
     for line in text.splitlines():
         what = (parse(line) or [[""]])[0]
-        starts = what[0].lower() == "run" or (what[0].lower() == "open" and not " ".join(what[1:]).strip().strip('"').lower()
-                                              .startswith(("http://", "https://")))
-        if starts and line.strip() not in mine:
-            line, n = "# from a backup, switched off: " + line.strip(), n + 1
+        if what[0].lower() == "run" or what[0].lower() == "open" and not _address(" ".join(what[1:])):
+            line, n = "# no longer possible: " + line.strip(), n + 1
         out.append(line)
     return "\n".join(out) + ("\n" if text.endswith("\n") else ""), n
+
+
+def _address(what: str) -> str | None:
+    what = what.strip().strip('"')
+    return what if what.lower().startswith(WEB) else None
 
 
 class RoutineStore:
@@ -127,11 +131,16 @@ class RoutineStore:
         self.load()
 
     def load(self):
+        """Lines from before 4.4 that start a program become comments."""
         d = storage.load_json(paths.DATA / "routines.json", {})
         self.start = d.get("start") if isinstance(d.get("start"), str) else DEFAULT_START
         self.end = d.get("end") if isinstance(d.get("end"), str) else DEFAULT_END
         if self.end == _END_V20:
             self.end = DEFAULT_END
+            self.save()
+        (self.start, a), (self.end, b) = without_programs(self.start), without_programs(self.end)
+        if a + b:
+            log.info("%d routine lines that start programs are switched off", a + b)
             self.save()
 
     def save(self):
@@ -308,10 +317,7 @@ class Runner:
                 return self._close_urls()
             return self._close_program(rest)
         if cmd == "run":
-            r = subprocess.run(rest, shell=True, capture_output=True, text=True, timeout=120)
-            if r.returncode != 0:
-                raise RuntimeError((r.stderr or r.stdout or f"exit {r.returncode}").strip()[:200])
-            return (r.stdout or "").strip()[:120] or None
+            raise RuntimeError("Hellrider runs no commands any more")
         raise RuntimeError(f"unknown action {cmd!r}")
 
     # ------------------------------------------------------------ helpers
@@ -370,40 +376,30 @@ class Runner:
         return f"joined {target['name']}"
 
     def _open(self, what: str) -> str:
-        what = what.strip().strip('"')
-        if what.lower().startswith(("http://", "https://")):
-            before = top_windows_of(BROWSER_EXES)
-            browser = default_browser()
-            if browser:
-                # first URL of a routine opens a NEW window; the next ones land in it as tabs,
-                # so `close urls` closes exactly what the routine opened
-                args = browser if not self.opened_windows else browser[:1]
-                subprocess.Popen(args + [what], close_fds=True,
-                                 creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
-            else:
-                os.startfile(what)
-            if self.opened_windows:
-                time.sleep(0.8)
-                return "opened (tab)"
-            # remember the browser window that appeared so `close urls` can shut it
-            for _ in range(30):
-                time.sleep(0.2)
-                new = [h for h in top_windows_of(BROWSER_EXES) if h not in before]
-                if new:
-                    self.opened_windows.extend(h for h in new if h not in self.opened_windows)
-                    break
-            return "opened"
-        if os.path.exists(what):
-            os.startfile(what)
-            return "started"
-        # bare program name: try PATH / known places
-        for cand in (what, what + ".exe"):
-            try:
-                subprocess.Popen(cand, close_fds=True, creationflags=subprocess.DETACHED_PROCESS)
-                return "started"
-            except OSError:
-                continue
-        raise RuntimeError(f"not found: {what}")
+        url = _address(what)
+        if url is None:
+            raise RuntimeError("Hellrider opens web addresses only (https://…)")
+        before = top_windows_of(BROWSER_EXES)
+        browser = default_browser()
+        if browser:
+            # first URL of a routine opens a NEW window; the next ones land in it as tabs,
+            # so `close urls` closes exactly what the routine opened
+            args = browser if not self.opened_windows else browser[:1]
+            subprocess.Popen(args + [url], close_fds=True,
+                             creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            os.startfile(url)
+        if self.opened_windows:
+            time.sleep(0.8)
+            return "opened (tab)"
+        # remember the browser window that appeared so `close urls` can shut it
+        for _ in range(30):
+            time.sleep(0.2)
+            new = [h for h in top_windows_of(BROWSER_EXES) if h not in before]
+            if new:
+                self.opened_windows.extend(h for h in new if h not in self.opened_windows)
+                break
+        return "opened"
 
     def _close_urls(self) -> str:
         n = 0

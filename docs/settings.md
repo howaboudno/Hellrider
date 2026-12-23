@@ -71,7 +71,7 @@ removed at the first start of v4.3.
 
 | key | default | range / values | notes |
 |---|---|---|---|
-| `token` | `null` | | bot token from the Developer Portal (a secret) |
+| `token` | `null` | | bot token from the Developer Portal, encrypted by Windows (`dpapi:…`). A plain one typed here is encrypted at the next start |
 | `enabled` | `false` | | the power switch; flipped by *Start/Stop the bot* and by routines (`bot on/off/join`) |
 | `gain_db` | `0.0` | −40 … +12 | *Music level in Discord*; also the player's Discord slider |
 | `follow_user_id` | `null` | a Discord user id | "that's me": `bot join` joins the channel this user is in; without a home channel the bot follows them |
@@ -96,7 +96,7 @@ Utility. Needs a restart. See goxlr-native.md.
 |---|---|---|
 | `goxlr` | `true` | start `goxlr-daemon.exe` if it is not running |
 | `close_goxlr_ui` | `true` | close the Utility's own viewer window when it appears |
-| `goxlr_path` | `null` | override the auto-detected `goxlr-daemon.exe`; only by hand, in this file: no page and no backup can set it |
+| `goxlr_path` | `null` | override where `goxlr-daemon.exe` is (no other program is accepted); only by hand, in this file: no page and no backup can set it |
 
 ## Window (`window`)
 

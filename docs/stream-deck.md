@@ -58,7 +58,7 @@ shuffles the queue once it has loaded.
 
 Session routines: `/trigger/session/start` and `/trigger/session/end` run
 the saved Start / End D&D session routines (`user-guide.md` §8) — the
-bot, the music, the browser tabs and Obsidian in one key. The answer is
+bot, the music and the browser tabs in one key. The answer is
 `busy` while a routine is already running.
 
 Everything else the UI can do has a JSON endpoint too — see `api.md`.

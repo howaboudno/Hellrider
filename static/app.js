@@ -1460,9 +1460,10 @@ async function settingsDeck(section) {
   const sec = section("Ulanzi deck"); sec.id = "deck-section"; sec.classList.add("hidden");
   const d = await api("/api/deck"); if (!d || !d.deck) return;
   sec.classList.remove("hidden");
-  const same = d.installed === d.version;
-  sec.appendChild(el("div", "set-note", !d.installed ? "UlanziDeck is on this PC, without Hellrider’s keys." : same ? `Hellrider’s keys are on it (version ${d.installed}).` : `Hellrider’s keys on it are version ${d.installed}; this Hellrider brings ${d.version}. The keys you placed stay where they are.`));
-  const go = el("button", "mini-pill" + (same ? "" : " primary"), !d.installed ? "Install the keys" : same ? "Install them again" : `Update to ${d.version}`), acts = el("div", "ed-actions");
+  const dk = d.discord, sameDk = !dk || dk.installed === dk.version, same = d.installed === d.version && sameDk;
+  sec.appendChild(el("div", "set-note", !d.installed ? "UlanziDeck is on this PC, without Hellrider’s keys." : d.installed === d.version ? `Hellrider’s keys are on it (version ${d.installed}).` : `Hellrider’s keys on it are version ${d.installed}; this Hellrider brings ${d.version}. The keys you placed stay where they are.`));
+  if (!sameDk) sec.appendChild(el("div", "set-note", `The separate Discord keys on it are version ${dk.installed}; ${dk.version} encrypts your Discord sign-in. They are updated along with the others.`));
+  const go = el("button", "mini-pill" + (same ? "" : " primary"), !d.installed ? "Install the keys" : same ? "Install them again" : d.installed === d.version ? "Update the Discord keys" : `Update to ${d.version}`), acts = el("div", "ed-actions");
   go.onclick = async () => {
     go.disabled = true; go.textContent = "Drawing the keys…";
     const r = await api("/api/deck/install", "POST");
@@ -1486,7 +1487,7 @@ async function settingsMusic(c, section) {
   const bsec = section("Music bot");
   const bst = bot.status === "joined" ? `in ${bot.joined.guild} / ${bot.joined.channel} — Discord hears the music (stereo, ${bot.joined.bitrate} kbps)`
     : bot.status === "online" ? `online as ${bot.user}, not in a voice channel — Discord does not hear the music`
-    : bot.status === "starting" ? "starting…" : bot.status === "error" ? bot.error : (dc.token ? "off" : "no token yet");
+    : bot.status === "starting" ? "starting…" : bot.status === "error" ? bot.error : (dc.token ? "off" : dc.token_lost ? "The saved token was encrypted by another Windows account or PC, so it cannot be read here. Paste it again below." : "no token yet");
   bsec.appendChild(el("div", "set-note" + (bot.status === "joined" ? "" : bot.status === "online" ? "" : " warn"), bst));
   bsec.appendChild(el("div", "set-note", "The music goes to Discord only while the bot is in a voice channel: join and leave below, from the player, or with a session routine."));
   if (bot.status === "online" || bot.status === "joined") {
@@ -1749,11 +1750,11 @@ function settingsSystem(c, section) {
     const f = restoreIn.files[0]; if (!f) return;
     const fd = new FormData(); fd.append("file", f, f.name);
     const r = await fetch("/api/restore", { method: "POST", body: fd }).then(x => x.json()).catch(() => null);
-    if (r && r.ok) { toast(`Restored ${r.files} files — restarting the engine…`, "warning", 8000); if (r.switched_off) toast(`${r.switched_off} routine ${r.switched_off === 1 ? "line that starts a program was" : "lines that start programs were"} switched off. Look at them in Session and remove the # from the ones you trust.`, "warning", 20000); } else toast((r && r.error) || "Restore failed", "error");
+    if (r && r.ok) { toast(`Restored ${r.files} files — restarting the engine…`, "warning", 8000); if (r.switched_off) toast(`${r.switched_off} routine ${r.switched_off === 1 ? "line that starts a program was" : "lines that start programs were"} switched off: Hellrider starts no programs any more.`, "warning", 20000); } else toast((r && r.error) || "Restore failed", "error");
     restoreIn.value = "";
   };
   bact.append(dl, rs, restoreIn); bsec.appendChild(bact);
-  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip, but not the bot token. Restoring replaces the current library. Routine lines in it that start programs come in switched off, unless this PC already has the same line."));
+  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip, but not the bot token. Restoring replaces the current library. Routine lines in it that start programs come in switched off."));
 
   /* system */
   const ssec = section("System");

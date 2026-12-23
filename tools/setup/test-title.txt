@@ -1,1 +1,1 @@
-2. Second security check
+3. No programs from routines, encrypted tokens

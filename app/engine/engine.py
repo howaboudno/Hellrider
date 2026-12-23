@@ -1131,6 +1131,8 @@ class Engine:
         for sec in ("music", "discord"):
             if isinstance(out.get(sec), dict) and out[sec].get("token"):
                 out[sec] = {**out[sec], "token": "***"}
+        if storage.lost(paths.SETTINGS_JSON, "discord", "token"):
+            out["discord"] = {**out["discord"], "token_lost": True}
         return out
 
     def get_state(self) -> dict:

@@ -189,7 +189,7 @@ minutes:
    levels 1/2/3). The bot encodes at exactly that rate.
 
 Players can set the bot's volume for themselves (right-click the bot in
-the channel). The token is stored in `data\settings.json` on this PC. Backups leave
+the channel). The token is stored in `data\settings.json` on this PC, encrypted by Windows for your account. Backups leave
 it out.
 
 ## 8d. v2.0 - one window for everything
@@ -209,7 +209,7 @@ action list is shown on the page; `bot join` switches the bot on if
 needed and joins you, `bot off` leaves and switches it off; `open` URLs
 go into one new browser window that `close urls` closes again; `close
 "obsidian"` closes a program's windows (and kills it after 8 s if it
-will not); `run "…"` is any command line. Every step reports ok/failed;
+will not). It opens web addresses only and starts no programs. Every step reports ok/failed;
 a failed step never stops the rest. The full language is in
 `user-guide.md` §8.
 

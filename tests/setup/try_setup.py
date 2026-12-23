@@ -26,6 +26,7 @@ M = json.loads((DIST / "update.json").read_text(encoding="utf-8"))
 TEST = M["channel"] != "stable"
 HOME = Path(os.environ["LOCALAPPDATA"]) / "Programs" / ("Hellrider Test" if TEST else "Hellrider")
 PORT, WEB = 8791, 8792
+TOKEN = "not-a-real-token-but-secret"
 URL = f"http://127.0.0.1:{PORT}"
 
 
@@ -129,7 +130,7 @@ def main():
     (old / "data" / "webview").mkdir()
     (old / "data" / "webview" / "cache").write_text("x")
     (old / "data" / "sounds" / "roar.wav").write_bytes(b"RIFF")
-    (old / "data" / "settings.json").write_text(json.dumps({"port": PORT, "hotkeys": {"enabled": False}}))
+    (old / "data" / "settings.json").write_text(json.dumps({"port": PORT, "hotkeys": {"enabled": False}, "discord": {"token": TOKEN}}))
     setup = DIST / ("Hellrider-Test-Setup.exe" if TEST else "Hellrider-Setup.exe")
     quiet = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART"]
 
@@ -159,6 +160,9 @@ def main():
         subprocess.Popen([exe])
         time.sleep(0.5)
     v = wait("first start", 90, lambda: call("/api/app/version"))
+    wait("the token is encrypted", 10, lambda: '"dpapi:' in (HOME / "data" / "settings.json").read_text())
+    s = urllib.request.urlopen(urllib.request.Request(URL + "/api/settings", headers=key()), timeout=5).read()
+    assert b'"***"' in s and b"token_lost" not in s, s
     time.sleep(5)
     assert pythons() == 1, f"{pythons()} Hellriders after three quick clicks"
     assert v["build"] == M["build"] and v["version"] == M["version"], v
@@ -195,6 +199,8 @@ def main():
     wait("updated", 120, lambda: call("/api/app/version")["build"] == good)
     r = wait("result told", 30, lambda: call("/api/update")["result"])
     assert r["ok"], r
+    for f in (HOME / "data").rglob("*.json"):
+        assert TOKEN not in f.read_text(encoding="utf-8", errors="replace"), f
     assert json.loads((HOME / "data" / "settings.json").read_text())["port"] == PORT
 
     step("a damaged download is not installed")

@@ -55,6 +55,7 @@ log(`starting: node ${process.version}, deck at ${address || "127.0.0.1"}:${port
     `, language ${language || "en"}`);
 
 const store = new Store();
+if (store.sealed) log("the saved Discord sign-in was encrypted by another Windows account or PC: fill in the secret again");
 const discord = new Discord(store, log);
 const deck = new Deck(UUID, { address, port, log });
 

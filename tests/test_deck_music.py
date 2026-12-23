@@ -132,3 +132,15 @@ def test_the_keys_are_installed_from_settings(monkeypatch, tmp_path):
     assert deckplugin.snapshot()["installed"] == s["version"]
     assert (there / "plugin" / "themes.js").exists() and (there / "assets" / "icons" / "music.png").exists()
     assert "1.9.0" in (tmp_path / "data" / "deck-plugin-before" / "manifest.json").read_text()
+
+    # the separate Discord keys: only where they already are, and their pictures stay
+    assert "discord" not in deckplugin.snapshot()
+    dc = there.with_name(deckplugin.DISCORD)
+    (dc / "assets").mkdir(parents=True)
+    (dc / "assets" / "mine.png").write_text("x")
+    (dc / "manifest.json").write_text('{"Version": "1.1.0"}')
+    assert deckplugin.snapshot()["discord"]["installed"] == "1.1.0"
+    assert deckplugin.install("the-key", 8787) is None
+    d = deckplugin.snapshot()["discord"]
+    assert d["installed"] == d["version"] != "1.1.0" and (dc / "plugin" / "dpapi.js").exists() and (dc / "assets" / "mine.png").exists()
+    assert "1.1.0" in (tmp_path / "data" / "discord-plugin-before" / "manifest.json").read_text()

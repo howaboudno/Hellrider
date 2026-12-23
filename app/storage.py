@@ -3,10 +3,13 @@
 import json
 import logging
 import os
+import re
 import shutil
 import time
 from pathlib import Path
 from typing import Any
+
+from . import dpapi
 
 log = logging.getLogger("storage")
 
@@ -109,10 +112,65 @@ def drop_old(settings: dict) -> None:
             settings[part].pop(key, None)
 
 
+# encrypted in the file, plain in memory (dpapi.py)
+SEALED = (("discord", "token"),)
+_unreadable: dict[tuple, str] = {}      # (file, part, key) -> what stays in the file until there is a new one
+
+
 def read_settings(path: Path) -> dict[str, Any]:
     raw = load_json(path, {})
-    return _merge_defaults(raw, DEFAULT_SETTINGS)
+    out = _merge_defaults(raw, DEFAULT_SETTINGS)
+    for part, key in SEALED:
+        v = out[part].get(key) if isinstance(out.get(part), dict) else None
+        if isinstance(v, str) and v.startswith(dpapi.MARK):
+            text = dpapi.unseal(v)
+            if text is None:
+                log.error("%s.%s was encrypted by another Windows account or PC", part, key)
+                _unreadable[(str(path), part, key)] = v
+            out[part] = {**out[part], key: text}
+    return out
 
 
 def write_settings(path: Path, settings: dict[str, Any]) -> None:
-    atomic_write_json(path, settings)
+    out = dict(settings)
+    for part, key in SEALED:
+        if not isinstance(out.get(part), dict):
+            continue
+        v, at = out[part].get(key), (str(path), part, key)
+        if isinstance(v, str) and v:
+            _unreadable.pop(at, None)
+            out[part] = {**out[part], key: dpapi.seal(v)}
+        elif at in _unreadable:
+            out[part] = {**out[part], key: _unreadable[at]}
+    atomic_write_json(path, out)
+
+
+def lost(path: Path, part: str, key: str) -> bool:
+    """There is one, but this Windows account cannot read it."""
+    return (str(path), part, key) in _unreadable
+
+
+def has_plain(path: Path) -> bool:
+    """A file from before 4.4, with a secret anybody can read."""
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        return any(isinstance(d.get(p), dict) and isinstance(d[p].get(k), str) and not d[p][k].startswith(dpapi.MARK) for p, k in SEALED)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def seal_copies(data: Path) -> None:
+    """The copies of the settings that an update or a damaged file left behind.
+    Only once this version has proved itself: going back needs them as they were."""
+    for f in [data / "before-update" / "settings.json", *data.glob("settings.corrupt-*.json")]:
+        try:
+            was = f.read_text(encoding="utf-8")
+            now = re.sub(r'("token"\s*:\s*")([^"\\]+)(")', lambda m: m[1] + dpapi.seal(m[2]) + m[3], was)
+            if now != was:
+                tmp = f.with_name(f.name + ".tmp")
+                tmp.write_text(now, encoding="utf-8")
+                os.replace(tmp, f)
+                log.info("encrypted the token in %s", f.name)
+        except (OSError, ValueError) as e:
+            if f.exists():
+                log.warning("%s: %s", f.name, e)

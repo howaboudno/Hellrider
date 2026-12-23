@@ -358,15 +358,17 @@ the saved routines (see `stream-deck.md`).
 | `morph on` / `morph off` | MORPH |
 | `goxlr profile "My profile"` | loads a GoXLR Utility profile (needs the Utility) |
 | `open https://…` | opens a URL. The **first** URL a routine opens gets a **new browser window**; later URLs land in it as tabs, so `close urls` closes exactly what the routine opened |
-| `open "C:\Program Files\Obsidian\Obsidian.exe"` | starts a program (or opens a file with its default app); a bare name is tried on the PATH |
 | `close urls` | closes the browser window(s) this routine (or an earlier one this run) opened |
 | `close "obsidian"` | closes a program's windows politely; if it is still running after 8 s, kills it |
-| `run "any command line"` | like a line in a .bat: runs it through `cmd /c` and waits (up to 2 minutes); a non-zero exit is a failed step |
 | `wait 2` | seconds (at most 60) |
 | `say "Roll initiative"` | shows a toast on every screen |
 
-A `#` after `open` or `run` is part of the line (URLs have fragments);
-everywhere else it starts a comment.
+A routine cannot start programs, open files or run commands since v4.4. Such
+lines from an older version turn into comments that begin with
+`# no longer possible:`.
+
+A `#` after `open` is part of the line (URLs have fragments); everywhere
+else it starts a comment.
 
 Defaults (pre-filled on first run; edit freely):
 
@@ -378,7 +380,6 @@ voice dry                           voice dry
 preview off                         preview off
 open https://www.dndbeyond.com/…    close urls
 open https://www.dndbeyond.com/…    close "obsidian"
-open "C:\Program Files\Obsidian\Obsidian.exe"
 ```
 
 ## 9. Settings

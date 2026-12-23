@@ -249,6 +249,33 @@ def test_the_plugin_comes_up_and_draws_its_keys(tmp_path):
 
 
 @needs_node
+def test_the_sign_in_is_encrypted_on_disk(tmp_path):
+    """Windows' own encryption on Windows, a stand-in elsewhere."""
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"clientId": "1", "clientSecret": "s-e-c", "accessToken": "acc", "refreshToken": "ref"}), encoding="utf-8")
+    js = """
+      const { Store } = await import(process.argv[1]);
+      const file = process.argv[2], fs = await import("fs"), win = process.platform === "win32";
+      const back = t => [...t].reverse().join("");
+      const box = win ? undefined : { seal: back, unseal: back }, away = { seal: () => null, unseal: () => null };
+      const raw = () => JSON.parse(fs.readFileSync(file, "utf8")), out = [];
+      const same = s => s.get("clientSecret") === "s-e-c" && s.get("accessToken") === "acc" && s.get("refreshToken") === "ref" && s.get("clientId") === "1";
+      out.push(same(new Store(file, box)), !!raw().sealed, !raw().clientSecret && !raw().accessToken && !raw().refreshToken);
+      out.push(same(new Store(file, box)));
+      const other = new Store(file, away), was = raw().sealed;            // another account: nothing readable, nothing lost
+      out.push(!other.get("clientSecret") && !!other.sealed); other.set({ redirectUri: "https://x/" });
+      out.push(raw().sealed === was && same(new Store(file, box)));
+      const s = new Store(file, box); s.set({ accessToken: "acc2" });
+      out.push(new Store(file, box).get("accessToken") === "acc2");
+      console.log(JSON.stringify(out));
+    """
+    r = subprocess.run([NODE, "--input-type=module", "-e", js, "--", (PLUGIN / "plugin" / "store.js").as_uri(), str(f)],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and json.loads(r.stdout) == [True] * 7, r.stdout + r.stderr
+    assert not any(x in f.read_text(encoding="utf-8") for x in ("s-e-c", "acc2")) or os.name != "nt"
+
+
+@needs_node
 @pytest.mark.skipif(not os.environ.get("HELLRIDER_TOUCH_DISCORD"),
                     reason="would mute the real Discord; set HELLRIDER_TOUCH_DISCORD=1")
 def test_a_key_press_mutes_the_real_discord():
@@ -268,7 +295,7 @@ def test_a_key_press_mutes_the_real_discord():
         cfg = json.loads((home / "settings.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cfg = {}
-    if not cfg.get("accessToken"):
+    if not (cfg.get("sealed") or cfg.get("accessToken")):
         pytest.skip("the plugin has not been allowed in Discord on this PC yet")
 
     async def body():

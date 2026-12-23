@@ -60,7 +60,9 @@ Another Discord plugin with its own mute key is the usual suspect.
 
 The application id, the secret and the tokens live in
 `%APPDATA%\Hellrider Discord\settings.json` — **outside** the plugin folder,
-so installing a new version does not lose them. Per-key settings (what the
+so installing a new version does not lose them. Windows encrypts the secret
+and the tokens for your account (`plugin/dpapi.js`): a copy of the file is
+worthless on another PC. Per-key settings (what the
 key does, which channel) belong to UlanziDeck, as they should.
 
 Its log is `%APPDATA%\Hellrider Discord\plugin.log`.

@@ -5,6 +5,7 @@ import asyncio
 import http.client
 import io
 import json
+import os
 import socket
 import sys
 import time
@@ -15,6 +16,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import spawn_app  # noqa: E402
+
+from app import dpapi  # noqa: E402
 
 EVIL = "https://evil.example"
 
@@ -232,7 +235,8 @@ def test_no_secret_leaves_in_a_backup_and_none_is_lost(app):
     k = {"X_Hellrider_Key": app.keys["local"]}
     token = "a-secret-bot-token-for-this-test"
     assert ask(app, "PUT", "/api/settings", json.dumps({"discord": {"token": token, "enabled": False}}), Content_Type="application/json", **k)[0] == 200
-    assert token in (app.data / "settings.json").read_text()
+    stored = json.loads((app.data / "settings.json").read_text())["discord"]["token"]
+    assert stored.startswith("dpapi:") and token not in stored if os.name == "nt" else stored == token
     ask(app, "POST", "/api/scenes", '{"name": "x"}', Content_Type="application/json", **k)
     assert ask(app, "PUT", "/api/presets/goblin", '{"intensity": 0.5, "save": true}', Content_Type="application/json", **k)[0] == 200
     b = ask(app, "GET", "/api/backup", **k)[2]
@@ -261,7 +265,7 @@ def test_no_secret_leaves_in_a_backup_and_none_is_lost(app):
     assert st == 200 and r["files"] == 2, r
     assert (app.data / "keys.json").read_text() == before and not list(app.data.parent.glob("out.txt"))
     s = json.loads((app.data / "settings.json").read_text())
-    assert s["discord"]["token"] == token and s["launcher"]["goxlr_path"] is None
+    assert dpapi.unseal(s["discord"]["token"]) == token and s["launcher"]["goxlr_path"] is None
     assert restore({"presets_user.json": "{", "scenes.json": "[]"})[0] == 400
     assert restore({"hello.txt": "x"})[0] == 400
     big = io.BytesIO()                                              # 65 MB of nothing, packed small
@@ -273,11 +277,10 @@ def test_no_secret_leaves_in_a_backup_and_none_is_lost(app):
 
 def test_a_backup_brings_no_commands_along(app):
     from app import routines
-    mine = '# x\nbot join\nrun "echo mine"\nopen C:\\old.exe\n'
-    text = mine + 'RUN "calc"\n  open "C:\\evil.exe"\nopen https://example.com\nopen file://server/x\nvoice dry\n'
-    got, n = routines.without_programs(text, mine)
-    assert n == 3 and routines.parse(got) == [["bot", "join"], ["run", "echo mine"], ["open", "C:\\old.exe"], ["open", "https://example.com"], ["voice", "dry"]]
-    assert routines.without_programs(got, mine) == (got, 0)
+    text = '# x\nbot join\nRUN "calc"\n  open "C:\\evil.exe"\nopen https://example.com/a#b\nopen file://server/x\nopen\nvoice dry\n'
+    got, n = routines.without_programs(text)
+    assert n == 4 and routines.parse(got) == [["bot", "join"], ["open", "https://example.com/a#b"], ["voice", "dry"]]
+    assert routines.without_programs(got) == (got, 0)
     k = {"X_Hellrider_Key": app.keys["local"]}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as w:

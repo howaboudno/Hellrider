@@ -3,6 +3,19 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.4.0 — 2026-12-23 — Session routines start no programs, tokens are encrypted
+
+- **Session routines cannot run commands, start programs or open files any more.**
+  `run` is gone and `open` takes web addresses only. Lines like that in your own
+  routines turn into comments that begin with `# no longer possible:`.
+- **Windows encrypts the bot token** for your account, also in the copy an update
+  keeps. A copy of the settings file is worthless on another PC. After moving to a new
+  PC or Windows account, paste the token again.
+- **The separate Discord keys for the Ulanzi deck encrypt their sign-in too** (plugin
+  1.2.0). Update them in Settings > System > Ulanzi deck and restart UlanziDeck.
+- The path of the GoXLR Utility in the settings file can only point at
+  `goxlr-daemon.exe`.
+
 ## v4.3.1 — 2026-12-23 — Second security check
 
 - **A backup cannot bring commands along.** Lines in its session routines that

@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app import VERSION  # noqa: E402
+from app import VERSION, storage  # noqa: E402
 
 TREES = ("app/", "static/")
 FILES = ["install.bat", "run.bat", "update.bat", "tools/update.ps1", "CHANGELOG.md", "data/presets_builtin.json",
@@ -74,7 +74,7 @@ def secrets() -> list[str]:
             found.append(str(v))
 
     try:
-        walk(json.loads((ROOT / "data" / "settings.json").read_text(encoding="utf-8")))
+        walk(storage.read_settings(ROOT / "data" / "settings.json"))
     except (OSError, ValueError):
         pass
     try:

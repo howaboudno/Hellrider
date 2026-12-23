@@ -6,6 +6,7 @@ the settings file.
 """
 
 import logging
+import ntpath
 import os
 import subprocess
 import threading
@@ -29,7 +30,8 @@ def clean(cfg: dict | None) -> dict:
             if k in cfg:
                 out[k] = bool(cfg[k])
         v = cfg.get("goxlr_path")
-        out["goxlr_path"] = v.strip() if isinstance(v, str) and v.strip() else None
+        # this program and no other: a settings file must not be a way to start something
+        out["goxlr_path"] = v.strip() if isinstance(v, str) and ntpath.basename(v.strip()).lower() == GOXLR_EXE else None
     return out
 
 
@@ -51,7 +53,8 @@ class Launcher:
         self._snap_at = 0.0
 
     def configure(self, cfg: dict) -> dict:
-        self.cfg = clean({**self.cfg, **(cfg or {})})
+        # the path comes from the settings file only, not from a page
+        self.cfg = clean({**self.cfg, **(cfg or {}), "goxlr_path": self.cfg["goxlr_path"]})
         return self.cfg
 
     def start_all(self):
