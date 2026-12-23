@@ -51,6 +51,8 @@ const ICONS = {
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name] || ICONS.mask}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 const UI = {
+  vol: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>`,
+  volOff: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4zM16 9.5l5 5M21 9.5l-5 5"/></svg>`,
   star: on => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2.6l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.42l-5.8 3.05 1.1-6.47-4.69-4.58 6.49-.94z" ${on ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"'}/></svg>`,
   chev: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6.7 9.3a1 1 0 0 1 1.4 0L12 13.2l3.9-3.9a1 1 0 1 1 1.4 1.4l-4.6 4.6a1 1 0 0 1-1.4 0L6.7 10.7a1 1 0 0 1 0-1.4z"/></svg>`,
   play: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>`,
@@ -295,10 +297,35 @@ function updateHears(s) {
   if (s.fading) { sub.textContent = "crossfading"; sub.classList.remove("hidden"); }
 }
 
+/* What the user listens on, and how loud (app/listen.py). */
+const pushOut = throttle(v => api("/api/output", "PUT", { volume: v }), 80);
+let outSent = 0;
+function updateOutput(o) {
+  const box = $("#output"), r = $("#out-vol"), b = $("#out-mute");
+  box.classList.toggle("hidden", !o);
+  if (!o) return;
+  box.classList.toggle("muted", !!o.muted);
+  $("#out-name").textContent = o.name.split(" (")[0]; $("#out-name").title = o.name;
+  swapIcon(b, o.muted ? UI.volOff : UI.vol); b.title = o.muted ? "Hear it again" : "Mute what you hear";
+  if (document.activeElement === r && Date.now() - outSent < 1200) return;       // the hand is ahead of the news
+  r.value = o.volume; showOut(o.volume);
+}
+function showOut(v) { $("#out-v").textContent = `${v} %`; $("#out-vol").style.setProperty("--fill", `${v}%`); }
+
+/* the connections: GoXLR, music, bot */
+function updateLinks() {
+  const s = state.engine; if (!s) return;
+  const svc = (name, st, title) => { const it = document.querySelector(`#health .h-item[data-svc="${name}"]`); if (!it) return; it.classList.remove("ok", "warn", "bad"); if (st) it.classList.add(st); it.title = title; };
+  const gxs = s.goxlr || {}; svc("goxlr", gxs.connected ? "ok" : "warn", gxs.connected ? `GoXLR${gxs.native ? "" : " Utility"} connected ` : gxs.error || "GoXLR not connected");
+  const md = music.data || {}; svc("ytm", md.connected ? "ok" : music.data ? "warn" : "", md.connected ? "YouTube Music connected" : "YouTube Music not connected");
+  const bt = md.bot || {}; svc("bot", bt.status === "joined" ? "ok" : bt.status === "online" ? "warn" : bt.status === "error" ? "bad" : "", bt.status === "joined" ? `bot in ${bt.joined.channel}` : `bot ${bt.status || "off"}`);
+}
+
 function updateTop() {
   const s = state.engine;
   if (!s) return;
   updateVoiceBar();
+  updateOutput(s.output);
   const dot = $("#statusdot");
   dot.className = "dot " + (s.status === "running" ? "dot-green" : s.status === "error" ? "dot-red" : "dot-amber");
   dot.title = `Engine: ${s.status.replace("_", " ")} — tap for diagnostics`;
@@ -312,10 +339,7 @@ function updateTop() {
   $("#preview").classList.toggle("on", s.preview.on);
   $("#preview").title = s.preview.on ? `Preview ON (${s.preview.mode}) — tap to stop monitoring  (P)` : "Hear yourself in the headphones  (P)";
   updateHears(s);
-  const svc = (name, st, title) => { const it = document.querySelector(`#health .h-item[data-svc="${name}"]`); if (!it) return; it.classList.remove("ok", "warn", "bad"); if (st) it.classList.add(st); it.title = title; };
-  const gxs = s.goxlr || {}; svc("goxlr", gxs.connected ? "ok" : "warn", gxs.connected ? `GoXLR${gxs.native ? "" : " Utility"} connected · fader ${gxs.percent ?? "?"} %` : gxs.error || "GoXLR not connected");
-  const md = music.data || {}; svc("ytm", md.connected ? "ok" : music.data ? "warn" : "", md.connected ? "YouTube Music connected" : "YouTube Music not connected");
-  const bt = md.bot || {}; svc("bot", bt.status === "joined" ? "ok" : bt.status === "online" ? "warn" : bt.status === "error" ? "bad" : "", bt.status === "joined" ? `bot in ${bt.joined.channel}` : `bot ${bt.status || "off"}`);
+  updateLinks();
   for (const [role, info] of Object.entries(s.devices || {})) {
     const it = document.querySelector(`#health .h-item[data-role="${role}"]`); if (!it) continue;
     it.classList.remove("ok", "warn", "bad");
@@ -1546,19 +1570,6 @@ async function settingsMusic(c, section) {
   bsec.appendChild(tokRow);
   bsec.appendChild(el("div", "set-note", "Session routines drive the bot too: “bot join” switches it on if needed and joins the channel you are in (or its home channel); “bot leave” leaves; “bot off” leaves and switches it off."));
 
-  /* where the music is picked up */
-  const fsec = section("Music from");
-  const devs2 = await api("/api/music/devices");
-  const dsel = document.createElement("select");
-  for (const dv of (devs2 && devs2.devices) || []) { const o = el("option", "", dv.name); o.value = dv.name; if ((mu.device || "Game") && dv.name.toLowerCase().includes((mu.device || "Game").toLowerCase())) o.selected = true; dsel.appendChild(o); }
-  if (!dsel.options.length) { const o = el("option", "", mu.device || "Game"); o.value = mu.device || "Game"; dsel.appendChild(o); }
-  dsel.onchange = () => put({ music: { device: dsel.value } });
-  const df = field("Channel YouTube Music plays to", dsel);
-  const tap = state.engine.music_tap || {};
-  df.appendChild(el("div", "set-note" + (tap.state === "running" || tap.state === "off" ? "" : " warn"), tap.state === "running" ? `capturing ${tap.device}` : tap.state === "off" ? "picked up as soon as the bot joins a channel" : (tap.error || tap.state)));
-  fsec.appendChild(df);
-  fsec.appendChild(el("div", "set-note", "Hellrider plays YouTube Music on this channel by itself. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider."));
-
   /* ducking */
   const dsec = section("Ducking");
   const dkRow = el("div", "set-row"); dkRow.appendChild(el("label", "", "Duck the music under your voice"));
@@ -1566,30 +1577,23 @@ async function settingsMusic(c, section) {
   dsec.appendChild(sliderRow("Duck depth", { min: -30, max: 0, step: 1, value: mu.duck_db ?? -8, fmt: v => `${v} dB`, onChange: v => put({ music: { duck_db: v } }) }));
   dsec.appendChild(sliderRow("Voice threshold", { min: -70, max: -10, step: 1, value: mu.duck_threshold_db ?? -42, fmt: v => `${v} dB`, onChange: v => put({ music: { duck_threshold_db: v } }) }));
 
-  /* headphones */
-  const hsec = section("Headphones");
-  const moRow = el("div", "set-row"); moRow.appendChild(el("label", "", "Hellrider plays the music in my headphones"));
-  moRow.appendChild(makeSwitch(mu.monitor, v => put({ music: { monitor: v } }))); hsec.appendChild(moRow);
-  hsec.appendChild(el("div", "set-note", "Off: you hear the Game channel through the GoXLR; the “You hear” slider is YouTube Music’s volume, and Discord’s copy is compensated so that slider never changes what players get. On: YouTube Music is pinned to 100 %, Hellrider mixes the music into your headphones at its own level with a mute-for-me button — untick Game → Headphones in the GoXLR app first, or you hear it twice."));
+  /* what the user hears */
+  const hsec = section("What you hear");
+  const you = (md && md.ytm && md.ytm.player) || {};
+  hsec.appendChild(el("div", "set-note", you.on
+    ? `The music plays on the GoXLR's ${you.on} channel, at ${you.volume} %${you.muted ? ", muted" : ""}. Its fader, “You hear” in the player and the deck's music knob are the same volume. After a change on screen the fader takes over again once you move it past the new level.`
+    : "The music does not play on a GoXLR channel now, so “You hear” in the player sets the volume. The device is chosen in the Mixer."));
+  hsec.appendChild(el("div", "set-note", "The bot records only the player, before your volume. Whatever you set or mute, the listeners hear the music at the bot's own level."));
+  const tap = state.engine.music_tap || {};
+  if (tap.state === "error") hsec.appendChild(el("div", "set-note warn", tap.error));
 
-  /* GoXLR: the physical fader drives YouTube Music */
-  const gxs = s.goxlr || {};
-  const gxsec = section("GoXLR fader");
-  const gxRow = el("div", "set-row"); gxRow.appendChild(el("label", "", `Fader on “${gxs.fader_channel || "Music"}” sets YouTube Music’s volume`));
-  gxRow.appendChild(makeSwitch(gxs.enabled !== false, v => put({ goxlr: { enabled: v } }))); gxsec.appendChild(gxRow);
-  const gmRow = el("div", "set-row"); gmRow.appendChild(el("label", "", "Its mute button mutes YouTube Music"));
-  gmRow.appendChild(makeSwitch(gxs.sync_mute !== false, v => put({ goxlr: { sync_mute: v } }))); gxsec.appendChild(gmRow);
+  /* GoXLR */
+  const gxs = s.goxlr || {}, gxsec = section("GoXLR");
   const gnRow = el("div", "set-row"); gnRow.appendChild(el("label", "", "Hellrider runs the GoXLR itself, no GoXLR Utility (GoXLR Mini)"));
   gnRow.appendChild(makeSwitch(gxs.native !== false, async v => { await put({ goxlr: { native: v } }); wantRestart("app"); })); gxsec.appendChild(gnRow);
-  const chSel = document.createElement("select");
-  for (const ch of ["Music", "Game", "System", "Chat", "Sample", "LineIn", "Console"]) { const o = el("option", "", `${ch}${gx.faders && Object.values(gx.faders).includes(ch) ? " (on a fader)" : ""}`); o.value = ch; if (ch === (gxs.fader_channel || "Music")) o.selected = true; chSel.appendChild(o); }
-  chSel.onchange = () => put({ goxlr: { fader_channel: chSel.value } });
-  gxsec.appendChild(field("Channel to follow", chSel, gx.faders ? `faders: ${Object.entries(gx.faders).map(([k, v]) => `${k}=${v}`).join(" · ")}` : ""));
-  gxsec.appendChild(el("div", "set-note" + (gx.connected ? "" : " warn"), gx.native
-    ? (gx.connected ? `Hellrider runs the GoXLR itself (profile “${gx.profile}”). Fader ${gx.fader || "?"} at ${gx.percent ?? "?"} %${gx.fader_muted ? " · muted" : ""}.` : gx.error)
-    : gx.connected
-    ? `GoXLR Utility connected (${gx.device || "GoXLR"}, profile “${gx.profile}”). Fader ${gx.fader || "?"} at ${gx.percent ?? "?"} %${gx.fader_muted ? " · muted" : ""}. Nothing on the GoXLR is changed by Hellrider.`
-    : (gx.error || "GoXLR Utility not connected.")));
+  gxsec.appendChild(el("div", "set-note" + (gx.connected ? "" : " warn"), gx.connected
+    ? (gx.native ? `Hellrider runs the GoXLR itself (profile “${gx.profile}”).` : `GoXLR Utility connected (${gx.device || "GoXLR"}, profile “${gx.profile}”).`)
+    : (gx.error || "GoXLR not connected.")));
 }
 
 function settingsVoices(c, section) {
@@ -1904,7 +1908,7 @@ function appSwitches() {
 }
 function updateVoiceBar() {
   const s = state.engine;
-  const busy = !!s && (!s.bypass || (s.preview && s.preview.on) || (s.playing || []).length > 0);   // never hide what is on air
+  const busy = !!s && (!s.bypass || (s.preview && s.preview.on) || (s.playing || []).some(p => p.loop));   // never hide what stays on air; a short clip does not move the page
   document.body.classList.toggle("no-voice", !busy && !(appShown("hellrider") && document.body.dataset.app === "hellrider"));
 }
 function setAppTab(name) {
@@ -2263,6 +2267,8 @@ function init() {
   syncTopbarHeight();
   window.addEventListener("resize", syncTopbarHeight);
 
+  $("#out-vol").oninput = e => { const v = Number(e.target.value); outSent = Date.now(); showOut(v); pushOut(v); };
+  $("#out-mute").onclick = () => api("/api/output", "PUT", { mute: !state.engine?.output?.muted });
   $("#bypass").onclick = () => { buzz(12); api("/api/bypass", "POST"); };
   $("#stopall").onclick = () => { buzz(20); api("/api/sounds/stop-all", "POST"); };
   $("#preview").onclick = () => api("/api/preview", "POST", { on: !(state.engine?.preview.on) });

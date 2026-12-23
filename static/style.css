@@ -179,8 +179,20 @@ body.app-window input, body.app-window textarea { user-select: text; }
 .h-item.bad i { background: var(--err);  }
 .h-item.bad, .h-item.warn { color: var(--text2); }
 .health b { font-weight: inherit; }
-@media (max-width: 1599px) { .health { display: none; } }
-@media (max-width: 2199px) { .health b { display: none; } .health { gap: 9px; padding: 0 12px; } .health .h-under b { display: inline; } }
+@media (max-width: 899px) { .health { display: none; } }
+/* the microphone and the cable matter while the voice changer is used, or when something is wrong */
+body.no-voice .health .h-item:is([data-role], .h-under):not(.bad) { display: none; }
+@media (max-width: 1899px) { body:not(.no-voice) .health b { display: none; } body:not(.no-voice) .health .h-under b { display: inline; } .health { gap: 9px; } }
+
+/* what you listen on, and how loud */
+.output { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px 0 5px; border-radius: var(--r-pill); background: var(--well); box-shadow: var(--well-sh); color: var(--text2); min-width: 0; }
+.output .icon-btn { flex: none; width: 36px; height: 36px; color: inherit; }
+.output label { display: grid; width: 168px; min-width: 0; }
+#out-name { font: 600 12px/1.2 var(--chunky); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 3px; }
+.output input { height: 24px; min-height: 24px; }
+.output .v { flex: none; min-width: 42px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text); }
+.output.muted label { opacity: .55; }
+body:not([data-app="hellrider"]) :is(#meters, #latency) { display: none; }
 .dot { position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; }
 .dot::after { content: ""; width: 13px; height: 13px; border-radius: 50%;  transition: background-color var(--fast), box-shadow var(--fast); }
 .dot-green::after { background: var(--ok);    }
@@ -193,9 +205,7 @@ body.app-window input, body.app-window textarea { user-select: text; }
 #test-mark { flex: none; padding: 5px 12px; border-radius: 99px; background: #1f5fd0; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
 body.is-test #topbar { border-top: 5px solid #1f5fd0; }
 @media (max-width: 899px) { #test-build { display: none; } }
-@media (min-width: 1600px) { #test-mark { order: 1; } }
-@media (min-width: 1600px) and (max-width: 2199px) { #test-build, body.is-test #brand { display: none !important; } }   /* one row, and tight */
-@media (min-width: 1600px) and (max-width: 1749px) { body.is-test #health { display: none; } }
+@media (min-width: 1500px) and (max-width: 2199px) { #test-build, body.is-test #brand { display: none; } }   /* one row, and tight */
 
 /* what is going out to Discord — the one state that must never be ambiguous */
 .hears {
@@ -365,12 +375,11 @@ body.offline #main, body.offline .tb-row2 { opacity: .55; filter: saturate(.6); 
 .rt-actions span { color: var(--dim); }
 /* section tabs: their own row under the controls; they join the single row only on
    very wide screens (>= 2600 px), where everything fits - see the wide-screen block */
-.apptabs { display: flex; gap: 8px; flex-basis: 100%; order: 20; }
+.apptabs { display: flex; gap: 8px; flex: 1 1 100%; order: 20; }
 .apptab { flex: 1; min-height: 38px; border-radius: var(--r-pill); background: var(--ctl);  color: var(--text2); font-weight: 650; font-size: 13.5px; letter-spacing: .05em; transition: background-color var(--fast), color var(--fast), border-color var(--fast); }
 .apptab.on { background: var(--live); color: var(--text);   }
 body:not([data-app="hellrider"]) .segments { display: none !important; }
 body.lite .apptabs { max-width: 760px; }              /* two tabs, not five */
-@media (min-width: 2600px) { .apptabs { flex-basis: auto; order: 10; flex: 0 0 auto; } .apptab { flex: none; padding: 0 16px; min-height: 40px; } }
 #panel-scenes { display: none; }
 #main.scenes-open #panel-scenes { display: block; }
 #main.scenes-open #open-scenes { display: none; }
@@ -674,34 +683,25 @@ body.sheet-open #toasts { right: calc(min(500px, 100vw) + 16px); }
 .toast .undo { flex: none; min-height: 28px; padding: 0 12px; border-radius: var(--r-pill); background: rgba(255,255,255,.12);  color: var(--text); font-weight: 700; letter-spacing: .06em; }
 .toast .undo:hover { background: rgba(255,255,255,.22); }
 
-/* ============================================================ wide screens: one-row controls
-   From 1600 px the status, NO FILTER / MORPH / PREVIEW / STOP ALL, the meters and the
-   settings button share ONE row; the section tabs sit on a second row until 2600 px.
-   The row wraps rather than overflows, so the settings button can never be pushed
-   off-screen (it was, on a maximised 1920-px window, when the tabs sat in the row). */
+/* ============================================================ the top bar on a desktop
+   One row: status, name, the sections, connections, what you listen on, settings.
+   The voice changer's controls come under it, only while it is used. The row wraps
+   rather than overflows, so the settings button can never be pushed off-screen. */
 
-@media (min-width: 1600px) {
-  :root { --tb-h: 138px; }
-  #topbar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 14px 20px; }
-  .tb-row { display: contents; }
-  #brand { order: 1; } #statusdot { order: 0; } #health { order: 2; } #hears { order: 3; }
-  #bypass { order: 3; flex: 1 1 auto; min-width: 260px; }
-  #morph { order: 4; } #preview { order: 5; } #stopall { order: 6; }
-  #morph, #preview, #stopall, #hears, #meters, #gear, #health { flex-shrink: 0; }   /* NO FILTER gives way, never the buttons */
-  #hears { max-width: 240px; }
-  #meters { order: 7; margin-left: 8px; } #latency { order: 8; } #gear { order: 9; }
+@media (min-width: 900px) {
+  #topbar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 11px 14px; padding: 14px 20px; }
+  .tb-row1 { display: contents; }
+  #statusdot { order: 0; } #brand { order: 1; } #test-mark { order: 2; } #health { order: 4; margin-left: auto; } #output { order: 5; } #gear { order: 6; }
+  .tb-row2 { order: 21; flex: 1 1 100%; }
   #offline { order: 30; flex-basis: 100%; margin: 6px -20px -14px; }
-  .apptabs { margin-top: 2px; }
+  #bypass { flex: 1 1 auto; } #morph, #preview, #stopall, #hears { flex-shrink: 0; }
 }
-@media (min-width: 1600px) and (max-width: 1899px) {   /* one row, but tight: drop the wordmark, shorter meters */
-  #brand { display: none; }
-  #meters canvas { width: 150px; }
-  #bypass { min-width: 230px; }
+@media (min-width: 1500px) {                             /* the sections fit beside it */
+  :root { --tb-h: 78px; }
+  .apptabs { order: 3; flex: 1 1 300px; min-width: 0; max-width: 760px; }
 }
-@media (min-width: 2600px) {                             /* everything, tabs included, on one row */
-  :root { --tb-h: 92px; }
-  .apptabs { margin-top: 0; }
-}
+@media (min-width: 1500px) and (max-width: 1899px) { #brand { display: none; } }
+@media (min-width: 1280px) and (max-width: 1499px) { #meters canvas { width: 140px; } }
 
 .mini-pill.danger.armed { color: var(--text);  background: linear-gradient(180deg, #8a2333, #6a1828); }
 
@@ -716,7 +716,10 @@ body.sheet-open #toasts { right: calc(min(500px, 100vw) + 16px); }
   #main.scenes-open { grid-template-columns: 1fr 1fr; }
   #main.scenes-open #panel-scenes { grid-column: 1 / -1; }
   #page-music, #page-mixer, #page-session { gap: 12px; }
-  #topbar { padding: 10px 14px 12px; gap: 9px; }
+  #topbar { padding: 10px 14px 12px; gap: 9px; } #offline { margin: 6px -14px -12px; }
+  .output label { width: 128px; }
+  #meters canvas { width: 104px; }
+  :is(#morph, #preview, #stopall) .cap { display: none; }        /* the word says it */
   .tb-row { gap: 9px; }
   .item-label { padding-left: 12px; }
   .item-cap { width: 54px; }
@@ -731,7 +734,7 @@ body.sheet-open #toasts { right: calc(min(500px, 100vw) + 16px); }
 /* ============================================================ phone */
 
 @media (max-width: 899px) {
-  :root { --tb-h: 140px; }
+  :root { --tb-h: 118px; }
   #brand { display: none; }
   #meters canvas { width: 118px; }
   .hears { max-width: 170px; padding: 0 12px; }
@@ -993,7 +996,9 @@ kbd { border-radius: 10px; padding: 3px 9px; background: var(--ctl); color: var(
   .sheet-body { padding: 18px 16px 48px; } .set-tabs { margin: -18px -16px 0; padding: 10px 12px 14px; }
   .tb-row1 { gap: 8px; }
   .dot { width: 32px; }
-  .hears { flex: 1 1 0; min-width: 0; max-width: none; padding: 0 16px; }
+  .output { flex: 1 1 0; } .output label { flex: 1; width: auto; }
+  .tb-row2 { flex-wrap: wrap; gap: 9px; } #bypass { flex: 1 1 calc(100% - 200px); }
+  .hears { flex: 1 1 calc(100% - 100px); min-width: 0; max-width: none; padding: 0 16px; }
   .hears-sub { display: none; }
   .meter-tag { display: none; } #meters canvas { width: 56px; }
   #bypass .cap { width: 52px; } #bypass .pill-body { padding: 6px 8px 6px 2px; }
@@ -1132,10 +1137,10 @@ html[data-text="larger"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 
 .acc-how { font-size: 14px; color: var(--text2); } .acc-how summary { cursor: pointer; padding: 6px 0; color: var(--text); font-weight: 600; }
 .acc-how ol { margin: 6px 0 14px; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; } .acc-how a { color: var(--tint); } .acc-how b { color: var(--text); }
 
+@media (max-width: 479px) { #bypass .pill-sub { display: none; } }
+
 /* ---- the voice changer is out of sight unless it is open or on air */
-body.no-voice :is(.tb-row2, #hears) { display: none; }
-body.no-voice :is(#bypass, #morph, #preview, #stopall) { display: none; }
-@media (min-width: 1600px) { body.no-voice #meters { margin-left: auto; } body.no-voice #brand { display: block; } }
+body.no-voice .tb-row2 { display: none; }
 .tab-more { flex: 0 0 52px; display: grid; place-items: center; }
 @media (max-width: 899px) { .tab-more { flex-basis: 40px; } .apptab { padding: 0 2px; line-height: 1.15; } }
 #account-section { scroll-margin-top: 130px; }

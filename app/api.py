@@ -62,6 +62,7 @@ def create_app(engine, extras: dict) -> Guard:
     goxlr = extras.get("goxlr")
     search = extras.get("search")
     mixer = extras.get("mixer")
+    listening = extras.get("listening")
     routines = extras.get("routines")
     runner = extras.get("runner")
     launcher = extras.get("launcher")
@@ -608,6 +609,22 @@ def create_app(engine, extras: dict) -> Guard:
             mixer.set_default_device(did, comms=False)
         if body.get("comms"):
             mixer.set_default_device(did, comms=True)
+        return {"ok": True}
+
+    @app.put("/api/output")
+    async def put_output(req: Request):
+        """What the user listens on, in the top bar: {"volume"?: 0-100, "mute"?}.
+        Never what Discord hears."""
+        body = await req.json()
+        volume = body.get("volume")
+        if volume is not None and (isinstance(volume, bool) or not isinstance(volume, (int, float)) or volume != volume):
+            return JSONResponse({"ok": False, "error": "a volume is a number from 0 to 100"}, 400)
+        try:
+            if not listening:
+                raise ValueError("there is no sound device to set")
+            await asyncio.to_thread(listening.set, volume, body.get("mute"))
+        except (RuntimeError, ValueError, OSError) as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 409)
         return {"ok": True}
 
     @app.put("/api/mixer/rule")

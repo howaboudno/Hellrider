@@ -31,6 +31,18 @@
       <span class="h-item" data-svc="bot"><i></i><b>bot</b></span>
     </div>
 
+    <div id="output" class="output hidden" title="What you listen on. This never changes what Discord hears.">
+      <button id="out-mute" class="icon-btn" aria-label="Mute what you hear"></button>
+      <label><span id="out-name"></span><input id="out-vol" type="range" min="0" max="100" step="1" aria-label="Master volume"></label>
+      <span id="out-v" class="v"></span>
+    </div>
+
+    <button id="gear" class="pill pill-icon" data-color="violet" title="Settings" aria-label="Settings">
+      <span class="cap"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7zm7.4-2.6c.05-.3.07-.6.07-.9s-.02-.6-.07-.9l2-1.6a.5.5 0 0 0 .12-.64l-1.9-3.3a.5.5 0 0 0-.6-.22l-2.37.95a7.3 7.3 0 0 0-1.55-.9l-.36-2.53A.5.5 0 0 0 14.25 2h-4.5a.5.5 0 0 0-.5.42l-.35 2.53c-.56.23-1.08.53-1.56.9l-2.36-.95a.5.5 0 0 0-.61.22l-1.9 3.3a.5.5 0 0 0 .12.64l2 1.6c-.04.3-.06.6-.06.9s.02.6.06.9l-2 1.6a.5.5 0 0 0-.12.64l1.9 3.3c.13.22.4.3.6.22l2.37-.95c.48.37 1 .67 1.56.9l.35 2.53c.04.24.25.42.5.42h4.5c.25 0 .46-.18.5-.42l.36-2.53c.55-.23 1.07-.53 1.55-.9l2.36.95c.22.08.48 0 .61-.22l1.9-3.3a.5.5 0 0 0-.12-.64l-2-1.6z"/></svg></span>
+    </button>
+  </div>
+
+  <div class="tb-row tb-row2">
     <div id="hears" class="hears" data-color="steel" title="What is going out to Discord right now">
       <span class="hears-label">Discord hears</span>
       <span class="hears-main"><span class="ac-dot" aria-hidden="true"></span><span id="hears-text">No filter</span></span>
@@ -43,12 +55,6 @@
     </div>
     <div id="latency" class="latency" title="Delay this app adds, microphone to Discord"><span id="latency-ms">—</span><span class="latency-unit">ms</span></div>
 
-    <button id="gear" class="pill pill-icon" data-color="violet" title="Settings" aria-label="Settings">
-      <span class="cap"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7zm7.4-2.6c.05-.3.07-.6.07-.9s-.02-.6-.07-.9l2-1.6a.5.5 0 0 0 .12-.64l-1.9-3.3a.5.5 0 0 0-.6-.22l-2.37.95a7.3 7.3 0 0 0-1.55-.9l-.36-2.53A.5.5 0 0 0 14.25 2h-4.5a.5.5 0 0 0-.5.42l-.35 2.53c-.56.23-1.08.53-1.56.9l-2.36-.95a.5.5 0 0 0-.61.22l-1.9 3.3a.5.5 0 0 0 .12.64l2 1.6c-.04.3-.06.6-.06.9s.02.6.06.9l-2 1.6a.5.5 0 0 0-.12.64l1.9 3.3c.13.22.4.3.6.22l2.37-.95c.48.37 1 .67 1.56.9l.35 2.53c.04.24.25.42.5.42h4.5c.25 0 .46-.18.5-.42l.36-2.53c.55-.23 1.07-.53 1.55-.9l2.36.95c.22.08.48 0 .61-.22l1.9-3.3a.5.5 0 0 0-.12-.64l-2-1.6z"/></svg></span>
-    </button>
-  </div>
-
-  <div class="tb-row tb-row2">
     <button id="bypass" class="pill pill-lg" data-color="steel" title="Back to your own voice  (Space)">
       <span class="cap"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-4 4.9V20h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-4.1A5 5 0 0 1 7 11a1 1 0 1 1 2 0 3 3 0 0 0 6 0 1 1 0 1 1 2 0z"/></svg></span>
       <span class="pill-body">

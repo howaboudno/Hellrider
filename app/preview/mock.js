@@ -141,6 +141,7 @@
       levels: Object.fromEntries(Object.keys(P.volumes).map(c => { const f = Object.keys(P.faders).find(k => P.faders[k].channel === c) || null; return [c, [percent(c), !!(f && P.faders[f].muted === "All"), f]]; })),
       faders: Object.fromEntries(Object.entries(P.faders).map(([k, v]) => [k, v.channel])) });
     S.playing = voices.map(voiceRow);
+    S.output = { name: "GoXLR headphones", volume: percent("Headphones"), muted: !P.volumes.Headphones, goxlr: true };
     S.music_tap = { ...S.music_tap, state: bot.status === "joined" ? "running" : "off" };
     S.version += 1;
     return S;
@@ -402,6 +403,7 @@
       for (const k of ["default", "comms"]) if (b[k]) DEVICES.filter(x => x.kind === d.kind).forEach(x => { x[k] = x === d; });
       pushMixer(); return ok();
     }],
+    ["PUT /api/output", b => { if ("mute" in b) b.volume = b.mute ? 0 : 60; setChannel("Headphones", Math.round(b.volume * 2.55)); pushPanel(); return ok(); }],
     ["PUT /api/mixer/rule", b => { for (const a of APPS) if (a.exe === b.exe) a.rule = b.remove ? null : { ...(a.rule || {}), ...(b.volume != null ? { volume: b.volume } : {}), ...(b.mute != null ? { mute: b.mute } : {}) }; pushMixer(); return ok({ rules: mixerData().rules }); }],
 
     ["GET /api/goxlr/ui", () => R.goxlr_ui],
