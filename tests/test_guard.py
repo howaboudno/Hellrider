@@ -278,9 +278,11 @@ def test_no_secret_leaves_in_a_backup_and_none_is_lost(app):
 def test_a_backup_brings_no_commands_along(app):
     from app import routines
     text = '# x\nbot join\nRUN "calc"\n  open "C:\\evil.exe"\nopen https://example.com/a#b\nopen file://server/x\nopen\nvoice dry\n'
-    got, n = routines.without_programs(text)
-    assert n == 4 and routines.parse(got) == [["bot", "join"], ["open", "https://example.com/a#b"], ["voice", "dry"]]
-    assert routines.without_programs(got) == (got, 0)
+    got, n = routines.without_commands(text)
+    assert n == 1 and "# no longer possible: RUN" in got and not any(p[0].lower() == "run" for p in routines.parse(got))
+    assert routines.without_commands(got) == (got, 0)
+    with pytest.raises(RuntimeError):                                # and what it opens has to be approved here (test_routines.py)
+        routines.Runner(None)._do(["open", "C:\\evil.exe"])
     k = {"X_Hellrider_Key": app.keys["local"]}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as w:

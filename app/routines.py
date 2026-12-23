@@ -17,7 +17,8 @@ A routine is plain text, one action per line, edited in the Session tab
     preview on | off
     morph on | off
     goxlr profile "My profile"           # loads a Utility profile
-    open https://...                     # web addresses only
+    open https://...                     # a web address
+    open "Obsidian"                      # a program you approved (Session tab > Programs)
     close urls                           # closes the browser window(s) this routine opened
     close "obsidian"                     # closes windows of that program (WM_CLOSE, then kill after 8 s)
     wait 2                               # seconds
@@ -26,8 +27,9 @@ A routine is plain text, one action per line, edited in the Session tab
 Every step reports ok / failed with a reason; a failed step never stops
 the routine (the point is to get to the table).
 
-A routine cannot start a program, open a file or run a command (4.4): whoever
-got hold of the text could otherwise do anything on this PC.
+A routine cannot run a command, open a file or start a program that is not on the
+list the user approved (programs.py): whoever got hold of the text could otherwise
+do anything on this PC.
 """
 
 import logging
@@ -81,6 +83,7 @@ ACTIONS = [
     ("morph off", "MORPH off (or: morph on)"),
     ('goxlr profile "My profile"', "Load a GoXLR Utility profile"),
     ("open https://www.dndbeyond.com/", "Open a URL (the first one gets a new browser window, the rest become its tabs)"),
+    ('open "Obsidian"', "Open a program you approved in the Programs list (its name there)"),
     ("close urls", "Close the browser window(s) this routine opened"),
     ('close "obsidian"', "Close a program's windows (kill after 8 s)"),
     ("wait 2", "Seconds"),
@@ -109,14 +112,20 @@ def parse(text: str) -> list[list[str]]:
 WEB = ("http://", "https://")
 
 
-def without_programs(text: str) -> tuple[str, int]:
-    """Lines that start a program, open a file or run a command, as comments.
-    -> the text, and how many lines."""
+OFF = "# no longer possible: "
+
+
+def without_commands(text: str) -> tuple[str, int]:
+    """`run` lines as comments: Hellrider runs no commands. -> the text, and how
+    many. `open` lines stay, or come back where 4.4 to 4.12 switched them off:
+    what they may open is decided when they run (programs.py)."""
     out, n = [], 0
     for line in text.splitlines():
-        what = (parse(line) or [[""]])[0]
-        if what[0].lower() == "run" or what[0].lower() == "open" and not _address(" ".join(what[1:])):
-            line, n = "# no longer possible: " + line.strip(), n + 1
+        old = line.strip().removeprefix(OFF)
+        if old != line.strip() and (parse(old) or [[""]])[0][0].lower() == "open":
+            line = old
+        elif (parse(line) or [[""]])[0][0].lower() == "run":
+            line, n = OFF + line.strip(), n + 1
         out.append(line)
     return "\n".join(out) + ("\n" if text.endswith("\n") else ""), n
 
@@ -131,16 +140,18 @@ class RoutineStore:
         self.load()
 
     def load(self):
-        """Lines from before 4.4 that start a program become comments."""
+        """Lines from before 4.4 that run a command become comments."""
         d = storage.load_json(paths.DATA / "routines.json", {})
         self.start = d.get("start") if isinstance(d.get("start"), str) else DEFAULT_START
         self.end = d.get("end") if isinstance(d.get("end"), str) else DEFAULT_END
         if self.end == _END_V20:
             self.end = DEFAULT_END
             self.save()
-        (self.start, a), (self.end, b) = without_programs(self.start), without_programs(self.end)
+        was = self.start, self.end
+        (self.start, a), (self.end, b) = without_commands(self.start), without_commands(self.end)
         if a + b:
-            log.info("%d routine lines that start programs are switched off", a + b)
+            log.info("%d routine lines that run commands are switched off", a + b)
+        if was != (self.start, self.end):
             self.save()
 
     def save(self):
@@ -150,12 +161,13 @@ class RoutineStore:
 class Runner:
     """Executes a routine on its own thread; `state` is polled by the UI."""
 
-    def __init__(self, engine, ytm=None, bot=None, goxlr=None, search=None):
+    def __init__(self, engine, ytm=None, bot=None, goxlr=None, search=None, programs=None):
         self.engine = engine
         self.ytm = ytm
         self.bot = bot
         self.goxlr = goxlr
         self.search = search              # ytsearch.Search
+        self.programs = programs          # programs.Programs: what `open "name"` may start
         self.opened_windows: list[int] = []   # browser HWNDs opened by `open <url>`
         self.state = {"running": False, "name": "", "steps": []}
         self.version = 0
@@ -378,7 +390,9 @@ class Runner:
     def _open(self, what: str) -> str:
         url = _address(what)
         if url is None:
-            raise RuntimeError("Hellrider opens web addresses only (https://…)")
+            if self.programs is None:
+                raise RuntimeError("Hellrider opens web addresses only (https://…)")
+            return self.programs.open(what)
         before = top_windows_of(BROWSER_EXES)
         browser = default_browser()
         if browser:

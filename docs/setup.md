@@ -200,7 +200,8 @@ action list is shown on the page; `bot join` switches the bot on if
 needed and joins you, `bot off` leaves and switches it off; `open` URLs
 go into one new browser window that `close urls` closes again; `close
 "obsidian"` closes a program's windows (and kills it after 8 s if it
-will not). It opens web addresses only and starts no programs. Every step reports ok/failed;
+will not). `open` starts a program only after you
+approved it once under *Programs* on that tab. Every step reports ok/failed;
 a failed step never stops the rest. The full language is in
 `user-guide.md` §8.
 

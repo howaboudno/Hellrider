@@ -67,6 +67,7 @@ app/
   ownlevel.py      how loud the user hears the music, wherever that is set
   appdevices.py    one app's own output / input (undocumented AudioPolicyConfig)
   dial.py          a knob's value while it is turned: every detent added to the last value asked for, writes coalesced; logs/dial.log
+  programs.py      the programs a routine may open, each approved in Windows' own file window
   routines.py      Start/End session routines: parser, runner, actions
   launcher.py      startup manager: GoXLR Utility service
   winutil.py       process/window helpers (psutil, user32), default browser
@@ -544,6 +545,11 @@ each step becomes `{line, status: running|ok|failed, detail}` in
 exceptions become `failed` with the message and the run continues; the
 end is logged as a session event.
 
+`programs.py` holds the programs `open "name"` may start. A path gets into its list
+only through Windows' file window, opened by Hellrider itself (`POST /api/programs` takes
+no body), so holding the key is not enough to approve one. `.exe` and `.lnk` on this PC's
+own drives, started without parameters. `data\programs.json` is in no backup.
+
 Actions are dispatched in `_do()` (see `user-guide.md` §8 for the
 language). Bot power goes through `_bot_power()` →
 `bot.configure({"enabled": …})` + `storage.write_settings` — the same
@@ -603,6 +609,7 @@ are used, and the UI warns once (D57).
 | `data\sounds.json` + `data\sounds\*.npy` + `data\sounds\orig\*` | soundboard metadata, processed clips, originals |
 | `data\scenes.json` | scenes |
 | `data\routines.json` | Start / End routine text |
+| `data\programs.json` | the programs a routine may open (not in backups) |
 | `data\mixer.json` | volume rules, the groups and the order of the rows |
 | `data\music_recent.json` | recently played |
 | `data\keys.json` | the three keys of `guard.py` (not in backups) |
@@ -644,7 +651,7 @@ touch `data\` or `logs\`, and provides `spawn_app()` — a real
 | `test_lite.py` | the Lite edition answers instead of crashing where a part is missing, still plays voices and sounds, and the full edition beside it is unchanged |
 | `test_deck_plugin.py` | the UlanziDeck plugin package holds together: manifest rules, every file it names, every action the main service handles |
 | `test_deck_live.py` | stands in for UlanziDeck — serves the plugin, opens it in a headless browser, speaks the deck's websocket protocol, and checks a press and a release against a real Hellrider |
-| `test_routines.py` | parsing, execution against the real engine |
+| `test_routines.py` | parsing, execution against the real engine; approved programs: everything that is not one refused, a backup brings none, and on Windows the real file window |
 | `test_settings.py` | defaults stay in step with each module's `DEFAULTS`, merge/recovery, mixer queue |
 | `test_guard.py` | nobody gets in without a key: every route by itself, wrong keys, tickets, foreign addresses and origins, sizes, headers, backup and restore, and `attack.html` in a real browser that holds the cookie |
 | `test_phones.py` | the phones' address attacked as somebody on the network would: a stolen QR code, wrong codes, every route unsigned and signed, changed and repeated requests, other hosts and origins, a blocked phone's live connection, and a phone in a real browser |

@@ -29,7 +29,7 @@ from .guard import Guard, Keys
 from .logging_setup import ring_log
 from .phones import Phones
 from .player import LEVEL
-from .routines import without_programs
+from .routines import without_commands
 from .updater import UpdateError
 from .ws import Hub
 
@@ -67,6 +67,7 @@ def create_app(engine, extras: dict) -> Guard:
     equalizer = extras.get("equalizer")
     routines = extras.get("routines")
     runner = extras.get("runner")
+    programs = extras.get("programs")
     launcher = extras.get("launcher")
     account = extras.get("account")
     updater = extras.get("updater")
@@ -771,6 +772,30 @@ def create_app(engine, extras: dict) -> Guard:
             return JSONResponse({"ok": False, "error": "a routine is already running"}, 409)
         return {"ok": True}
 
+    # the programs `open "name"` may start (programs.py)
+
+    @app.get("/api/programs")
+    def get_programs():
+        return {"programs": programs.snapshot() if programs else []}
+
+    @app.post("/api/programs")
+    async def post_programs():
+        """Opens Windows' file window on this PC and waits for the user: what they choose
+        there is approved. Nothing in the request can name a program."""
+        if not programs:
+            return JSONResponse({"ok": False, "error": "session routines are off"}, 503)
+        try:
+            row = await asyncio.to_thread(programs.approve)
+        except ValueError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 409)
+        return {"ok": True, "added": row["name"] if row else None, "programs": programs.snapshot()}
+
+    @app.delete("/api/programs/{pid}")
+    def delete_program(pid: str):
+        if not programs or not programs.remove(pid):
+            return JSONResponse({"ok": False, "error": "that program is not in the list any more"}, 404)
+        return {"ok": True, "programs": programs.snapshot()}
+
     # ------------------------------------------------------------ startup manager / GoXLR tab
 
     @app.get("/api/launcher")
@@ -1270,7 +1295,7 @@ def create_app(engine, extras: dict) -> Guard:
                     r = small["routines.json"] if isinstance(small["routines.json"], dict) else {}
                     for part in ("start", "end"):
                         if isinstance(r.get(part), str):
-                            r[part], k = without_programs(r[part])
+                            r[part], k = without_commands(r[part])
                             off += k
                     small["routines.json"] = r
                 for i, name in rows:

@@ -76,6 +76,7 @@
 
   const CONTENT = { presets: copy(R.presets.presets), groups: copy(R.presets.groups), sounds: copy(R.sounds.sounds), scenes: copy(R.scenes.scenes) };
   const routines = copy(R.routines);
+  let programs = [{ id: "g1", name: "Obsidian", path: "C:\\Program Files\\Obsidian\\Obsidian.exe", there: true }, { id: "g2", name: "Sample map tool", path: "C:\\Sample\\Map tool.lnk", there: false }];
   const events = [];
 
   const device = (id, kind, name, volume, more = {}) => ({ id, kind, name, channel: name.split(" (")[0], default: false, comms: false, volume, mute: false, ...more });
@@ -455,6 +456,9 @@
     ["POST /api/goxlr/do", b => { const f = GOXLR[b.do]; if (!f) { report.unknown.push("goxlr " + b.do); return sorry("unknown command"); } f(b); pushPanel(); return ok(); }],
 
     ["GET /api/routines", () => routines],
+    ["GET /api/programs", () => ({ programs })],
+    ["POST /api/programs", () => { const n = programs.length + 1; programs = [...programs, { id: "g" + Date.now(), name: `Sample program ${n}`, path: `C:\\Sample\\Program ${n}.exe`, there: true }]; return ok({ added: `Sample program ${n}`, programs }); }],
+    ["DELETE /api/programs/:id", id => { programs = programs.filter(p => p.id !== id); return ok({ programs }); }],
     ["PUT /api/routines", b => { Object.assign(routines, b); return ok(); }],
     ["POST /api/routines/run", b => {
       const lines = String(b.text ?? routines[b.name]).split("\n").map(x => x.trim()).filter(x => x && !x.startsWith("#")), r = S.routine = { running: true, name: b.name, steps: [] };

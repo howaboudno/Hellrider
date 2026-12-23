@@ -226,6 +226,9 @@ of its own.
 | `GET /api/routines` | — | `{start, end, actions: [[template, description]], state}` |
 | `PUT /api/routines` | `{start?, end?}` | save routine text |
 | `POST /api/routines/run` | `{name: start\|end, text?}` | run the saved routine, or `text` as an unsaved test run (409 while one runs) |
+| `GET /api/programs` | — | `{programs: [{id, name, path, there}]}`: what `open "name"` may start |
+| `POST /api/programs` | — | opens Windows' file window on the PC and answers when the user has chosen: `{ok, added, programs}`, `added` null when cancelled |
+| `DELETE /api/programs/{id}` | — | a routine can no longer open it |
 
 Progress is in `state.routine` (pushed over the socket).
 
@@ -321,7 +324,7 @@ the sounds folder. The bot token and the keys are not in it.
 `POST /api/restore` — multipart with the zip; `{ok, files, restarting}`
 (400 if it is not a Hellrider backup, or a damaged one: everything is checked
 before anything is replaced). This PC keeps its own bot token and program paths, and routine lines
-that start programs come in switched off (`switched_off` counts them).
+that run commands come in switched off (`switched_off` counts them).
 
 ## Triggers
 

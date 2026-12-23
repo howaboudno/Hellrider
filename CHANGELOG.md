@@ -3,6 +3,14 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.13.0 — 2026-12-23 — Routines open programs you approved
+
+- **`open "Obsidian"`** in a session routine starts a program again, once you approved it
+  under **Programs** on the Session tab. You choose it in Windows' own file window, and only
+  there: no text, backup, website or phone can add one. A program starts without parameters.
+- `open` lines that 4.4 switched off come back by themselves and work after the approval.
+  Commands (`run`) stay out.
+
 ## v4.12.1 — 2026-12-23 — The page follows the top bar
 
 - When the top bar grew by itself (a tab switched on, a font that came late), the page could

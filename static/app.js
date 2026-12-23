@@ -1863,11 +1863,11 @@ function settingsSystem(c, section) {
     const f = restoreIn.files[0]; if (!f) return;
     const fd = new FormData(); fd.append("file", f, f.name);
     const r = await fetch("/api/restore", { method: "POST", body: fd }).then(x => x.json()).catch(() => null);
-    if (r && r.ok) { toast(`Restored ${r.files} files — restarting the engine…`, "warning", 8000); if (r.switched_off) toast(`${r.switched_off} routine ${r.switched_off === 1 ? "line that starts a program was" : "lines that start programs were"} switched off: Hellrider starts no programs any more.`, "warning", 20000); } else toast((r && r.error) || "Restore failed", "error");
+    if (r && r.ok) { toast(`Restored ${r.files} files — restarting the engine…`, "warning", 8000); if (r.switched_off) toast(`${r.switched_off} routine ${r.switched_off === 1 ? "line that runs a command was" : "lines that run commands were"} switched off: Hellrider runs no commands.`, "warning", 20000); } else toast((r && r.error) || "Restore failed", "error");
     restoreIn.value = "";
   };
   bact.append(dl, rs, restoreIn); bsec.appendChild(bact);
-  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip, but not the bot token. Restoring replaces the current library. Routine lines in it that start programs come in switched off."));
+  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip, but not the bot token. Restoring replaces the current library. Approved programs are not in it: approve them again on another PC."));
 
   /* system */
   const ssec = section("System");
@@ -2351,8 +2351,24 @@ function renderRules() {
 
 /* ---- Session page */
 const rt = { loaded: false, actions: [] };
+function renderPrograms(list) {
+  const box = $("#rt-programs"); box.textContent = "";
+  if (!list.length) box.appendChild(el("p", "empty-note", "None yet. Approve one, and “Insert an action…” offers it for your routines."));
+  for (const p of list) {
+    const row = el("div", "mx-rule"), rm = el("button", "mini-pill", "Remove"); rm.setAttribute("aria-label", `Remove ${p.name}`);
+    rm.onclick = async () => { const r = await api("/api/programs/" + p.id, "DELETE"); if (r && r.ok) { toast(`Routines can no longer open ${p.name}`); loadSession(); } };
+    row.append(el("span", "pl-title", p.name), el("span", "pl-sub", p.there ? p.path : `not there any more: ${p.path}`), rm); box.appendChild(row);
+  }
+}
+async function approveProgram() {
+  const b = $("#rt-approve"); b.disabled = true; b.textContent = "Choose it in the Windows window…";
+  const r = await api("/api/programs", "POST"); b.disabled = false; b.textContent = "Approve a program…";
+  if (r && r.ok && r.added) { toast(`Routines can now open ${r.added}`); loadSession(); }
+}
 async function loadSession() {
-  const r = await api("/api/routines"); if (!r) return;
+  const [r, mine] = await Promise.all([api("/api/routines"), api("/api/programs")]); if (!r) return;
+  const programs = (mine && mine.programs) || [], opens = programs.map(p => `open "${p.name}"`);
+  renderPrograms(programs); $("#rt-approve").onclick = approveProgram;
   rt.actions = r.actions;
   if (!rt.loaded) { $("#rt-start").value = r.start; $("#rt-end").value = r.end; rt.loaded = true; }
   const acts = $("#rt-actions"); acts.textContent = "";
@@ -2360,7 +2376,7 @@ async function loadSession() {
   for (const which of ["start", "end"]) {
     const pick = $(`#rt-pick-${which}`); pick.textContent = "";
     const first = el("option", "", "Insert an action…"); first.value = ""; pick.appendChild(first);
-    for (const [code] of r.actions) { const o = el("option", "", code); o.value = code; pick.appendChild(o); }
+    for (const code of [...opens, ...r.actions.map(a => a[0]).filter(a => !a.startsWith("open \""))]) { const o = el("option", "", code); o.value = code; pick.appendChild(o); }
     pick.onchange = () => { if (!pick.value) return; const ta = $(`#rt-${which}`); const v = ta.value.replace(/\s*$/, ""); ta.value = (v ? v + "\n" : "") + pick.value + "\n"; pick.value = ""; ta.focus(); };
     $(`#rt-save-${which}`).onclick = async () => { await api("/api/routines", "PUT", { [which]: $(`#rt-${which}`).value }); toast(`${which === "start" ? "Start" : "End"} routine saved`); };
     $(`#rt-test-${which}`).onclick = () => runRoutine(which, $(`#rt-${which}`).value);

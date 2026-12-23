@@ -372,14 +372,24 @@ the saved routines (see `stream-deck.md`).
 | `morph on` / `morph off` | MORPH |
 | `goxlr profile "My profile"` | loads a GoXLR Utility profile (needs the Utility) |
 | `open https://…` | opens a URL. The **first** URL a routine opens gets a **new browser window**; later URLs land in it as tabs, so `close urls` closes exactly what the routine opened |
+| `open "Obsidian"` | opens a program you approved, by its name in the **Programs** list below the routines |
 | `close urls` | closes the browser window(s) this routine (or an earlier one this run) opened |
 | `close "obsidian"` | closes a program's windows politely; if it is still running after 8 s, kills it |
 | `wait 2` | seconds (at most 60) |
 | `say "Roll initiative"` | shows a toast on every screen |
 
-A routine cannot start programs, open files or run commands since v4.4. Such
-lines from an older version turn into comments that begin with
-`# no longer possible:`.
+**Programs** lists what `open "…"` may start. **Approve a program…** opens Windows'
+own file window at the Start menu's shortcuts; choose the program or its shortcut
+once, and *Insert an action…* offers it from then on. **Remove** takes it away again.
+The approval is made in that window only, so no text, backup, website or phone can
+add a program. Anything else after `open` fails with a reason in the log, and nothing
+can be added to the program's command line. If an update moves the program, approve it
+again. A program that is not in the Start menu's folder (some from the Microsoft Store)
+has no file to choose. Approvals are not in the backup.
+
+A routine cannot open files or run commands since v4.4. A `run` line from an older
+version turns into a comment that begins with `# no longer possible:`. The `open` lines
+that 4.4 to 4.12 switched off that way come back, and work once the program is approved.
 
 A `#` after `open` is part of the line (URLs have fragments); everywhere
 else it starts a comment.
