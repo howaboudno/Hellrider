@@ -10,45 +10,14 @@ const $$ = s => Array.from(document.querySelectorAll(s));
 const COLORS = ["azure", "teal", "indigo", "violet", "magenta",
                 "crimson", "ember", "amber", "moss", "steel"];
 
-/* One stroke style, 24px grid. Keys match app/engine/presets.py ICONS. */
-const ICONS = {
-  grin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M7 13c1.5 3 8.5 3 10 0 M9 13v2 M12 13.5v2.5 M15 13v2",
-  boulder: "M4 17l3-8 4-3 6 1 3 6-2 4H4z M9 14l3 3",
-  horns: "M5 4c0 5 3 8 7 9 4-1 7-4 7-9 M7 13l1 8h8l1-8",
-  flame: "M12 3c2 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 2 4 1-2 1-5 1-8z",
-  ghost: "M6 21V10a6 6 0 0 1 12 0v11l-2-2-2 2-2-2-2 2-2-2-2 2z M9 11h.01 M15 11h.01",
-  cog: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2",
-  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-  sprout: "M12 21v-8 M12 13c-4 0-7-3-7-7 4 0 7 3 7 7z M12 13c4 0 7-3 7-7-4 0-7 3-7 7z",
-  moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z",
-  radio: "M4 9h16v11H4z M4 9l12-5 M8 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M14 13h4 M14 16h4",
-  waves: "M3 8c3-3 6-3 9 0s6 3 9 0 M3 13c3-3 6-3 9 0s6 3 9 0 M3 18c3-3 6-3 9 0s6 3 9 0",
-  halo: "M6 4a6 2 0 1 0 12 0 6 2 0 0 0-12 0z M6 21c0-5 3-8 6-8s6 3 6 8 M12 8v5",
-  bug: "M12 7a4 4 0 0 1 4 4v4a4 4 0 0 1-8 0v-4a4 4 0 0 1 4-4z M9 4l3 3 3-3 M4 10l4 2 M20 10l-4 2 M4 18l4-2 M20 18l-4-2 M12 11v8",
-  sword: "M14 4l6 6-9 9-6-6z M5 13l-2 2 6 6 2-2 M3 21l3-3",
-  heart: "M12 21s-8-5-8-11a4 4 0 0 1 8-2 4 4 0 0 1 8 2c0 6-8 11-8 11z",
-  flask: "M9 3h6 M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3 M8 15h8",
-  pitchfork: "M12 21V9 M6 3v5a6 6 0 0 0 12 0V3 M12 3v6",
-  scroll: "M6 3h11a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3z M9 9h8 M9 13h8",
-  shield: "M12 3l8 3v6c0 5-3 8-8 9-5-1-8-4-8-9V6z",
-  coin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 10v4",
-  helmet: "M5 11a7 7 0 0 1 14 0v5H5z M5 16h14l-1 4H6z M12 4v7 M8 16v4 M16 16v4",
-  person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4 21c0-4 4-7 8-7s8 3 8 7",
-  mask: "M3 6c3-2 6-2 9 0 3-2 6-2 9 0v6c0 6-4 9-9 9s-9-3-9-9z M7 11c1-1 3-1 4 0 M13 11c1-1 3-1 4 0 M9 16c2 1 4 1 6 0",
-  crown: "M4 18h16 M4 18L3 8l5 4 4-6 4 6 5-4-1 10z",
-  bolt: "M13 2L4 14h7l-1 8 9-12h-7z",
-  wolf: "M5 5l3 5-3 8 7 3 7-3-3-8 3-5-5 3h-4z M10 13h.01 M14 13h.01 M12 16v2",
-  skull: "M12 3a8 8 0 0 0-8 8c0 3 2 5 3 6v4h10v-4c1-1 3-3 3-6a8 8 0 0 0-8-8z M9 11h.01 M15 11h.01 M10 17v4 M14 17v4",
-  cloud: "M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11 2 3 3 0 0 1 0 6z",
-  note: "M9 18a3 3 0 1 0 0 .02 M12 18V5l8-2v11 M20 14a3 3 0 1 0 0 .02",
-  play: "M8 5v14l11-7z",
-  mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z M7 11a5 5 0 0 0 10 0 M12 16v5 M9 21h6",
-  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 21h4",
-  door: "M5 21V3h11v18 M16 6l3 1v14l-3 1 M13 12h.01",
-  drop: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
-  wind: "M3 8h11a3 3 0 1 0-3-3 M3 12h16a3 3 0 1 1-3 3 M3 16h9a2 2 0 1 1-2 2",
-};
-const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name] || ICONS.mask}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/* What a voice, sound or scene can have (static/icons.js, app/engine/icons.py), from the set chosen in Settings > Theme. */
+let iconSet = "lucide";
+const icon = name => { const n = ICON_SETS.names[name] ? name : "mask"; return `<svg viewBox="0 0 24 24" aria-hidden="true" data-icon="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON_SETS[iconSet][n]}</svg>`; };
+function useIcons(set) {
+  if (!["lucide", "tabler"].includes(set) || set === iconSet) return;
+  iconSet = set; prefs.set("hr.icons", set);
+  for (const x of $$("svg[data-icon]")) x.innerHTML = ICON_SETS[set][x.dataset.icon];
+}
 
 const UI = {
   vol: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>`,
@@ -257,6 +226,7 @@ function onState(s) {
   const hadEdition = state.engine && state.engine.edition;
   state.engine = s;
   if (hadEdition !== s.edition) applyEdition();
+  deckLook(s.settings.deck);
   if (prevRecent !== null && prevRecent !== recentSet(s) && s.content_rev === state.contentRev) renderVoices();
   if (s.content_rev !== state.contentRev) { state.contentRev = s.content_rev; loadLists(); }
   updateTop();
@@ -946,9 +916,9 @@ function colorField(current, onPick) {
 }
 function iconField(current, onPick) {
   const grid = el("div", "icons");
-  for (const name of Object.keys(ICONS)) {
+  for (const name of Object.keys(ICON_SETS.names)) {
     const b = el("button", "icon-pick" + (name === current ? " on" : ""));
-    b.innerHTML = icon(name); b.title = name; b.setAttribute("aria-label", `Icon: ${name}`);
+    b.innerHTML = icon(name); b.title = ICON_SETS.names[name]; b.setAttribute("aria-label", `Icon: ${ICON_SETS.names[name]}`);
     b.onclick = () => { grid.querySelectorAll(".icon-pick").forEach(x => x.classList.remove("on")); b.classList.add("on"); onPick(name); };
     grid.appendChild(b);
   }
@@ -1490,7 +1460,7 @@ async function settingsDeck(section) {
   sec.classList.remove("hidden");
   const dk = d.discord, sameDk = !dk || dk.installed === dk.version, same = d.installed === d.version && sameDk;
   sec.appendChild(el("div", "set-note", !d.installed ? "UlanziDeck is on this PC, without Hellrider’s keys." : d.installed === d.version ? `Hellrider’s keys are on it (version ${d.installed}).` : `Hellrider’s keys on it are version ${d.installed}; this Hellrider brings ${d.version}. The keys you placed stay where they are.`));
-  if (!sameDk) sec.appendChild(el("div", "set-note", `The separate Discord keys on it are version ${dk.installed}; ${dk.version} encrypts your Discord sign-in. They are updated along with the others.`));
+  if (!sameDk) sec.appendChild(el("div", "set-note", `The separate Discord keys on it are version ${dk.installed}; ${dk.version} brings the new icons. They are updated along with the others.`));
   const go = el("button", "mini-pill" + (same ? "" : " primary"), !d.installed ? "Install the keys" : same ? "Install them again" : d.installed === d.version ? "Update the Discord keys" : `Update to ${d.version}`), acts = el("div", "ed-actions");
   go.onclick = async () => {
     go.disabled = true; go.textContent = "Drawing the keys…";
@@ -1679,6 +1649,7 @@ function settingsVoices(c, section) {
 /* The look: a style and a palette, each with a picture of itself. Applied on
    the spot, kept per device. */
 function settingsTheme(c, section) {
+  const palette = id => { prefs.set("hr.theme", id); if (!isPhone()) api("/api/settings", "PUT", { deck: { theme: id } }); };
   const chooser = (list, current, art, pick) => {
     const grid = el("div", "theme-grid"); grid.setAttribute("role", "radiogroup");
     for (const [id, name, note] of list) {
@@ -1700,16 +1671,23 @@ function settingsTheme(c, section) {
     return a;
   };
   const psec = section("Colours");
-  psec.appendChild(chooser(THEMES.slice(0, 5), themeNow().theme, swatches, id => prefs.set("hr.theme", id)));
+  psec.appendChild(chooser(THEMES.slice(0, 5), themeNow().theme, swatches, palette));
   const old = section("Earlier colours");
-  old.appendChild(chooser(THEMES.slice(5), themeNow().theme, swatches, id => prefs.set("hr.theme", id)));
+  old.appendChild(chooser(THEMES.slice(5), themeNow().theme, swatches, palette));
   /* two grids, one choice */
   const grids = [psec, old].map(x => x.querySelector(".theme-grid"));
   for (const g of grids) g.addEventListener("click", () => { for (const x of document.querySelectorAll("#settings-body [data-pick]")) if (PALETTES[x.dataset.pick]) x.setAttribute("aria-checked", String(x.dataset.pick === themeNow().theme)); });
+  const osec = section("Icons");
+  osec.appendChild(chooser([["lucide", "Lucide", "round and light"], ["tabler", "Tabler", "a little squarer"]], iconSet, set => {
+    const a = el("div", "theme-icons");
+    a.innerHTML = ["flame", "ghost", "wolf", "storm", "beer", "swords"].map(n => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON_SETS[set][n]}</svg>`).join("");
+    return a;
+  }, set => { useIcons(set); api("/api/settings", "PUT", { deck: { icons: set } }); }));
+  osec.appendChild(el("div", "set-note", isLite() ? "For your voices, sounds and scenes, and for the keys of an Ulanzi deck." : "For your voices, sounds and scenes, and for the keys of an Ulanzi deck. The deck’s colours are those of the theme you last chose on this PC."));
   if (!isLite()) { const vsec = section("Tabs"); vsec.append(...appSwitches()); vsec.appendChild(el("div", "set-note", isPhone() ? "The player is always shown. The rest is up to you." : "Music, Mixer and GoXLR are always shown. These two are for game night.")); }
   const tsec = section("Text size");
   tsec.appendChild(radioRow([["", "Normal"], ["large", "Large"], ["larger", "Larger"]], prefs.get("hr.text", ""), v => { prefs.set("hr.text", v); applyTextSize(); syncTopbarHeight(); renderSettings(); }));
-  tsec.appendChild(el("div", "set-note", "All of this is for this window only: Hellrider’s own window and a browser each keep their own."));
+  tsec.appendChild(el("div", "set-note", "The style, colours, tabs and text size are for this window only: Hellrider’s own window and a browser each keep their own."));
 }
 
 function settingsControls(c, section) {
@@ -2390,6 +2368,14 @@ function themeNow() {
   const theme = prefs.get("hr.theme", ""), style = prefs.get("hr.style", "");
   return { theme: PALETTES[theme] ? theme : "styx", style: STYLES.some(s => s[0] === style) ? style : "clay" };
 }
+/* The deck's keys follow the icons and the theme of this PC (app/deckplugin.py). A theme
+   chosen before the deck could is told once, by Hellrider's own window. */
+let toldTheme = false;
+function deckLook(deck) {
+  if (!deck) return;
+  useIcons(deck.icons);
+  if (!deck.theme && !toldTheme && window.chrome?.webview) { toldTheme = true; api("/api/settings", "PUT", { deck: { theme: themeNow().theme } }); }
+}
 function applyTheme() {
   const root = document.documentElement, now = themeNow();
   root.dataset.theme = now.theme; root.dataset.style = now.style;
@@ -2431,6 +2417,7 @@ function initKeys() {
 /* ---------------------------------------------------------------- boot */
 
 function init() {
+  useIcons(prefs.get("hr.icons", ""));
   if (location.search) history.replaceState(null, "", location.pathname);
   applyTextSize();
   $$(".seg").forEach(b => b.onclick = () => setTab(b.dataset.tab));

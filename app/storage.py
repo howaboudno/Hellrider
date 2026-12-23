@@ -84,6 +84,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "goxlr_path": None,
     },
     "hotkeys": {"enabled": False, "bindings": []},  # D54: off by default
+    "deck": {"icons": "lucide", "theme": None},     # the icons, and the deck's colours (deckplugin.py)
     "autostart": False,
     "notify_corrections": True, # toast on clock-correction storms (Settings → System)
     "port": 8787,

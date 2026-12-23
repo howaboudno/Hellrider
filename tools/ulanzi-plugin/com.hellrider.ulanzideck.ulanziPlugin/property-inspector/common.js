@@ -5,11 +5,6 @@
  * and this fills that dropdown from the running Hellrider so you choose a
  * voice by name instead of typing an id. The listing endpoints answer with
  * Access-Control-Allow-Origin, which is what lets this page read them.
- *
- * Every page also carries the "Key style" picker: plain icons or the D&D
- * set, for the whole deck at once. It is not a form field of the key - the
- * choice goes to UlanziDeck's global settings, and onto this key with a
- * time stamp, and the main service draws every key in the newest one.
  */
 
 let FORM = null;
@@ -88,72 +83,9 @@ async function fillTargets() {
 }
 
 function save() {
-  const keep = { theme: SETTINGS.theme, themeAt: SETTINGS.themeAt };   // not form fields
   SETTINGS = Utils.getFormValue(FORM);
-  if (keep.theme) { SETTINGS.theme = keep.theme; SETTINGS.themeAt = keep.themeAt; }
   $UD.sendParamFromPlugin(SETTINGS);
 }
-
-/* ---- the look of the keys (all of them) ------------------------------ */
-
-const LOOKS = [["generic", "Plain icons"], ["dnd", "D&D"]];
-let GLOBAL_LOOK = null;
-
-function lookNow() {
-  const mine = SETTINGS.theme ? { theme: SETTINGS.theme, at: Number(SETTINGS.themeAt) || 0 } : null;
-  const best = GLOBAL_LOOK && (!mine || GLOBAL_LOOK.at >= mine.at) ? GLOBAL_LOOK : mine;
-  if (best) return best.theme;
-  return typeof THEME_DEFAULT === "string" ? THEME_DEFAULT : "generic";
-}
-
-function addLookPicker() {
-  if (document.querySelector("#hr-theme")) return;
-  const item = document.createElement("div");
-  item.className = "uspi-item";
-  const label = document.createElement("div");
-  label.className = "uspi-item-label";
-  label.textContent = "Key style";
-  const sel = document.createElement("select");
-  sel.className = "uspi-item-value select";
-  sel.id = "hr-theme";                       // no name: not one of this key's fields
-  LOOKS.forEach(([v, text]) => {
-    const o = document.createElement("option");
-    o.value = v;
-    o.textContent = text;
-    sel.appendChild(o);
-  });
-  item.appendChild(label);
-  item.appendChild(sel);
-  const note = document.createElement("div");
-  note.className = "hr-note";
-  note.textContent = "Changes every Hellrider key on the deck, not just this one.";
-  const wrapper = document.querySelector(".uspi-wrapper");
-  wrapper.appendChild(item);
-  wrapper.appendChild(note);
-  sel.addEventListener("change", ev => {
-    ev.stopPropagation();
-    const at = Date.now();
-    SETTINGS.theme = sel.value;
-    SETTINGS.themeAt = at;
-    GLOBAL_LOOK = { theme: sel.value, at: at };
-    try { $UD.setGlobalSettings({ theme: sel.value, themeAt: at }); } catch (e) { /* older app */ }
-    save();
-  });
-  showLook();
-}
-
-function showLook() {
-  const sel = document.querySelector("#hr-theme");
-  if (sel) sel.value = lookNow();
-}
-
-/* the installer's choice of default look lives with the main service */
-(function loadDefaultLook() {
-  const tag = document.createElement("script");
-  tag.src = "../../plugin/themes.js";
-  tag.onload = showLook;
-  document.head.appendChild(tag);
-})();
 
 $UD.connect();
 
@@ -165,15 +97,7 @@ $UD.onConnected(() => {
     save();
     if (hrBase() !== before) fillTargets();
   }, 250));
-  addLookPicker();
   applyToForm();
-  try { $UD.getGlobalSettings(); } catch (e) { /* older app */ }
-});
-
-$UD.onDidReceiveGlobalSettings(jsn => {
-  const g = (jsn && (jsn.settings || jsn.param)) || {};
-  if (g.theme) GLOBAL_LOOK = { theme: g.theme, at: Number(g.themeAt) || 0 };
-  showLook();
 });
 
 /* the saved settings can arrive before or after the socket is up, so both
@@ -188,7 +112,6 @@ function applyToForm() {
   if (!SETTINGS.port) SETTINGS.port = "8787";
   if (!FORM) return;
   Utils.setFormValue(SETTINGS, FORM);
-  showLook();
   fillTargets();
 }
 

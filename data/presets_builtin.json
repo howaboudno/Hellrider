@@ -299,7 +299,7 @@
           }
         }
       ],
-      "icon": "eye"
+      "icon": "brain"
     },
     {
       "id": "child",
@@ -328,7 +328,7 @@
           }
         }
       ],
-      "icon": "sprout"
+      "icon": "child"
     },
     {
       "id": "crone",
@@ -367,7 +367,7 @@
           }
         }
       ],
-      "icon": "moon"
+      "icon": "broom"
     },
     {
       "id": "radio",
@@ -468,7 +468,7 @@
           }
         }
       ],
-      "icon": "halo"
+      "icon": "wings"
     },
     {
       "id": "swarm",
@@ -697,7 +697,7 @@
           }
         }
       ],
-      "icon": "scroll"
+      "icon": "bone"
     },
     {
       "id": "warmachine",
@@ -735,7 +735,7 @@
           }
         }
       ],
-      "icon": "shield"
+      "icon": "headset"
     },
     {
       "id": "soulcoin",
@@ -816,7 +816,7 @@
           }
         }
       ],
-      "icon": "helmet"
+      "icon": "knight"
     },
     {
       "id": "mortal",

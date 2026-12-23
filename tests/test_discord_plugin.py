@@ -97,7 +97,7 @@ def test_it_carries_no_dependencies():
         src = (PLUGIN / "plugin" / mod).read_text(encoding="utf-8")
         for line in re.findall(r'^\s*import .*from "([^"]+)";', src, re.M):
             assert line.startswith("./") or line in (
-                "crypto", "events", "fs", "https", "net", "os", "path"), f"{mod}: {line}"
+                "crypto", "events", "fs", "https", "net", "os", "path", "url"), f"{mod}: {line}"
 
 
 def test_the_settings_pages_use_the_sdk_and_the_shared_script():

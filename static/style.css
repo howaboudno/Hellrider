@@ -877,7 +877,8 @@ h2, .pill-title, .item-name, .mini-pill, .apptab, .set-tab, .seg, .radio-pill, .
 
 /* ---- favourites: the stronger pastel */
 .item-row.vivid:not(.active, .playing) { background: var(--fav); }
-.item-row.vivid:not(.active, .playing) .item-cap > svg { background: var(--cap-fav); }
+.theme-icons { display: grid; grid-template-columns: repeat(3, 28px); justify-content: center; align-content: center; gap: 10px 16px; padding: 6px 0; color: var(--on-ctl); }
+.theme-icons svg { width: 28px; height: 28px; }
 
 /* ---- chosen: pale, with a bar */
 :is(.apptab.on, .set-tab.on, .radio-pill.on, .seg.seg-on, .mini-pill.on, .gx-route.on, .icon-pick.on, .mx-chip.on, .who-pill.on) {

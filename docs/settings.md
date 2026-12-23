@@ -108,6 +108,7 @@ next start.
 |---|---|---|
 | `hotkeys.enabled` | `false` | hotkeys that work while another window has the keyboard |
 | `hotkeys.bindings` | `[]` | `[{"combo": "<ctrl>+<alt>+1", "action": "preset:goblin"}]`; actions: the list on top of `app/hotkeys.py` |
+| `deck.icons`, `deck.theme` | `lucide`, `null` | the icons (`lucide` or `tabler`) of the voices, sounds and deck keys, and the theme the deck has its colours from |
 | `autostart` | `false` | a logon task named Hellrider (or, where Windows refuses one, a shortcut in the Startup folder) that runs `tools\boot.pyw` through windowless Python: no console at boot |
 | `notify_corrections` | `true` | toast on a clock-correction storm (> 30/min, at most every 10 min) |
 | `port` | `8787` | HTTP port; `--port` overrides without persisting. |

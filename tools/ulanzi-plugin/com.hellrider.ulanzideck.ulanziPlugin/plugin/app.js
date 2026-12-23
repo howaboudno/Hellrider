@@ -15,10 +15,8 @@
  * voice anyway, so you are never stuck in it), and a deck that reports only
  * clicks (the key degrades to a toggle instead of doing nothing).
  *
- * The keys come in two looks, plain icons and a D&D set (see "the look"
- * below). The manifest's images are whichever the installer was told to
- * draw; the other set rides along in themes.js and is pushed onto the keys
- * as pictures when you pick it on any key's settings page.
+ * The keys take the icons and the colours chosen in Hellrider (see "the
+ * look" below).
  */
 
 const PLUGIN_UUID = "com.hellrider.ulanzideck.desk";
@@ -112,7 +110,7 @@ async function open(l) {
   ws.onmessage = ev => {
     let m;
     try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.t === "state") l.state = m.data;
+    if (m.t === "state") { l.state = m.data; wearWhatHellriderSays(l.state); }
     else if (m.t === "music") l.music = m.data;
     else return;
     drawAll(l);
@@ -228,7 +226,7 @@ function draw(context) {
   if (k.uuid === A.nowplaying) return paint(context);
   if (k.uuid === A.nowdial) return feedback(context);
   const shown = look(context);
-  const mark = shown[0] + "|" + shown[1] + "|" + theme() + (k.uuid === A.music ? pick(k.settings || {}, "music") : "");
+  const mark = shown[0] + "|" + shown[1] + "|" + LOOK + (k.uuid === A.music ? pick(k.settings || {}, "music") : "");
   if (k.drawn === mark) return;        // the deck redraws the key itself, so only on a change
   k.drawn = mark;
   setIcon(context, shown[0], shown[1]);
@@ -236,66 +234,61 @@ function draw(context) {
 
 /* ---- the look -------------------------------------------------------- */
 /*
- * Two sets of key images: "generic" (a plain icon for what the key does)
- * and "dnd" (the same icons in gold on dark leather, the session key a
- * d20). The installer draws one of them as the manifest's images - that is
- * THEME_BASE - and writes the other into themes.js as data: URLs. Picking
- * the other look pushes those pictures onto the keys (setBaseDataIcon);
- * picking the base look goes back to the manifest's own (setStateIcon).
- *
- * Where the choice lives: in UlanziDeck's global settings for this plugin,
- * and, in case that UlanziDeck does not keep those, also on the key it was
- * picked on, stamped with the time. The newest stamp wins, so the deck
- * comes back in the look you picked last even after a restart.
+ * A look is a set of icons in the colours of one of Hellrider's themes, such
+ * as "lucide-styx" (tools/deck_icons.py). Hellrider says which one it is; its
+ * pictures are read from assets/looks when they are needed. The manifest's own
+ * images are the first look. The last one is remembered, so the keys look
+ * right before Hellrider runs.
  */
 
-const THEME_BASE = typeof THEME_DEFAULT === "string" ? THEME_DEFAULT : "generic";
-const PICS = typeof THEME_ICONS === "object" ? THEME_ICONS : {};
-let GLOBAL_LOOK = null;               // { theme, at } from the global settings
-let LOOK = null;                      // the look the keys were last drawn in
-let askedGlobal = false;
+const FIRST_LOOK = "lucide-styx";
+const LOOK_NAME = /^[a-z]+-[a-z]+$/;
+const PLAIN = { back: "#1a1e24", track: "#2b313b", dim: "#8f9296", soft: "#b8babd", text: "#f3f4f6", play: "#22c98b", warn: "#f59e0b" };
+let LOOK = FIRST_LOOK;                // what is on the keys
+let WANTED = "";                      // what is being loaded
+window.HELLRIDER_LOOKS = window.HELLRIDER_LOOKS || {};
 
-function validTheme(t) {
-  return t === THEME_BASE || !!PICS[t];
+function wear(name) {
+  if (!LOOK_NAME.test(name) || name === WANTED) return;
+  WANTED = name;
+  const use = () => {
+    if (WANTED !== name || !window.HELLRIDER_LOOKS[name]) return;
+    LOOK = name;
+    try { localStorage.setItem("hellrider.look", name); } catch (e) { /* not kept, then */ }
+    Object.keys(KEYS).forEach(c => { KEYS[c].drawn = null; draw(c); });
+  };
+  if (window.HELLRIDER_LOOKS[name]) return use();
+  const tag = document.createElement("script");
+  tag.src = "../assets/looks/" + name + ".js";
+  tag.onload = () => { tag.remove(); use(); };
+  tag.onerror = () => { tag.remove(); if (WANTED === name) WANTED = ""; };
+  document.head.appendChild(tag);
 }
 
-function theme() {
-  let best = GLOBAL_LOOK && validTheme(GLOBAL_LOOK.theme) ? GLOBAL_LOOK : null;
-  Object.keys(KEYS).forEach(c => {
-    const s = KEYS[c].settings || {};
-    const at = Number(s.themeAt) || 0;
-    if (validTheme(s.theme) && at > (best ? best.at : -1)) best = { theme: s.theme, at: at };
-  });
-  return best ? best.theme : THEME_BASE;
+function wearWhatHellriderSays(state) {
+  const deck = state && state.settings && state.settings.deck;
+  if (deck) wear((deck.icons || "lucide") + "-" + (deck.theme || "styx"));
 }
 
-/* After anything that may have moved the choice: redraw every key if it did. */
-function relook() {
-  const t = theme();
-  if (t === LOOK) return;
-  LOOK = t;
-  Object.keys(KEYS).forEach(c => { KEYS[c].drawn = null; draw(c); });
+function ink() {
+  return (window.HELLRIDER_LOOKS[LOOK] || {}).colours || PLAIN;
 }
 
 /* A Music key has a picture for each thing it can do; the manifest only
- * knows the first one, so the others are always pushed as pictures. */
-const EXTRA = typeof EXTRA_ICONS === "object" ? EXTRA_ICONS : {};
-
+ * knows the first one, so the others always go on as pictures. */
 function setIcon(context, state, text) {
   const k = KEYS[context];
-  const t = theme();
-  let tail = k ? String(k.uuid).slice(PLUGIN_UUID.length + 1) : "";
-  let set = t !== THEME_BASE ? PICS[t] : null;
-  if (k && k.uuid === A.music && pick(k.settings || {}, "music") !== "toggle") {
-    const own = "music_" + pick(k.settings || {}, "music");
-    if ((set || EXTRA)[own]) { tail = own; set = set || EXTRA; }
-  }
-  const pic = set && (set[state ? tail + "_live" : tail] || set[tail]);
+  let name = k ? String(k.uuid).slice(PLUGIN_UUID.length + 1) : "";
+  if (k && k.uuid === A.music && pick(k.settings || {}, "music") !== "toggle") name = "music_" + pick(k.settings || {}, "music");
+  const pics = (window.HELLRIDER_LOOKS[LOOK] || {}).pictures || {};
+  const pic = (LOOK !== FIRST_LOOK || name.indexOf("music_") === 0) && (pics[state ? name + "_live" : name] || pics[name]);
   try {
     if (pic) $UD.setBaseDataIcon(context, pic, text);
     else $UD.setStateIcon(context, state, text);
   } catch (e) { /* older app */ }
 }
+
+wear((() => { try { return localStorage.getItem("hellrider.look"); } catch (e) { return ""; } })() || FIRST_LOOK);
 
 /* ---- the wide key: what is playing, and what is next ----------------- */
 /*
@@ -391,11 +384,12 @@ function paint(context) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#141110";
+  const tone = ink();
+  ctx.fillStyle = tone.back;
   ctx.fillRect(0, 0, w, h);
 
   if (!mu || wrong) {
-    ctx.fillStyle = wrong && mu.connected ? "#e0963a" : "#6c6660";
+    ctx.fillStyle = wrong && mu.connected ? tone.warn : tone.dim;
     ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     const lines = wrap(ctx, mu ? wrong.line : "Hellrider is not running", w - 2 * pad, 4);
@@ -422,29 +416,29 @@ function paint(context) {
 
   ctx.textAlign = "left";
   if (!track) {
-    ctx.fillStyle = "#6c6660";
+    ctx.fillStyle = tone.dim;
     ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
     ctx.fillText("Nothing playing", x, h / 2);
     return push(context, c);
   }
 
-  ctx.fillStyle = player.playing ? "#f2eeea" : "#9a948e";
+  ctx.fillStyle = player.playing ? tone.text : tone.soft;
   ctx.font = "700 23px 'Segoe UI', system-ui, sans-serif";
   const title = wrap(ctx, track.title, room, 2);
   let y = title.length > 1 ? 40 : 50;
   title.forEach(line => { ctx.fillText(line, x, y); y += 27; });
 
-  ctx.fillStyle = "#9a948e";
+  ctx.fillStyle = tone.soft;
   ctx.font = "400 18px 'Segoe UI', system-ui, sans-serif";
   ctx.fillText(fit(ctx, track.artist || "", room), x, y + 2);
 
   if (next) {
-    ctx.fillStyle = "#6c6660";
+    ctx.fillStyle = tone.dim;
     ctx.font = "400 16px 'Segoe UI', system-ui, sans-serif";
     ctx.fillText(fit(ctx, "next  " + (next.title || ""), room), x, 142);
   }
   if (!player.playing) {
-    ctx.fillStyle = "#6c6660";
+    ctx.fillStyle = tone.dim;
     ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "right";
     ctx.fillText("PAUSED", right, 142);
@@ -452,9 +446,9 @@ function paint(context) {
   }
 
   const by = h - 24;
-  ctx.fillStyle = "#2a2422";
+  ctx.fillStyle = tone.track;
   ctx.fillRect(x, by, room, 6);
-  ctx.fillStyle = player.playing ? "#ec621c" : "#6c6660";
+  ctx.fillStyle = player.playing ? tone.play : tone.dim;
   ctx.fillRect(x, by, room * (total ? Math.min(1, (player.progress || 0) / total) : 0), 6);
   push(context, c);
 }
@@ -520,7 +514,8 @@ function slotArt(context, track, player, total) {
   const c = document.createElement("canvas");
   c.width = c.height = n;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#141110";
+  const tone = ink();
+  ctx.fillStyle = tone.back;
   ctx.fillRect(0, 0, n, n);
 
   const art = cover(context, track);
@@ -529,10 +524,10 @@ function slotArt(context, track, player, total) {
     square(ctx, art, 0, 0, n);
     ctx.globalAlpha = 1;
   } else {
-    ctx.strokeStyle = "#2a2422";
+    ctx.strokeStyle = tone.track;
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, n - 6, n - 6);
-    ctx.fillStyle = !track ? "#3a3330" : player.playing ? "#ec621c" : "#7a4a28";
+    ctx.fillStyle = !track ? tone.track : player.playing ? tone.play : tone.dim;
     ctx.font = "120px 'Segoe UI Symbol', 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -544,17 +539,19 @@ function slotArt(context, track, player, total) {
   // the two bars only make sense over a cover; without one the note is
   // already dim, and both together is a muddle
   if (!player.playing && track && art) {
-    ctx.fillStyle = "rgba(20,17,16,0.55)";
+    ctx.fillStyle = tone.back;
+    ctx.globalAlpha = 0.55;
     ctx.fillRect(0, 0, n, n);
-    ctx.fillStyle = "#f2eeea";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = tone.text;
     ctx.fillRect(n / 2 - 26, n / 2 - 30, 18, 60);
     ctx.fillRect(n / 2 + 8, n / 2 - 30, 18, 60);
   }
 
   const bh = 12;
-  ctx.fillStyle = "rgba(12,10,9,0.75)";
+  ctx.fillStyle = tone.track;
   ctx.fillRect(0, n - bh, n, bh);
-  ctx.fillStyle = player.playing ? "#ec621c" : "#6c6660";
+  ctx.fillStyle = player.playing ? tone.play : tone.dim;
   ctx.fillRect(0, n - bh, n * (total ? Math.min(1, (player.progress || 0) / total) : 0), bh);
   return c.toDataURL("image/png");
 }
@@ -802,10 +799,6 @@ function remember(jsn) {
   if (!k) k = KEYS[context] = { uuid: jsn.uuid, settings: {}, base: "", held: false, timer: 0, drawn: null };
   if (jsn.param) k.settings = jsn.param;
   rebase(context);
-  if (!askedGlobal) {                 // the main service may only ask once it knows a key
-    askedGlobal = true;
-    try { $UD.getGlobalSettings(context); } catch (e) { /* older app */ }
-  }
   return k;
 }
 
@@ -813,16 +806,10 @@ function resettle(jsn) {
   const k = remember(jsn);
   k.drawn = null;                     // settings changed: whatever is on the key is stale
   draw(jsn.context);
-  relook();
 }
 
-$UD.onAdd(jsn => { remember(jsn); draw(jsn.context); relook(); });
+$UD.onAdd(jsn => { remember(jsn); draw(jsn.context); });
 
-$UD.onDidReceiveGlobalSettings(jsn => {
-  const g = (jsn && (jsn.settings || jsn.param)) || {};
-  if (validTheme(g.theme)) GLOBAL_LOOK = { theme: g.theme, at: Number(g.themeAt) || 0 };
-  relook();
-});
 $UD.onParamFromApp(resettle);
 $UD.onParamFromPlugin(resettle);
 $UD.onSetActive(jsn => { if (KEYS[jsn.context]) resettle(jsn); });

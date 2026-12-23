@@ -9,7 +9,8 @@ import time
 import unicodedata
 
 from .. import paths, storage
-from .presets import COLORS, ICONS, MAX_FADE_MS
+from .icons import ICONS, guess
+from .presets import COLORS, MAX_FADE_MS
 
 DEFAULT_COLOR = "magenta"
 DEFAULT_ICON = "bolt"
@@ -24,7 +25,10 @@ def _slug(name: str) -> str:
 class SceneStore:
     def __init__(self):
         data = storage.load_json(paths.SCENES_JSON, {"scenes": []})
-        self.scenes: list[dict] = [self._clean(s) for s in data.get("scenes", [])]
+        rows = data.get("scenes", [])
+        if "icons" not in data:                  # before 4.11 a scene nobody chose an icon for had the default
+            rows = [{**s, "icon": None} if s.get("icon") == DEFAULT_ICON else s for s in rows]
+        self.scenes: list[dict] = [self._clean(s) for s in rows]
 
     def _clean(self, s: dict) -> dict:
         fade = s.get("fade_ms")
@@ -32,7 +36,7 @@ class SceneStore:
             "id": s["id"],
             "name": (s.get("name") or "Scene").strip()[:40],
             "color": s.get("color") if s.get("color") in COLORS else DEFAULT_COLOR,
-            "icon": s.get("icon") if s.get("icon") in ICONS else DEFAULT_ICON,
+            "icon": s.get("icon") if s.get("icon") in ICONS else guess(s.get("name"), DEFAULT_ICON),
             "preset": s.get("preset") or None,
             "sounds": [x for x in (s.get("sounds") or []) if isinstance(x, str)][:8],
             "fade_ms": None if fade is None else int(max(0, min(MAX_FADE_MS, int(fade)))),
@@ -41,7 +45,7 @@ class SceneStore:
         }
 
     def save(self) -> None:
-        storage.atomic_write_json(paths.SCENES_JSON, {"scenes": self.scenes})
+        storage.atomic_write_json(paths.SCENES_JSON, {"icons": 2, "scenes": self.scenes})
 
     def get(self, sid: str) -> dict | None:
         return next((s for s in self.scenes if s["id"] == sid), None)

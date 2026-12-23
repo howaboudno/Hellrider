@@ -277,9 +277,26 @@ def test_theme_tab_changes_the_look_and_remembers_it(app_url, cdp):
     })""")
     assert out["start"] == ["clay", "styx"] == out["fallback"]
     assert out["picks"] == ["clay", "neu", "glass", "liquid", "styx", "engine", "ichor", "adamantine", "elturel",
-                            "midnight", "avernus", "graphite"]
+                            "midnight", "avernus", "graphite", "lucide", "tabler"]
     assert out["chosen"] == ["glass", "elturel"] and out["light"] == "rgb(17, 24, 39)"
-    assert out["checked"] == ["glass", "midnight"] and out["kept"] == ["glass", "midnight"]
+    assert out["checked"] == ["glass", "midnight", "lucide"] and out["kept"] == ["glass", "midnight"]
+
+
+def test_the_icon_set_changes_every_icon_at_once(app_url, cdp):
+    out = cdp.run(app_url + "/", PAGE_READY + """.then(async () => {
+      setAppTab('hellrider');
+      const goblin = await until(() => document.querySelector('#voice-list svg[data-icon=grin]')), was = goblin.innerHTML;
+      document.querySelector('#gear').click();
+      (await until(() => document.querySelector('[data-pick=tabler]'))).click();
+      const saved = await until(() => state.engine.settings.deck.icons === 'tabler'), now = goblin.innerHTML;
+      document.querySelector('[data-pick=avernus]').click();
+      const theme = await until(() => state.engine.settings.deck.theme === 'avernus');
+      document.querySelector('[data-pick=lucide]').click(); document.querySelector('[data-pick=styx]').click();
+      const back = await until(() => state.engine.settings.deck.icons === 'lucide');
+      localStorage.removeItem('hr.theme'); closeSheets();
+      return { changed: was !== now, saved: !!saved, theme: !!theme, back: !!back && goblin.innerHTML === was };
+    })""")
+    assert all(out.values()), out
 
 
 def test_scene_create_trigger_delete(app_url, cdp):
@@ -521,10 +538,10 @@ def test_followed_playlists_on_the_music_tab(app_url, cdp):
     assert out["heads"][:2] == ["Your playlists", "Followed playlists"] and out["cards"] == ["Own", "Theirs"]
     assert out["pasted"] == "one two "
     assert out["signIn"] and not out["signInAfter"]
-    assert out["saved"] == ["Play", "Play next", "Add to queue"]      # the library's own: unfollowed in YouTube Music
+    assert out["saved"] == ["Play", "Play next", "Add to queue", "Keep on top"]      # the library's own: unfollowed in YouTube Music
     assert out["playing"] == ["Add the playlist that is playing"]
     base = ["Play", "Play next", "Add to queue"]
-    assert out["own"] == base and out["theirs"] == [*base, "Remove from Hellrider"]
+    assert out["own"] == [*base, "Keep on top"] and out["theirs"] == [*base, "Remove from Hellrider", "Keep on top"]
     assert out["found"] == [*base, "Add to followed playlists"]
     assert out["addTo"] == ["Own"]                 # nobody can add songs to somebody else's
 

@@ -185,14 +185,12 @@ The plugin's source is `tools/ulanzi-plugin/` — `--link` instead of a copy
 if you want to edit it in place. `libs/` there is Ulanzi's own SDK
 (Apache 2.0); the key images are drawn by the installer, like the tray icon.
 
-**Two looks for the keys.** *Plain icons* (the default): a simple icon for
-what each key does, in the key's colour on charcoal, filled when lit. *D&D*:
-the same icons in gold on dark leather in a gilt frame, the Session key a
-d20, lit keys glowing red. Switch on any Hellrider key's settings page,
-**Key style** at the bottom; it changes every Hellrider key at once and
-sticks across restarts. To start in the D&D look instead (and for the
-Discord plugin's keys, which have no switch), install with
-`tools\install_ulanzi_plugin.py --theme dnd`.
+**The look of the keys** is chosen in Hellrider, Settings > Theme: the icons of
+Lucide or of Tabler (**Icons**), in the colours of the theme you last chose on
+this PC. Every key on the deck changes at once, the display above a dial and
+the separate Discord keys too. A key that is off draws its icon in its colour;
+one that is on is filled with it, and mute, deafen, camera and play change
+their icon as well.
 
 ## Your own Discord: a separate, standalone plugin
 

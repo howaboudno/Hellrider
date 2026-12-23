@@ -452,6 +452,7 @@ def main():
         print(f"{APP_NAME} is running. Open it here: {way_in()}")
     if paths.is_real():
         deckplugin.give_key(keys["deck"], port)
+        deckplugin.give_look(settings.get("deck"))
         oldgoogle.later(paths.DATA, revoke=not is_test_version())
     (paths.DATA / "qr.png").unlink(missing_ok=True)      # the phone's address, up to 4.2
 

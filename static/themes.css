@@ -103,7 +103,7 @@ html[data-theme="graphite"] {
   --selbg: var(--sel); --on-sel: var(--ink); --bar-sel: var(--c1);
   --card:  color-mix(in oklab, oklch(from var(--c1) var(--card-l) calc(c * .42 * var(--k)) h) var(--card-mix), var(--surf));
   --card2: color-mix(in oklab, oklch(from var(--c1) var(--card2-l) calc(c * .42 * var(--k)) h) var(--card-mix), var(--surf2));
-  --cap: rgb(255 255 255 / .34); --cap-fav: rgb(255 255 255 / .55); --cap-live: var(--sel); --cap-ink: var(--ink);
+  --cap: rgb(255 255 255 / .34); --cap-live: var(--sel); --cap-ink: var(--ink);
   --field: oklch(from var(--c2) .88 calc(c * .18 * var(--k)) h); --on-field: var(--ink); --field-dim: oklch(from var(--c1) .38 calc(c * .4) h);
   --thumb: radial-gradient(circle, var(--c1) 0 4px, var(--sel) 5px);
   --sh: oklch(from var(--c1) .12 calc(c * .22) h / .50); --in: oklch(from var(--c1) .30 calc(c * .55) h / .34); --in2: oklch(from var(--c1) .26 calc(c * .55) h / .56);
@@ -144,7 +144,7 @@ html[data-style="neu"], html[data-style="neu"] :is([data-color], .toast) {
   --on-ctl: var(--p-text); --on-ctl2: color-mix(in oklab, var(--p-text) 60%, var(--p-text2)); --on-ctl3: color-mix(in oklab, var(--p-text) 35%, var(--p-text2));
   --rail-ctl: var(--rail); --wave: var(--tint); --ok-ctl: var(--ok); --warn-ctl: var(--warn); --err-ctl: var(--err);
   --selbg: var(--base); --on-sel: var(--tint); --bar-sel: var(--tint);
-  --cap: transparent; --cap-fav: var(--live); --cap-live: var(--on-live); --cap-ink: var(--tint);
+  --cap: transparent; --cap-live: var(--on-live); --cap-ink: var(--tint);
   --field: var(--base); --on-field: var(--p-text); --field-dim: color-mix(in oklab, var(--p-text) 35%, var(--p-text2)); --knob: var(--p-text2);
   --thumb: radial-gradient(circle, var(--live) 0 5px, var(--base) 6px);
   --ctl-sh: -4px -4px 9px var(--hi), 5px 5px 10px var(--lo);
@@ -164,7 +164,6 @@ html[data-style="neu"] .ed-section { background: none; }
 html[data-style="neu"] .panel-rail { box-shadow: none; }
 html[data-style="neu"] :is(.chip, .mx-chip:not(.on), .mx-cap, .np-cap) { background: var(--base); box-shadow: var(--sm-press); }
 html[data-style="neu"] .chip.dur { box-shadow: none; }
-html[data-style="neu"] .item-row.vivid:not(.active, .playing) .item-cap > svg { color: var(--on-live); }
 html[data-style="neu"] :is(.item-row.active .item-cap, .item-row.playing .item-cap, .pill.on .cap) > svg { color: var(--live); }
 
 /* ============================================================ glassmorphism
@@ -182,7 +181,7 @@ html[data-style="glass"], html[data-style="glass"] :is([data-color], .toast) {
   --on-ctl: var(--p-text); --on-ctl2: color-mix(in oklab, var(--p-text) 92%, var(--p-text2)); --on-ctl3: color-mix(in oklab, var(--p-text) 85%, var(--p-text2));
   --rail-ctl: var(--rail); --wave: var(--tint); --ok-ctl: var(--ok); --warn-ctl: var(--warn); --err-ctl: var(--err);
   --selbg: oklch(from var(--c2) .95 calc(c * .18) h / .92); --on-sel: var(--ink); --bar-sel: var(--c1);
-  --cap: rgb(0 0 0 / .20); --cap-fav: rgb(0 0 0 / .28); --cap-live: var(--sel); --cap-ink: var(--p-text);
+  --cap: rgb(0 0 0 / .20); --cap-live: var(--sel); --cap-ink: var(--p-text);
   --field: rgb(0 0 0 / .28); --on-field: var(--p-text); --field-dim: var(--dim); --knob: var(--sel);
   --ring: inset 0 0 0 1px var(--edge2);
   --ctl-sh: var(--ring), 0 6px 16px rgb(var(--shade) / .18); --ctl-hover: inset 0 0 0 1px var(--edge), 0 10px 24px rgb(var(--shade) / .28); --ctl-press: inset 0 0 0 1px var(--edge), inset 0 3px 10px rgb(var(--shade) / .3);
@@ -192,7 +191,7 @@ html[data-style="glass"], html[data-style="glass"] :is([data-color], .toast) {
   --card-sh: 0 24px 60px rgb(var(--shade) / .30); --thumb-sh: 0 3px 8px rgb(0 0 0 / .35); --bar-sh: 0 18px 50px rgb(var(--shade) / .30);
   --thumb: radial-gradient(circle, var(--c1) 0 3px, #fff 4px);
 }
-html[data-style="glass"][data-theme="elturel"], html[data-style="glass"][data-theme="elturel"] :is([data-color], .toast) { --cap: rgb(255 255 255 / .45); --cap-fav: rgb(255 255 255 / .6); --field: rgb(255 255 255 / .55); --ctl-off: rgb(255 255 255 / .3); --fav: color-mix(in oklab, var(--c2) 45%, var(--frost)); }
+html[data-style="glass"][data-theme="elturel"], html[data-style="glass"][data-theme="elturel"] :is([data-color], .toast) { --cap: rgb(255 255 255 / .45); --field: rgb(255 255 255 / .55); --ctl-off: rgb(255 255 255 / .3); --fav: color-mix(in oklab, var(--c2) 45%, var(--frost)); }
 html[data-style="glass"] body { background: none; }
 html[data-style="glass"] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
@@ -225,7 +224,7 @@ html[data-style="liquid"], html[data-style="liquid"] :is([data-color], .toast) {
   --on-ctl: var(--p-text); --on-ctl2: color-mix(in oklab, var(--p-text) 78%, var(--p-text2)); --on-ctl3: color-mix(in oklab, var(--p-text) 60%, var(--p-text2));
   --rail-ctl: var(--rail); --wave: var(--tint); --ok-ctl: var(--ok); --warn-ctl: var(--warn); --err-ctl: var(--err);
   --selbg: oklch(from var(--c2) .95 calc(c * .18) h / .92); --on-sel: var(--ink); --bar-sel: var(--c1);
-  --cap: color-mix(in oklab, var(--c2) 18%, transparent); --cap-fav: color-mix(in oklab, var(--c2) 30%, transparent); --cap-live: var(--sel); --cap-ink: var(--tint);
+  --cap: color-mix(in oklab, var(--c2) 18%, transparent); --cap-live: var(--sel); --cap-ink: var(--tint);
   --field: color-mix(in oklab, var(--p-bg) 70%, var(--p-surf)); --on-field: var(--p-text); --field-dim: var(--dim); --knob: #fff;
   --rim: inset 1.5px 1.5px 1px -1px var(--rim1), inset -1.5px -1.5px 1px -1px var(--rim2), inset 0 0 0 1px color-mix(in oklab, var(--rim2) 42%, transparent), inset 0 -8px 14px -10px var(--rim2);
   --ctl-sh: var(--rim), 0 6px 18px rgb(var(--shade) / .26); --ctl-hover: var(--rim), inset 0 0 18px rgb(255 255 255 / .12), 0 9px 24px rgb(var(--shade) / .34); --ctl-press: var(--rim), inset 0 0 26px rgb(255 255 255 / .16);

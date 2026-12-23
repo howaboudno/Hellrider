@@ -3,6 +3,18 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.11.0 — 2026-12-23 — New icons
+
+- **The drawn key images are gone.** The deck now has the icons of Lucide or Tabler, two
+  public icon sets made by people; you choose which (Settings > Theme > Icons).
+- **The deck follows Hellrider's theme**: another theme or another set changes every key at
+  once, the separate Discord keys and the display above a dial too. Keys you placed stay.
+- **On is clearly different from off**: the whole key is filled, and mute, deafen, camera
+  and play change their icon.
+- **82 icons for voices, sounds and scenes**, from the same two sets. A new sound or scene
+  gets one that fits its name, in English or Dutch; so do the ones you never chose an icon for.
+- The deck's keys need an update once: Settings > System > Ulanzi deck.
+
 ## v4.10.0 — 2026-12-23 — Queue, hotkeys, playlists, search
 
 - **Up next can be sorted by dragging**, and they play in that order: with the mouse

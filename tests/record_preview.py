@@ -27,10 +27,10 @@ OUT = Path(__file__).resolve().parent.parent / "app" / "preview" / "recorded.jso
 SR = 48000
 # name, category, colour, icon, seconds, how fast it dies away, loop
 SOUNDS = [("Door knock", "Indoors", "ember", "door", 1.2, 9.0, False),
-          ("Rain on the window", "Weather", "azure", "drop", 8.0, 0.0, True),
-          ("Thunder", "Weather", "steel", "bolt", 5.0, 0.9, False),
-          ("Applause", "Crowd", "amber", "star", 4.0, 0.4, False),
-          ("Camp fire", "Weather", "crimson", "flame", 7.0, 0.0, True),
+          ("Rain on the window", "Weather", "azure", "rain", 8.0, 0.0, True),
+          ("Thunder", "Weather", "steel", "storm", 5.0, 0.9, False),
+          ("Applause", "Crowd", "amber", "clap", 4.0, 0.4, False),
+          ("Camp fire", "Weather", "crimson", "fire", 7.0, 0.0, True),
           ("Bell", "Indoors", "moss", "bell", 3.0, 1.6, False)]
 READ = {"state": "/api/state", "panel": "/api/goxlr/panel", "goxlr_ui": "/api/goxlr/ui", "music": "/api/music",
         "devices": "/api/devices", "deck": "/api/deck", "security": "/api/security", "settings": "/api/settings",
@@ -65,8 +65,8 @@ def record() -> dict:
             call(f"/api/sounds/{sid}", "PUT", {"name": name, "category": cat, "color": colour, "icon": icon, "loop": loop, "favourite": n < 2})
             ids.append(sid)
         ps = call("/api/presets")["presets"]
-        for name, colour, icon, preset, sounds in (("Storm", "azure", "bolt", ps[0]["id"], [ids[1], ids[2]]),
-                                                   ("Around the fire", "crimson", "flame", None, [ids[4]])):
+        for name, colour, icon, preset, sounds in (("Storm", "azure", "storm", ps[0]["id"], [ids[1], ids[2]]),
+                                                   ("Around the fire", "crimson", "fire", None, [ids[4]])):
             call("/api/scenes", "POST", {"name": name, "color": colour, "icon": icon, "preset": preset, "sounds": sounds})
         for p in ps[:3]:
             call(f"/api/presets/{p['id']}", "PUT", {"favourite": True})

@@ -25,7 +25,7 @@ MUSIC, PLAYLIST, NOW, DIAL, VOLUME = (f"{MAIN_UUID}.{x}" for x in ("music", "pla
 
 @pytest.fixture(scope="module")
 def drawn():
-    """plugin/themes.js, as the installer writes it."""
+    """assets/looks, as the installer writes them."""
     r = subprocess.run([sys.executable, str(ROOT / "tools" / "install_ulanzi_plugin.py"), "--only", "desk", "--out",
                         tempfile.mkdtemp(prefix="hellrider-deck-")], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
@@ -87,6 +87,17 @@ async def _music(app, plugin_url):
             await press("6")
             assert await until(lambda y: y["player"]["repeat"] == 0)
 
+            # other icons and another theme in Hellrider: every key follows, at once
+            for look in ({"icons": "tabler"}, {"theme": "avernus"}):
+                was = dict(deck.images)
+                await ask("/api/settings", {"deck": look}, "PUT")
+                for k in keys:
+                    if k not in ("8", "9") or "theme" in look:
+                        now = (lambda: deck.feedback.get("9")) if k == "9" else (lambda: image(k))
+                        assert await soon(lambda: now() and now() != was.get(k)), f"key {k} kept its look: {look}"
+            await ask("/api/settings", {"deck": {"icons": "lucide", "theme": "styx"}}, "PUT")
+            assert await deck.lit("2", 1) and await deck.lit("1", 1)
+
             before = (await ask("/api/music"))[1]["ytm"]["player"]["volume"]
             for _ in range(5):
                 await deck.ws.send(json.dumps({"cmd": "dialrotate", "uuid": VOLUME, "key": "10", "actionid": "deck-test",
@@ -130,17 +141,20 @@ def test_the_keys_are_installed_from_settings(monkeypatch, tmp_path):
     assert s["deck"] and s["installed"] == "1.9.0" and s["version"] != "1.9.0"
     assert deckplugin.install("the-key", 8787) is None and deckplugin.has_key("the-key")
     assert deckplugin.snapshot()["installed"] == s["version"]
-    assert (there / "plugin" / "themes.js").exists() and (there / "assets" / "icons" / "music.png").exists()
+    assert (there / "assets" / "looks" / "tabler-elturel.js").exists() and (there / "assets" / "icons" / "music.png").exists()
     assert "1.9.0" in (tmp_path / "data" / "deck-plugin-before" / "manifest.json").read_text()
 
-    # the separate Discord keys: only where they already are, and their pictures stay
+    # the separate Discord keys: only where they already are; they get the look in a file
     assert "discord" not in deckplugin.snapshot()
     dc = there.with_name(deckplugin.DISCORD)
-    (dc / "assets").mkdir(parents=True)
-    (dc / "assets" / "mine.png").write_text("x")
+    dc.mkdir(parents=True)
+    deckplugin.give_look({"icons": "tabler"})
+    assert not (dc / "look.json").exists()
     (dc / "manifest.json").write_text('{"Version": "1.1.0"}')
     assert deckplugin.snapshot()["discord"]["installed"] == "1.1.0"
     assert deckplugin.install("the-key", 8787) is None
     d = deckplugin.snapshot()["discord"]
-    assert d["installed"] == d["version"] != "1.1.0" and (dc / "plugin" / "dpapi.js").exists() and (dc / "assets" / "mine.png").exists()
+    assert d["installed"] == d["version"] != "1.1.0" and (dc / "plugin" / "dpapi.js").exists() and (dc / "assets" / "looks" / "tabler-elturel.json").exists()
+    deckplugin.give_look({"icons": "tabler", "theme": "elturel"})
+    assert json.loads((dc / "look.json").read_text()) == {"look": "tabler-elturel"}
     assert "1.1.0" in (tmp_path / "data" / "discord-plugin-before" / "manifest.json").read_text()

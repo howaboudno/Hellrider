@@ -45,8 +45,8 @@ once, at startup).
 | `property-inspector/common.js` | the settings page shared by all six; fills the dropdown from the running Hellrider |
 | `property-inspector/<key>/inspector.html` | the fields each key needs |
 | `libs/` | Ulanzi's own SDK, vendored from UlanziTechnology/plugin-common-html (Apache 2.0, `libs/LICENSE-ulanzi-sdk.txt`) — it must be recent enough to carry `setFeedback`, which the demo's bundled copy was not |
-| `assets/icons/` | drawn by the installer (`tools/deck_icons.py`) in the look picked with `--theme`, not kept in git |
-| `plugin/themes.js` | also written by the installer: the other look as data: URLs, for the **Key style** setting; not kept in git |
+| `assets/icons/` | drawn by the installer (`tools/deck_icons.py`): the first look, for the manifest; not kept in git |
+| `assets/looks/` | also written by the installer: Lucide and Tabler in each of Hellrider's themes, as data: URLs; the plugin loads the one Hellrider names; not kept in git |
 
 Nothing here is Hellrider-internal: every key is a GET against the trigger
 API documented in `docs/stream-deck.md`, so the deck works against a

@@ -127,6 +127,14 @@ export class Deck extends EventEmitter {
     });
   }
 
+  /** A picture of our own, as a data: URL. */
+  setPicture(context, data, text) {
+    const { uuid, key, actionid } = decodeContext(context);
+    this.send("state", {
+      param: { statelist: [{ uuid, key, actionid, type: 1, data, textData: text || "", showtext: !!text }] },
+    });
+  }
+
   /** The red flash: something did not work. */
   showAlert(context) {
     const { uuid, key, actionid } = decodeContext(context);

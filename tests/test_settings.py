@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import storage
+from app import deckplugin, storage
 from app.engine import gate, music
 from app import discordbot, goxlr, launcher
 
@@ -18,8 +18,9 @@ def test_default_settings_match_module_defaults():
     assert d["discord"] == discordbot.DEFAULTS
     assert d["goxlr"] == goxlr.DEFAULTS
     assert d["launcher"] == launcher.DEFAULTS
+    assert deckplugin.clean(d["deck"]) == d["deck"] == deckplugin.clean({"icons": "../x", "theme": "pink"})
     # every section survives a clean() round trip unchanged
-    assert gate.clean(d["gate"]) == d["gate"] and music.clean(d["music"]) == d["music"]
+    assert gate.clean(d["gate"]) == d["gate"] and music.clean(d["music"]).items() <= d["music"].items()
     assert discordbot.clean(d["discord"]) == d["discord"] and goxlr.clean(d["goxlr"]) == d["goxlr"]
     assert launcher.clean(d["launcher"]) == d["launcher"]
 

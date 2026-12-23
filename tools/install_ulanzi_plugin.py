@@ -10,14 +10,12 @@ UlanziDeck drives). Two of them:
     .venv\Scripts\python tools\install_ulanzi_plugin.py
     .venv\Scripts\python tools\install_ulanzi_plugin.py --link     (for editing)
     .venv\Scripts\python tools\install_ulanzi_plugin.py --out DIR   (just build)
-    .venv\Scripts\python tools\install_ulanzi_plugin.py --theme dnd (D&D look by default)
 
-The plugin's key images are drawn with PIL (tools/deck_icons.py), the same
-way app/icon.py draws the tray icon, so the repository carries no binary
-assets. There are two looks, "generic" (plain icons, the default) and "dnd";
---theme picks the one the manifest's images get. The desk plugin also gets
-the other look as data: URLs in plugin/themes.js, so "Key style" on any
-key's settings page switches the whole deck without reinstalling.
+The key images are drawn with PIL (tools/deck_icons.py) from Lucide's and
+Tabler's icons, so the repository carries no binary assets: one look for each
+set in each of Hellrider's themes. The first is the images the manifest names,
+all of them are data: URLs in assets/looks, and the plugins put the one on the
+keys that is chosen in Hellrider (Settings > Theme).
 
 Afterwards: quit UlanziDeck from the tray and start it again - it reads the
 plugin folder once, at startup. "Hellrider" then sits in the action list.
@@ -43,91 +41,81 @@ SRC = PLUGINS / "com.hellrider.ulanzideck.ulanziPlugin"
 DISCORD = PLUGINS / "com.hellrider.discord.ulanziPlugin"
 DECK_PLUGINS = Path(os.environ.get("APPDATA", "")) / "ulanzi" / "UlanziDeck" / "Plugins"
 
-EMBER = (236, 98, 28)
-
-# name -> label, accent, and whether the key has a lit twin (<name>_live).
+# name -> label, colour (a name from Hellrider's themes), and whether the key has a lit twin (<name>_live).
 # "room" leaves the lower third empty because UlanziDeck writes the key's own
 # text there - the volume reading, the track title.
 ICONS = {
-    "hold": ("HOLD", EMBER, True, False),
-    "voice": ("VOICE", (224, 150, 58), True, False),
-    "sound": ("SOUND", (96, 170, 228), True, False),
-    "scene": ("SCENE", (150, 128, 224), False, False),
-    "bypass": ("ME", (120, 200, 140), True, False),
-    "stop": ("STOP", (224, 82, 82), False, False),
-    "morph": ("MORPH", (236, 98, 28), True, False),
-    "preview": ("PREVIEW", (96, 170, 228), True, False),
-    "gate": ("GATE", (150, 128, 224), True, False),
-    "music": ("MUSIC", (120, 200, 140), True, True),
-    "playlist": ("PLAYLIST", (120, 200, 140), True, True),
-    "nowplaying": ("PLAYING", (120, 200, 140), False, True),
-    "nowdial": ("DIAL", (120, 200, 140), False, True),
-    "session": ("SESSION", (224, 150, 58), True, False),
-    "bot": ("BOT", (114, 137, 238), True, False),
-    "volume": ("VOL", (200, 196, 190), False, True),
-    "restart": ("RESTART", (224, 82, 82), False, False),
+    "hold": ("HOLD", "ember", True, False),
+    "voice": ("VOICE", "azure", True, False),
+    "sound": ("SOUND", "teal", True, False),
+    "scene": ("SCENE", "violet", False, False),
+    "bypass": ("ME", "moss", True, False),
+    "stop": ("STOP", "crimson", False, False),
+    "morph": ("MORPH", "ember", True, False),
+    "preview": ("PREVIEW", "azure", True, False),
+    "gate": ("GATE", "violet", True, False),
+    "music": ("MUSIC", "moss", True, True),
+    "playlist": ("PLAYLIST", "moss", True, True),
+    "nowplaying": ("PLAYING", "moss", False, True),
+    "nowdial": ("DIAL", "moss", False, True),
+    "session": ("SESSION", "magenta", True, False),
+    "bot": ("BOT", "indigo", True, False),
+    "volume": ("VOL", "amber", False, True),
+    "restart": ("RESTART", "steel", False, False),
 }
 
 # The Music key's other jobs. The manifest names one picture per key, so these
-# go into plugin/themes.js, in both looks.
+# only go into the looks.
 MUSIC_ICONS = {
-    "music_next": ("NEXT", (120, 200, 140), False, True),
-    "music_previous": ("BACK", (120, 200, 140), False, True),
-    "music_like": ("LIKE", (232, 100, 120), True, True),
-    "music_shuffle": ("SHUFFLE", (120, 200, 140), True, True),
-    "music_repeat": ("REPEAT", (120, 200, 140), True, True),
-    "music_mute": ("MUTE", (224, 82, 82), True, True),
+    "music_next": ("NEXT", "moss", False, True),
+    "music_previous": ("BACK", "moss", False, True),
+    "music_like": ("LIKE", "crimson", True, True),
+    "music_shuffle": ("SHUFFLE", "moss", True, True),
+    "music_repeat": ("REPEAT", "moss", True, True),
+    "music_mute": ("MUTE", "crimson", True, True),
 }
 
 
 # The standalone Discord plugin (same folder, no Hellrider needed to run it).
 DISCORD_ICONS = {
-    "mute": ("MUTE", (224, 82, 82), True, False),
-    "deafen": ("DEAFEN", (150, 128, 224), True, False),
-    "video": ("CAMERA", (96, 170, 228), True, False),
-    "leave": ("LEAVE", (224, 150, 58), False, False),
-    "join": ("JOIN", (114, 137, 238), True, False),
+    "mute": ("MUTE", "crimson", True, False),
+    "deafen": ("DEAFEN", "violet", True, False),
+    "video": ("CAMERA", "azure", True, False),
+    "leave": ("LEAVE", "ember", False, False),
+    "join": ("JOIN", "indigo", True, False),
 }
 
 
-def write_assets(dst: Path, icons: dict | None = None, theme: str = "generic",
-                 themes_js: bool = False) -> int:
-    """Draw every key image in `theme` where the manifest looks for it; with
-    themes_js, also write plugin/themes.js holding the other looks."""
-    icons = icons or ICONS
-    out = dst / "assets" / "icons"
+def write_assets(dst: Path, icons: dict, extra: dict | None = None, plugin: str = "plugin") -> int:
+    """Draw every key image where the manifest looks for it, and every look into
+    assets/looks. `extra`: pictures no action of the manifest has."""
+    out, looks = dst / "assets" / "icons", dst / "assets" / "looks"
     out.mkdir(parents=True, exist_ok=True)
-    n = 0
-    for name, img in _images(icons, theme):
+    looks.mkdir(parents=True, exist_ok=True)
+    for name, img in _images(icons, deck_icons.FIRST):
         img.save(out / f"{name}.png")
-        n += 1
-    pic = deck_icons.plugin_icon(theme)
-    pic.save(out / "plugin.png")
-    pic.save(out / "category.png")
-    if themes_js:
-        extra = {name: _data_url(img) for name, img in _images(MUSIC_ICONS, theme)}
-        others = {t: {name: _data_url(img) for name, img in _images({**icons, **MUSIC_ICONS}, t)}
-                  for t in deck_icons.THEMES if t != theme}
-        (dst / "plugin" / "themes.js").write_text(
-            "/* Written by tools/install_ulanzi_plugin.py - do not edit, do not commit.\n"
-            " * THEME_DEFAULT is the look the manifest's images were drawn in; the\n"
-            " * others are here as pictures for the \"Key style\" setting. */\n"
-            f"const THEME_DEFAULT = {json.dumps(theme)};\n"
-            f"const THEME_ICONS = {json.dumps(others)};\n"
-            f"const EXTRA_ICONS = {json.dumps(extra)};\n", encoding="utf-8")
-    return n + 2
+    for name in ("plugin", "category"):
+        deck_icons.plugin_icon(deck_icons.FIRST, plugin).save(out / f"{name}.png")
+    for look in deck_icons.LOOKS:
+        d = {"colours": deck_icons.colours(look),
+             "pictures": {name: _data_url(img) for name, img in _images({**icons, **(extra or {})}, look)}}
+        if dst == DISCORD:                        # Node reads a file, the desk's page loads a script
+            (looks / f"{look}.json").write_text(json.dumps(d), encoding="utf-8")
+        else:
+            (looks / f"{look}.js").write_text(f'(window.HELLRIDER_LOOKS = window.HELLRIDER_LOOKS || {{}})["{look}"] = {json.dumps(d)};\n', encoding="utf-8")
+    return len(deck_icons.LOOKS)
 
 
-def _images(icons: dict, theme: str):
-    for name, (label, accent, lit, room) in icons.items():
-        yield name, deck_icons.key_image(theme, name, label, accent, False, room)
+def _images(icons: dict, look: str):
+    for name, (label, hue, lit, room) in icons.items():
+        yield name, deck_icons.key_image(look, name, label, hue, False, room)
         if lit:
-            yield f"{name}_live", deck_icons.key_image(theme, name, label, accent, True, room)
+            yield f"{name}_live", deck_icons.key_image(look, name, label, hue, True, room)
 
 
 def _data_url(img) -> str:
     buf = io.BytesIO()
-    img.save(buf, "PNG", optimize=True)
+    img.quantize(48).save(buf, "PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
@@ -143,10 +131,10 @@ def copy_libs(dst: Path) -> None:
     shutil.copytree(SRC / "libs", lib)
 
 
-def install(src: Path, dst_root: Path | None, link: bool, icons=None, theme="generic") -> Path:
-    n = write_assets(src, icons, theme, themes_js=(src == SRC))
+def install(src: Path, dst_root: Path | None, link: bool) -> Path:
+    n = write_assets(src, DISCORD_ICONS, plugin="plugin_discord") if src == DISCORD else write_assets(src, ICONS, MUSIC_ICONS)
     copy_libs(src)
-    print(f"{src.name}: {n} key images drawn ({theme})")
+    print(f"{src.name}: the keys drawn in {n} looks")
 
     dst = (dst_root / src.name) if dst_root else DECK_PLUGINS / src.name
     if dst.exists() or dst.is_symlink():
@@ -162,7 +150,7 @@ def install(src: Path, dst_root: Path | None, link: bool, icons=None, theme="gen
             raise SystemExit(f"could not link (run as administrator): {ex}")
         print(f"  linked {dst} -> {src}")
     else:
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", ".data", "key.js", "key.js.tmp"))
+        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", ".data", "key.js", "key.js.tmp", "look.json", "look.json.tmp"))
         print(f"  copied -> {dst}")
     return dst
 
@@ -175,21 +163,18 @@ def main():
                     help="symlink the source folders instead of copying (needs admin)")
     ap.add_argument("--only", choices=("desk", "discord"),
                     help="just the Hellrider desk, or just the standalone Discord one")
-    ap.add_argument("--theme", choices=deck_icons.THEMES, default="generic",
-                    help="the look the keys start in: plain icons (generic, the default) or "
-                         "the D&D set; the desk's keys can switch later under Key style")
     a = ap.parse_args()
 
     out = Path(a.out).resolve() if a.out else None
     if out is None and not DECK_PLUGINS.exists():
         raise SystemExit(f"UlanziDeck is not installed here: {DECK_PLUGINS}")
 
-    wanted = [("desk", SRC, None), ("discord", DISCORD, DISCORD_ICONS)]
+    wanted = [("desk", SRC), ("discord", DISCORD)]
     names = []
-    for which, src, icons in wanted:
+    for which, src in wanted:
         if a.only and a.only != which:
             continue
-        install(src, out, a.link, icons, a.theme)
+        install(src, out, a.link)
         names.append(json.loads((src / "manifest.json").read_text(encoding="utf-8"))["Name"])
 
     print("\nNow quit UlanziDeck from the tray and start it again; it reads its\n"

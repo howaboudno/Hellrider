@@ -22,6 +22,7 @@
 
 import fs from "fs";
 import path from "path";
+import { fileURLToPath } from "url";
 
 import { Deck, decodeContext } from "./deck.js";
 import { Discord } from "./rpc.js";
@@ -62,6 +63,29 @@ const deck = new Deck(UUID, { address, port, log });
 const KEYS = new Map();          // context -> {uuid, param, drawn}
 const PANELS = new Set();        // contexts of settings pages that are open
 
+/* ---- the look: Hellrider's icons and colours ------------------------- */
+
+/* Where Hellrider is on this PC, it writes the look chosen there into
+ * look.json; without it the keys keep the manifest's own images. */
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+let LOOK = "", pictures = {};
+
+function readLook() {
+  let look = "", found = {};
+  try {
+    look = String(JSON.parse(fs.readFileSync(path.join(ROOT, "look.json"), "utf8")).look);
+    if (look === LOOK) return;
+    if (/^[a-z]+-[a-z]+$/.test(look)) found = JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "looks", `${look}.json`), "utf8")).pictures;
+  } catch (e) {
+    if (!LOOK) return;                       // no Hellrider here, or half a file: the next look will tell
+    look = LOOK; found = pictures;
+  }
+  if (look === LOOK) return;
+  LOOK = look; pictures = found;
+  for (const k of KEYS.values()) k.drawn = null;
+  drawAll();
+}
+
 /* ---- what each key shows --------------------------------------------- */
 
 function look(k) {
@@ -89,7 +113,10 @@ function draw(context) {
   const mark = `${state}|${text}`;
   if (k.drawn === mark) return;              // the deck keeps the image; only on a change
   k.drawn = mark;
-  deck.setStateIcon(context, state, text);
+  const name = k.uuid.split(".").pop();
+  const picture = pictures[state ? `${name}_live` : name] || pictures[name];
+  if (picture) deck.setPicture(context, picture, text);
+  else deck.setStateIcon(context, state, text);
 }
 
 function drawAll() {
@@ -229,6 +256,8 @@ deck.on("ready", () => {
 
 discord.on("change", drawAll);
 
+readLook();
+setInterval(readLook, 2000).unref();
 deck.connect();
 discord.start();
 

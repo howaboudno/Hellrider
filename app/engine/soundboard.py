@@ -27,6 +27,7 @@ import soundfile as sf
 from scipy.signal import lfilter, resample_poly
 
 from .. import SR, paths, storage
+from .icons import guess
 
 log = logging.getLogger("soundboard")
 
@@ -198,6 +199,10 @@ class SoundLibrary:
         rows = [s for s in data["sounds"] if _plain(s.get("id")) and (not s.get("orig") or _plain(s["orig"]))]
         self.meta: dict[str, dict] = {s["id"]: s for s in rows}
         self.order: list[str] = [s["id"] for s in rows]
+        if "icons" not in data:                  # before 4.11 a sound nobody chose an icon for had the default
+            for m in rows:
+                if m.get("icon", DEFAULT_ICON) == DEFAULT_ICON:
+                    m["icon"] = guess(m.get("name", ""), DEFAULT_ICON)
         self.arrays: dict[str, np.ndarray] = {TEST_TONE_ID: make_test_tone()}
         changed = False
         for sid in list(self.order):
@@ -245,7 +250,7 @@ class SoundLibrary:
     def save(self) -> None:
         storage.atomic_write_json(
             paths.SOUNDS_JSON,
-            {"sounds": [self.meta[s] for s in self.order if s in self.meta]},
+            {"icons": 2, "sounds": [self.meta[s] for s in self.order if s in self.meta]},
         )
 
     def listing(self) -> list[dict]:
@@ -278,10 +283,10 @@ class SoundLibrary:
                 trim = find_trim(full)
                 m["auto_trim"] = True
         x, info = process_clip(full, *trim)
-        m["trim_start"], m["trim_end"] = trim
-        m.update(info)
         np.save(paths.SOUNDS_DIR / f"{sid}.npy", x)
         self.arrays[sid] = x
+        m["trim_start"], m["trim_end"] = trim
+        m.update(info)
         return m
 
     def import_bytes(self, filename: str, blob: bytes) -> dict:
@@ -320,7 +325,7 @@ class SoundLibrary:
             "gain_db": 0.0,
             "favourite": False,
             "color": DEFAULT_COLOR,
-            "icon": DEFAULT_ICON,
+            "icon": guess(Path(filename).stem, DEFAULT_ICON),
             "retrigger": "overlap",  # D41
             "loop": False,           # ambience: play until stopped
             "fade_out_ms": 0,        # stop = fade over this (0 = instant, 20 ms anti-click)
@@ -338,7 +343,8 @@ class SoundLibrary:
     # ------------------------------------------------------------ edit
 
     def update(self, sid: str, fields: dict) -> dict:
-        from .presets import COLORS, ICONS
+        from .icons import ICONS
+        from .presets import COLORS
 
         m = self.meta[sid]
         for k in ("name", "category", "gain_db", "favourite", "retrigger", "color", "icon",

@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from . import paths
@@ -17,6 +18,8 @@ log = logging.getLogger("deck")
 ROOT = Path(__file__).resolve().parent.parent
 NAME = "com.hellrider.ulanzideck.ulanziPlugin"
 SOURCE = ROOT / "tools" / "ulanzi-plugin" / NAME
+ICON_SETS = ("lucide", "tabler")
+THEMES = ("styx", "engine", "ichor", "adamantine", "elturel", "midnight", "avernus", "graphite")      # static/themes.css
 DISCORD = "com.hellrider.discord.ulanziPlugin"       # the separate Discord keys; only kept up to date where they are
 
 
@@ -66,6 +69,28 @@ def give_key(key: str, port: int) -> None:
         log.warning("the deck did not get its key: %s", e)
 
 
+def clean(d: dict | None) -> dict:
+    """The look of the keys, and the icons of the voices and sounds. No theme yet: the first."""
+    d = d if isinstance(d, dict) else {}
+    return {"icons": d.get("icons") if d.get("icons") in ICON_SETS else ICON_SETS[0], "theme": d.get("theme") if d.get("theme") in THEMES else None}
+
+
+def give_look(deck: dict | None) -> None:
+    """Hellrider's own keys hear of the look over their connection; the separate Discord
+    keys have none, so it is written beside them."""
+    where, d = _plugins(), clean(deck)
+    if where is None or _version(where / DISCORD) is None:
+        return
+    f, text = where / DISCORD / "look.json", json.dumps({"look": f"{d['icons']}-{d['theme'] or THEMES[0]}"})
+    try:
+        if not f.exists() or f.read_text(encoding="utf-8") != text:
+            tmp = f.with_name("look.json.tmp")
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, f)
+    except OSError as e:
+        log.warning("the Discord keys did not get their look: %s", e)
+
+
 def snapshot() -> dict:
     where = _plugins()
     d = {"deck": where is not None, "installed": _version(where / NAME) if where else None, "version": _version(SOURCE)}
@@ -75,17 +100,28 @@ def snapshot() -> dict:
     return d
 
 
+def _build(*args: str) -> str | None:
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "install_ulanzi_plugin.py"), *args], capture_output=True,
+                       text=True, timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    log.info("deck plugin: %s", (r.stdout or r.stderr).strip()[-300:])
+    return ((r.stderr or r.stdout).strip().splitlines() or ["The installer stopped"])[-1] if r.returncode else None
+
+
 def _update_discord(there: Path) -> str | None:
-    """New program files in the Discord keys that are on the deck; their pictures stay."""
+    """New program files and pictures in the Discord keys that are on the deck; their settings are elsewhere."""
     if _version(there) is None or there.is_symlink():
         return None
     try:
         kept = paths.DATA / "discord-plugin-before"
         shutil.rmtree(kept, ignore_errors=True)
         shutil.copytree(there, kept)
-        for name in ("plugin", "property-inspector", "package.json", "README.md", "manifest.json"):      # the version last
-            src = SOURCE.with_name(DISCORD) / name
-            (shutil.copytree(src, there / name, dirs_exist_ok=True) if src.is_dir() else shutil.copy2(src, there / name))
+        with tempfile.TemporaryDirectory(prefix="hellrider-deck-") as tmp:
+            if err := _build("--only", "discord", "--out", tmp):
+                return f"The Discord keys could not be updated: {err}"
+            new = Path(tmp) / DISCORD
+            for name in ("assets", "plugin", "property-inspector", "package.json", "README.md", "manifest.json"):      # the version last
+                src = new / name
+                (shutil.copytree(src, there / name, dirs_exist_ok=True) if src.is_dir() else shutil.copy2(src, there / name))
     except OSError as e:
         return f"The Discord keys could not be updated: {e}"
     return None
@@ -106,11 +142,8 @@ def install(key: str = "", port: int = 8787) -> str | None:
             shutil.copytree(there, kept)
         except OSError as e:
             return f"The keys that are there could not be kept first: {e}"
-    r = subprocess.run([sys.executable, str(ROOT / "tools" / "install_ulanzi_plugin.py"), "--only", "desk"], capture_output=True,
-                       text=True, timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    log.info("deck plugin: %s", (r.stdout or r.stderr).strip()[-300:])
-    if r.returncode:
-        return ((r.stderr or r.stdout).strip().splitlines() or ["The installer stopped"])[-1]
+    if err := _build("--only", "desk"):
+        return err
     if key:
         give_key(key, port)
     return _update_discord(where / DISCORD)

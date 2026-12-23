@@ -19,6 +19,7 @@ import time
 
 from .. import paths, storage
 from .chain import Chain
+from .icons import ICONS, guess
 from .nodes import NODE_REGISTRY
 from .nodes.basic import LimiterNode
 
@@ -27,12 +28,6 @@ log = logging.getLogger("presets")
 # Palette keys the UI knows how to render (static/style.css defines each one).
 COLORS = ("azure", "teal", "indigo", "violet", "magenta", "crimson",
           "ember", "amber", "moss", "steel")
-# Glyph keys the UI knows how to draw (static/app.js ICONS).
-ICONS = ("grin", "boulder", "horns", "flame", "ghost", "cog", "eye", "sprout",
-         "moon", "radio", "waves", "halo", "bug", "sword", "heart", "flask",
-         "pitchfork", "scroll", "shield", "coin", "helmet", "person", "mask",
-         "crown", "bolt", "wolf", "skull", "cloud", "note", "play", "mic",
-         "bell", "door", "drop", "wind")
 GROUP_DEFAULT_COLOR = {
     "General fantasy": "azure",
     "Descent into Avernus": "indigo",
@@ -119,9 +114,8 @@ class PresetStore:
         i = self.icons.get(pid)
         if i in ICONS:
             return i
-        pdef = self.effective(pid) or {}
-        i = pdef.get("icon")
-        return i if i in ICONS else DEFAULT_ICON
+        i = (self.builtins.get(pid) or self.effective(pid) or {}).get("icon")      # an edited voice keeps the icon it came with
+        return i if i in ICONS and i != DEFAULT_ICON else guess((self.effective(pid) or {}).get("name", ""), DEFAULT_ICON)
 
     def all_groups(self) -> list[str]:
         out = []

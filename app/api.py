@@ -1157,6 +1157,9 @@ def create_app(engine, extras: dict) -> Guard:
                 await asyncio.to_thread(extras["hotkeys"].rebuild, hk["enabled"], hk["bindings"])
         if "notify_corrections" in body:
             s["notify_corrections"] = bool(body["notify_corrections"])
+        if "deck" in body and isinstance(body["deck"], dict):
+            s["deck"] = deckplugin.clean({**s["deck"], **body["deck"]})
+            deckplugin.give_look(s["deck"])
         if "autostart" in body and bool(body["autostart"]) != s["autostart"]:
             s["autostart"] = bool(body["autostart"])
             try:

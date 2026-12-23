@@ -285,6 +285,7 @@ gate: {enabled?, threshold_db?, attack_ms?, hold_ms?, release_ms?, floor_db?}
 music: {duck_enabled?, duck_db?, duck_threshold_db?}
 discord: {token?, enabled?, gain_db?, follow_user_id?, channel_id?, bitrate_kbps?}
 launcher: {goxlr?, close_goxlr_ui?}
+deck: {icons?: lucide|tabler, theme?}
 hotkeys: {enabled?, bindings?: [{combo, action}]}                        `GET /api/hotkeys` tells what is wrong with each
 ```
 
