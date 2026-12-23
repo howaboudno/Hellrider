@@ -72,9 +72,9 @@ itself**, off, and restart Hellrider.
 ## 7. Music from YouTube Music
 
 Hellrider plays YouTube Music itself. **gear > Music > Sign in to YouTube
-Music**, once. It plays on the GoXLR's **Game** channel, so make sure nothing
-else plays to Game, or your players will hear that too. Put real games on
-*System*.
+Music**, once. It plays on the GoXLR's **Music** channel. Your fader changes
+what you hear; your players hear only Hellrider's player, always at the same
+level.
 
 Discord hears the music through a music bot of your own, next section. It
 dips while you talk. *You hear* and *Discord* in the player at the bottom are

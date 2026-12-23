@@ -75,8 +75,8 @@ settings       everything in settings.json, tokens masked as "***"
 recovered_files
 latency        {dry, voice, monitor, current, stft}   ms
 gate_learning
-music_tap      {state, error, device, level, duck_db, drops, underruns, route, comp_db, source_volume, source_muted, bot_underruns, bot_drops}
-goxlr          {connected, error, serial, enabled, fader_channel, fader, fader_value, fader_muted, percent, device, profile, mic_profile, gate, compressor, faders}
+music_tap      {state, error, level, duck_db, comp_db, underruns, slips, drops}
+goxlr          {connected, error, serial, device, levels: {channel: [percent, muted, fader or null]}, profile, mic_profile, gate, compressor, faders}
 routine        {running, name, steps: [{line, status: running|ok|failed, detail}]}
 launcher       {cfg, report, goxlr_running, goxlr_path}
 sample         {recording, seconds}
@@ -144,7 +144,6 @@ start its playlist. 404 unknown.
 | `POST /api/music/playlists/follow` | `{text}` (one or more playlist links) or `{playlistId}` | put other people's playlists on Hellrider's list; `{ok, added, have, failed, left}`, 400 no playlist in it, 409 not shown by YouTube Music |
 | `POST /api/music/playlists/unfollow` | `{playlistId}` | take one off again (YouTube Music itself is not touched); 404 unknown |
 | `GET /api/music/art` | — | the current track's cover, fetched by Hellrider so a deck key can draw it; 404 when nothing is playing |
-| `GET /api/music/devices` | — | `{devices: [{index, name, rate}]}` — playback devices a loopback can tap |
 | `GET /api/music/open` | `type=album\|artist\|playlist, id` | `{ok, title, subtitle, thumb, playlistId, mixId?, tracks, albums}`, or `{ok: false, reason}` (`private`: a playlist only its owner can see) |
 | `POST /api/music/queue` | `{op: "next"\|"end", videoId\|playlistId\|browseId}` or `{op: "remove", index}` | into / out of the queue |
 | `POST /api/music/like` | `{videoId, like}` | like a song; 409 without a sign-in |
@@ -271,9 +270,8 @@ block_size, safe_mode, exclusive                                          -> eng
 crossfade_ms, morph_ms, preview_mode, notify_corrections, autostart
 gains: {broadcast_voice?, broadcast_sounds?, monitor_voice?, monitor_sounds?}
 gate: {enabled?, threshold_db?, attack_ms?, hold_ms?, release_ms?, floor_db?}
-music: {device?, duck_enabled?, duck_db?, duck_threshold_db?, monitor?, monitor_db?, monitor_mute?}
+music: {duck_enabled?, duck_db?, duck_threshold_db?}
 discord: {token?, enabled?, gain_db?, follow_user_id?, channel_id?, bitrate_kbps?}
-goxlr: {enabled?, fader_channel?, sync_volume?, sync_mute?}
 launcher: {goxlr?, close_goxlr_ui?}
 hotkeys: {enabled?, bindings?: [{combo, action}]}                        400 on a bad binding
 ```
@@ -322,8 +320,7 @@ key from the reply instead of asking again.
 `volume` targets are the four `gains` keys (`monitor_voice`,
 `monitor_sounds`, `broadcast_voice`, `broadcast_sounds`, ±dB, clamped to
 −24…+12) plus `music`, which is deliberately the same slider the music
-strip shows: Hellrider's own level in dB while Hellrider mixes the music
-into your headphones, and YouTube Music's own volume in percent otherwise.
+strip shows: the GoXLR's Music channel in percent.
 The change applies at once; `data\settings.json` is written two seconds
 after the knob stops, not once per detent.
 

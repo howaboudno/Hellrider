@@ -3,6 +3,18 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.6.0 — 2026-12-23 — Audio
+
+- **The music plays on the GoXLR's Music channel**, and the fader, its mute button,
+  *You hear* and the deck's music knob all set that one channel. None of them changes
+  what the listeners in Discord hear, however low you put it.
+- **The bot hears Hellrider's player and nothing else.** A video in your browser on
+  the Music channel stays with you.
+- **Sounds with two channels play in stereo**, also the clips you already had. They
+  were mixed down to one.
+- Gone: "Hellrider plays the music in my headphones", the choice of channel and the
+  fader link. They are not needed any more.
+
 ## v4.5.0 — 2026-12-23 — Preview
 
 - **A preview to click through while the real Hellrider keeps working.** "Hellrider

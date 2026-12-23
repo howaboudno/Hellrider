@@ -1,5 +1,6 @@
-"""GoXLR Utility link: JSON-patch state tracking and fader -> volume/mute mapping."""
+"""GoXLR Utility link: JSON-patch state tracking, the channels' levels, setting one."""
 
+import copy
 import sys
 from pathlib import Path
 
@@ -9,21 +10,18 @@ from app.goxlr import GoXLRLink, _apply_patch, clean
 
 
 def make(status, **cfg):
-    seen = {"vol": [], "mute": []}
     link = GoXLRLink.__new__(GoXLRLink)          # no websocket thread
     link.cfg = clean(cfg)
-    link.on_volume = seen["vol"].append
-    link.on_mute = seen["mute"].append
-    link.on_change = lambda: None
+    link.sent, link.told = [], []
+    link.command = link.sent.append
+    link.on_change = lambda: link.told.append(1)
     link.status = status
     link.serial = None
     link.connected = True
     link.error = ""
     link.version = 0
-    link.fader_value = None
-    link.fader_muted = None
-    link._last_sent_pct = None
-    return link, seen
+    link._seen = None
+    return link
 
 
 STATUS = {"mixers": {"S1": {
@@ -36,31 +34,25 @@ STATUS = {"mixers": {"S1": {
 }}}
 
 
-def test_initial_sync_and_patches():
-    import copy
-    link, seen = make(copy.deepcopy(STATUS))
+def test_levels_follow_the_device():
+    link = make(copy.deepcopy(STATUS))
     link._sync_from_status()
-    assert seen["vol"] == [28] and seen["mute"] == [False]           # 71/255 -> 28 %
-    _apply_patch(link.status, [{"op": "replace", "path": "/mixers/S1/levels/volumes/Music", "value": 255}])
+    assert link.levels() == {"Mic": [42, False, "A"], "Music": [28, False, "C"]} and link.level("Music") == (28, False)
+    _apply_patch(link.status, [{"op": "replace", "path": "/mixers/S1/levels/volumes/Music", "value": 255},
+                               {"op": "replace", "path": "/mixers/S1/fader_status/C/mute_state", "value": "MutedToAll"}])
     link._sync_from_status()
-    assert seen["vol"][-1] == 100
-    _apply_patch(link.status, [{"op": "replace", "path": "/mixers/S1/fader_status/C/mute_state", "value": "MutedToAll"}])
+    assert link.level("Music") == (100, True) and link.level("Game") is None and len(link.told) == 2
     link._sync_from_status()
-    assert seen["mute"][-1] is True
-    # other channels are ignored; same value is not re-sent
-    n = len(seen["vol"])
-    _apply_patch(link.status, [{"op": "replace", "path": "/mixers/S1/levels/volumes/Mic", "value": 10},
-                               {"op": "replace", "path": "/mixers/S1/levels/volumes/Music", "value": 255}])
-    link._sync_from_status()
-    assert len(seen["vol"]) == n
+    assert len(link.told) == 2                                       # nothing new, nothing said
     snap = link.snapshot()
-    assert snap["fader"] == "C" and snap["percent"] == 100 and snap["fader_muted"] is True
-    assert snap["faders"] == {"A": "Mic", "C": "Music"}
+    assert snap["levels"]["Music"] == [100, True, "C"] and snap["faders"] == {"A": "Mic", "C": "Music"}
+    link.connected = False
+    assert link.level("Music") is None
 
 
-def test_disabled_link_tracks_but_does_not_drive():
-    import copy
-    link, seen = make(copy.deepcopy(STATUS), enabled=False)
-    link._sync_from_status()
-    assert seen["vol"] == [] and link.fader_value == 71
-    assert clean({"fader_channel": "Bogus"})["fader_channel"] == "Music"
+def test_setting_a_level_and_a_mute():
+    link = make(copy.deepcopy(STATUS))
+    link.set_level("Music", 40)
+    assert link.set_muted("Music", True) and link.set_muted("Music", False) and not link.set_muted("Game", True)
+    assert link.sent == [{"SetVolume": ["Music", 102]}, {"SetFaderMuteState": ["C", "MutedToAll"]}, {"SetFaderMuteState": ["C", "Unmuted"]}]
+    assert clean({"fader_channel": "Bogus", "native": 0}) == {"native": False}

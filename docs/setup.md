@@ -112,8 +112,8 @@ a character; switch to `live` in Settings when you want monitoring during play.
 
 ## 8b. YouTube Music through Hellrider (optional)
 
-Hellrider plays YouTube Music itself, on the channel its music bot listens
-on, and ducks Discord's copy under your voice. One step: **Settings > Music >
+Hellrider plays YouTube Music itself, on the GoXLR's Music
+channel, and ducks Discord's copy under your voice. One step: **Settings > Music >
 Sign in to YouTube Music**, with the Google account you use there. Without
 it the music plays too, with advertisements and without your playlists.
 
@@ -126,31 +126,22 @@ music drops 8 dB whenever you speak and comes back about a second later.
 
 ### Your volume vs. Discord's
 
-The loopback carries YouTube Music's own volume, so Hellrider undoes it on
-the way to Discord: the **You hear** slider (YouTube Music's volume) never
-changes what the players get; **Discord** (Settings → Music → Music level
-in Discord) is the only knob for them. Muting YouTube Music itself still
-mutes everyone - the strip warns. For a private mute, either use the GoXLR
-Game fader/mute, or turn on Settings → Music → **Hellrider plays the music
-in my headphones**: then YouTube Music is pinned to 100 %, Hellrider mixes
-the music into your headphones at its own level, and the ear button in the
-strip mutes it for you alone. (Untick Game → Headphones in the GoXLR app
-first, or you hear it twice.)
+The player always plays at 100 %, and Hellrider records it before the GoXLR's
+fader. So the **You hear** slider, the GoXLR's Music fader and its mute button
+change what *you* hear and nothing else. **Discord** (Settings → Music →
+Music level in Discord) is the knob for the players.
 
-### The GoXLR fader as the music knob
+### The Music channel
 
-With **GoXLR Utility** running (the community driver app; its API is on by
-default), the fader assigned to the Music channel sets YouTube Music's
-volume and its mute button mutes YouTube Music. Settings → Music → *GoXLR
-fader* shows the connection and lets you pick another channel. Hellrider
-never changes anything on the GoXLR itself - your profile stays yours.
-Muting there mutes for everyone (Discord included), as you asked.
+Hellrider puts its player on the GoXLR's **Music** channel by itself. *You
+hear*, the deck's music knob and the fader all set that one channel, with the
+GoXLR Utility running or with Hellrider running the GoXLR. A fader that was
+moved on screen takes over again once your hand moves it past the new level.
+Without a GoXLR the slider sets the player's own level.
 
-Channel plan that works: YouTube Music → **Music** (the tap captures it),
-browsers and everything else → **System**, and Hellrider's *Headphones*
-output (Settings → Audio) on a channel that is **not** the one the tap
-captures - otherwise the loopback would pick up your own voice monitor
-and send it to Discord. Hellrider refuses that combination with a message.
+The bot hears only Hellrider's player: a video in your browser on the same
+Music channel stays with you. In the GoXLR app, leave Music → Chat Mic off, or
+the players hear the music a second time through your microphone.
 
 ## 8c. The music bot: how Discord hears the music
 

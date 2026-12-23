@@ -265,23 +265,22 @@ function buildPlayer(box) {
 
   const side = el("div", "mu-side");
   const vol = el("label", "mu-sl"), vr = document.createElement("input"), vv = el("span", "v", "");
-  vr.type = "range"; vr.min = 0; vr.max = 100; vr.step = 1; vr.title = "YouTube Music volume (what you hear) — Discord is compensated and does not change";
+  vr.type = "range"; vr.min = 0; vr.max = 100; vr.step = 1; vr.title = "How loud you hear the music. Discord does not change";
   vol.append(el("span", "", "You hear"), vr, vv);
   const vFill = () => vr.style.setProperty("--fill", `${(vr.value - vr.min) / (vr.max - vr.min) * 100}%`);
-  /* Not every pixel is a command: while dragging
-     send at most one every 900 ms, and always the final value on release */
+  /* not every pixel is a command, but the last one always is */
   let volLast = 0, volTimer = null, volPending = null;
-  const sendVol = v => { const mon = state.engine && state.engine.settings.music && state.engine.settings.music.monitor; if (mon) api("/api/settings", "PUT", { music: { monitor_db: v } }); else mcmd("setVolume", v); };
+  const sendVol = v => mcmd("setVolume", v);
   const pushVol = (v, final) => {
     volPending = v;
-    const wait = final ? 0 : Math.max(0, (music.data && music.data.source === "builtin" ? 60 : 900) - (Date.now() - volLast));
+    const wait = final ? 0 : Math.max(0, 60 - (Date.now() - volLast));
     if (volTimer) { if (!final) return; clearTimeout(volTimer); }
     volTimer = setTimeout(() => { volTimer = null; volLast = Date.now(); const x = volPending; volPending = null; if (x !== null) sendVol(x); }, wait);
   };
-  vr.addEventListener("input", () => { vv.textContent = vr.max == 6 ? `${vr.value > 0 ? "+" : ""}${vr.value} dB` : vr.value; vFill(); pushVol(Number(vr.value), false); });
+  vr.addEventListener("input", () => { vv.textContent = vr.value; vFill(); pushVol(Number(vr.value), false); });
   vr.addEventListener("change", () => pushVol(Number(vr.value), true));
   for (const [ev, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false]]) vr.addEventListener(ev, () => { music.seeking = on; });
-  const mute = iconBtn("mumute", UI.ear, "Mute for me only (monitor mode)", () => { const m = state.engine.settings.music; api("/api/settings", "PUT", { music: { monitor_mute: !m.monitor_mute } }); });
+  const mute = iconBtn("mumute", UI.ear, "Mute the music for you. Discord keeps hearing it", () => mcmd("toggleMute"));
   const disc = el("label", "mu-sl"), dr = document.createElement("input"), dv = el("span", "v", "");
   dr.type = "range"; dr.min = -40; dr.max = 12; dr.step = 1; dr.title = "How loud the music bot plays in Discord"; disc.append(el("span", "", "Discord"), dr, dv);
   const dFill = () => dr.style.setProperty("--fill", `${(Number(dr.value) + 40) / 52 * 100}%`);
@@ -329,7 +328,8 @@ function renderMusic() {
   if (!live) { notes.push((d && d.error) || "YouTube Music is starting…"); bad = !!(d && d.error); }
   if (live && d.notice) { notes.push(d.notice); bad = true; }
   if (live) {
-    if (d.output && (d.output.state === "missing" || d.output.state === "error") && d.bot && d.bot.configured) { notes.push(`The music cannot play on “${d.output.wanted}” (${d.output.error}): Discord may hear nothing`); bad = true; }
+    const gx = state.engine && state.engine.goxlr;
+    if (d.output && (d.output.state === "error" || (d.output.state === "missing" && (d.output.wanted !== "Music" || (gx && gx.connected))))) { notes.push(`The music cannot play on “${d.output.wanted}” (${d.output.error})`); bad = true; }
     else if (!d.signed_in) notes.push("Not signed in to YouTube Music: adverts play, and your playlists are missing (Settings → Music)");
   }
   if (live && d.refused) { notes.push(`YouTube Music does not play this song: ${d.refused}`); bad = true; }
@@ -337,15 +337,14 @@ function renderMusic() {
   if (live && bot) {
     if (bot.status === "joined" && bot.joined) {
       if (tap && tap.state !== "running") { notes.push(tap.error || `Music tap: ${tap.state}`); bad = true; }
-      if (tap && tap.source_muted) { notes.push("YouTube Music itself is muted — Discord gets nothing. Unmute it there; mute yourself with the ear button (monitor mode) or the GoXLR fader."); bad = true; }
       const f = bot.frames || 0, prev = music.botFrames || { f: 0, starved: 0, quiet: 0 };
       if (f - prev.f >= 100) {                       // judge the last ~2 s of frames
         const st = (bot.starved - prev.starved) / (f - prev.f), qu = (bot.quiet - prev.quiet) / (f - prev.f);
         music.botSilent = st > 0.8 ? "starved" : qu > 0.95 ? "quiet" : "";
         music.botFrames = { f, starved: bot.starved, quiet: bot.quiet };
       }
-      if (music.botSilent === "starved") { notes.push("The bot is sending silence: the music tap is not feeding it (Settings → Music)"); bad = true; }
-      else notes.push(`♪ bot in ${bot.joined.channel}` + (music.botSilent === "quiet" ? " — nothing on the Game channel right now" : ""));
+      if (music.botSilent === "starved") { notes.push("The bot is sending silence: the recording of the player gives nothing"); bad = true; }
+      else notes.push(`♪ bot in ${bot.joined.channel}` + (music.botSilent === "quiet" ? " (no music right now)" : ""));
     }
     else if (bot.status === "online") notes.push("Discord does not hear the music: the bot is not in a voice channel");
     else if (!bot.configured) notes.push("Discord does not hear the music: set up the music bot in Settings → Music.");
@@ -373,17 +372,10 @@ function renderMusic() {
   swapIcon(e.pp, pl.playing ? UI.pause : UI.play); const pt = pl.playing ? "Pause" : "Play"; e.pp.title = pt; e.pp.setAttribute("aria-label", pt);
   swapIcon(e.rep, pl.repeat === 2 ? MU.repeat1 : MU.repeat); e.rep.classList.toggle("on", pl.repeat === 1 || pl.repeat === 2);
   const rt = pl.repeat === 2 ? "Repeats this song" : pl.repeat === 1 ? "Repeats the queue" : "Repeat is off"; e.rep.title = rt; e.rep.setAttribute("aria-label", rt);
-  if (ms.monitor) {
-    // monitor mode: the slider is Hellrider's headphone level, the button is mute-for-me
-    if (e.vr.max != 6) { e.vr.min = -40; e.vr.max = 6; }
-    e.mute.classList.remove("hidden"); e.mute.classList.toggle("on", !!ms.monitor_mute); e.mute.title = ms.monitor_mute ? "Muted for you — Discord still hears it. Tap to unmute" : "Mute for me only (Discord keeps hearing it)";
-    if (!music.seeking && document.activeElement !== e.vr) { e.vr.value = ms.monitor_db ?? 0; e.vv.textContent = ms.monitor_mute ? "muted" : `${e.vr.value > 0 ? "+" : ""}${e.vr.value} dB`; e.vFill(); }
-    e.vol.title = "Your headphone level for the music (Hellrider plays it) — Discord is separate";
-  } else {
-    if (e.vr.max != 100) { e.vr.min = 0; e.vr.max = 100; }
-    e.mute.classList.add("hidden");
-    if (!music.seeking && pl.volume != null && document.activeElement !== e.vr) { e.vr.value = pl.volume; e.vv.textContent = pl.muted ? "muted" : pl.volume; e.vFill(); }
-  }
+  e.mute.classList.toggle("on", !!pl.muted);
+  const mt = pl.muted ? "Muted for you, Discord still hears it. Tap to unmute" : "Mute the music for you. Discord keeps hearing it"; e.mute.title = mt; e.mute.setAttribute("aria-label", mt);
+  if (!music.seeking && pl.volume != null && document.activeElement !== e.vr) { e.vr.value = pl.volume; e.vv.textContent = pl.muted ? "muted" : pl.volume; e.vFill(); }
+  e.vol.title = pl.on ? `The GoXLR's ${pl.on} channel: the same volume as its fader. Discord does not change` : "How loud you hear the music. Discord does not change";
   const dc = (state.engine && state.engine.settings.discord) || {};
   if (document.activeElement !== e.dr) { e.dr.value = dc.gain_db ?? 0; e.dv.textContent = `${e.dr.value > 0 ? "+" : ""}${e.dr.value} dB`; e.dFill(); }
   e.duck.classList.toggle("hidden", !ms.duck_enabled || !(d.bot && d.bot.status === "joined"));

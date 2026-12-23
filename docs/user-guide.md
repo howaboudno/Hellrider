@@ -43,17 +43,16 @@ There are two builds of the same app:
 GoXLR Chat Mic ──► noise gate ──► voice chain (or dry) ──► CABLE Input ──► Discord (your "mic")
                                         │                      ▲
                                         │  soundboard ─────────┤  (both mixed into the same feed)
-                                        │  music (mic route) ──┘  ducked under your voice
                                         ▼
-                                  headphones (GoXLR channel): PREVIEW copy, soundboard copy,
-                                  optionally the music (monitor mode)
+                                  headphones (GoXLR channel): PREVIEW copy, soundboard copy
 
-YouTube Music ──► GoXLR channel (you hear it) ──► loopback tap ──► CABLE (mono) or Discord bot (stereo)
+Hellrider's player ──┬─► GoXLR Music channel ──► you hear it, at your fader
+                     └─► Discord bot (stereo), always at full level, ducked under your voice
 ```
 
 Three audio devices, always: the **microphone** (capture), the **cable**
 to Discord (broadcast) and your **headphones** (monitor). Everything you
-send to Discord — your voice, a character voice, sound effects, music —
+send to Discord — your voice, a character voice, sound effects —
 leaves through the cable, so Discord sees one microphone. The headphones
 get their own mix so you can hear a voice before the table does.
 
@@ -222,9 +221,8 @@ then:
   playlists or a new one, **Start a mix** plays a mix made from it;
 - **shuffle, previous, play / pause, next, repeat**, and the position in the
   song (drag to seek);
-- **You hear** — YouTube Music's own volume, i.e. what *you* hear through
-  the GoXLR. Discord is compensated, so this slider never changes what the
-  players get;
+- **You hear** — the GoXLR's Music channel: the same level as its fader. It
+  never changes what the players get, and neither does its mute button;
 - **Discord** — how loud the music bot plays in Discord (−40…+12 dB; the
   same value as Settings → Music → *Music level in Discord*);
 - the **duck** lamp lights while your voice pushes the music down;
@@ -233,14 +231,9 @@ then:
   off, or takes it out again. While the bot is in a channel, the button shows
   which one. Only on the whole player; the small one stays small.
 
-In **monitor mode** (Settings → Music → *Hellrider plays the music in my
-headphones*) *You hear* becomes Hellrider's own headphone level for the
-music (−40…+6 dB) and an **ear** button appears: mute for me only —
-Discord keeps hearing it.
-
 The line on top says where the music goes and when something is off: the
 bot in its channel, or not in one (only then does Discord hear the
-music: **Join**), the bot not set up, YouTube Music muted, the bot
+music: **Join**), the bot not set up, the bot
 starved.
 While the player is not ready, it is on the Music tab only and says why.
 
@@ -435,17 +428,10 @@ The gear opens the settings sheet; the tabs at its top are:
   64…512 kbps); **Bot token** + *Save token*; **Restart the bot**,
   **Stop / Start the bot** (the switch the routines flip) and **Restart
   Hellrider**.
-- **Music from** — the GoXLR channel YouTube Music plays to, which
-  Hellrider picks up while the bot is in a channel (it must not be
-  Hellrider's own headphone channel).
+- **What you hear** — the level and mute of the GoXLR's Music channel.
 - **Ducking** — *Duck the music under your voice*, *Duck depth*, *Voice
   threshold* (attack 30 ms, hold 350 ms, release 0.9 s).
-- **Headphones** — *Hellrider plays the music in my headphones* (monitor
-  mode — untick Game → Headphones in the GoXLR app first, or you hear it
-  twice).
-- **GoXLR fader** — *Fader on "Music" sets YouTube Music's volume*, *Its
-  mute button mutes YouTube Music*, *Hellrider runs the GoXLR itself*,
-  which channel to follow, and the connection state.
+- **GoXLR** — *Hellrider runs the GoXLR itself*, and the connection state.
 
 **Restarting.** Some changes - the bot's token or bitrate, who runs the
 GoXLR - only take hold after a restart. Settings then shows a bar at the top

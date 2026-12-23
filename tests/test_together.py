@@ -33,7 +33,7 @@ class FakeGoXLR:
     """The GoXLR Utility's websocket: a status, then patches as a hand moves the fader."""
 
     def __init__(self):
-        self.loop, self.clients = asyncio.new_event_loop(), set()
+        self.loop, self.clients, self.sets = asyncio.new_event_loop(), set(), {}
         self.up = threading.Event()
         threading.Thread(target=self.loop.run_until_complete, args=(self._serve(),), daemon=True).start()
         assert self.up.wait(5)
@@ -48,6 +48,11 @@ class FakeGoXLR:
                 async for raw in ws:
                     m = json.loads(raw)
                     await ws.send(json.dumps({"id": m["id"], "data": {"Status": STATUS} if m["data"] == "GetStatus" else "Ok"}))
+                    order = m["data"]["Command"][1] if isinstance(m["data"], dict) and "Command" in m["data"] else {}
+                    if "SetVolume" in order:                # what is set comes back as a patch, as at the real one
+                        await self._tell("levels/volumes/" + order["SetVolume"][0], order["SetVolume"][1])
+                    if "SetFaderMuteState" in order:
+                        await self._tell(f"fader_status/{order['SetFaderMuteState'][0]}/mute_state", order["SetFaderMuteState"][1])
             except ConnectionClosed:
                 pass
             finally:
@@ -56,11 +61,13 @@ class FakeGoXLR:
         self.up.set()
         await self.server.wait_closed()
 
+    async def _tell(self, path, value):
+        self.sets[path] = value
+        for ws in list(self.clients):
+            await ws.send(json.dumps({"id": 0, "data": {"Patch": [{"op": "replace", "path": "/mixers/S1/" + path, "value": value}]}}))
+
     def patch(self, path, value):
-        async def send():
-            for ws in list(self.clients):
-                await ws.send(json.dumps({"id": 0, "data": {"Patch": [{"op": "replace", "path": "/mixers/S1/" + path, "value": value}]}}))
-        asyncio.run_coroutine_threadsafe(send(), self.loop).result(5)
+        asyncio.run_coroutine_threadsafe(self._tell(path, value), self.loop).result(5)
 
     def stop(self):
         self.loop.call_soon_threadsafe(self.server.close)
@@ -171,6 +178,7 @@ def test_volume_from_the_deck_the_page_and_the_goxlr(app, goxlr):
     from_the_top(app)
     assert app.ask("/trigger/volume/music?to=40")[0] == 200
     assert app.until(lambda y: y["player"]["volume"] == 40)
+    assert goxlr.sets["levels/volumes/Music"] == 102        # the GoXLR's Music channel, not the player's own volume
     for _ in range(10):                                     # a fast knob: nothing lost
         app.ask("/trigger/volume/music?delta=1")
     assert app.until(lambda y: y["player"]["volume"] == 50)
@@ -235,9 +243,7 @@ def test_check_and_the_bot_side(app):
     assert r["ok"] and r["status"] == "ready" and r["parts"]["The player answers"], f"{r}\n{app.log()}"
     m = app.ask("/api/music")[1]
     assert m["bot"]["status"] == "off" and m["tap"]["state"] in ("off", "missing")
-    app.ask("/api/settings", {"music": {"device": "Music"}}, "PUT")
-    assert app.until(lambda y: y["output"]["wanted"] == "Music")      # it follows the channel the bot hears
-    app.ask("/api/settings", {"music": {"device": "Game"}}, "PUT")
+    assert app.until(lambda y: y["output"]["wanted"] == "Music")      # always the GoXLR's Music channel
 
 
 def test_a_key_right_after_the_start_waits():

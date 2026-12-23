@@ -145,7 +145,7 @@ def test_controls_respond(page, cdp):  # noqa: F811
       slide(document.querySelector('#mx-list input[type=range]'), 33); await wait(200); r.app = mx.data.sessions[0].volume;
       await api('/api/mixer/session', 'PUT', { pid: mx.data.sessions[3].pid, output: 'p-music' }); await wait(60); r.route = mx.data.sessions[3].channel;
       setAppTab('goxlr'); await wait(200);
-      await gxDo('volume', { channel: 'Music', value: 255 }); await wait(150); r.fader = music.data.player.volume; r.percent = state.engine.goxlr.percent;
+      await gxDo('volume', { channel: 'Music', value: 255 }); await wait(150); r.fader = music.data.player.volume; r.percent = state.engine.goxlr.levels.Music[0];
       await gxDo('route', { input: 'Music', output: 'ChatMic', on: true }); await wait(150); r.routing = gx.d.routing.Music.ChatMic;
       setAppTab('hellrider'); await api('/api/preset/goblin/activate', 'POST'); await wait(60); r.voice = document.querySelector('#hears-text').textContent;
       await api('/api/sound/camp-fire/play', 'POST', {}); await wait(250); r.playing = document.querySelectorAll('.np-row').length;

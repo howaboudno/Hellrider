@@ -151,10 +151,9 @@ a restart; if you ever see it anyway, press **Ctrl+F5**.
 
 ## Music: Discord hears no music
 
-Settings → Music must show *capturing Game (...)*. If it says *missing*, the
-channel name does not match a playback device - pick it from the list. If
-it captures but the level never moves, YouTube Music is not playing to
-that channel: Windows → Sound → Volume mixer → YouTube Music → Output.
+The bot hears only Hellrider's own player, not a browser or another program.
+Diagnostics shows whether it is recording and the level it hears. A level of
+nothing while a song plays: Settings → Music → *Start it again*.
 The strip's Discord level is separate from what you hear.
 
 ## Music: Hellrider's own player
@@ -225,12 +224,10 @@ press Ctrl+F5 — the browser is running the old stylesheet.
 
 ## Music bot: joined, but silent
 
-Settings → Music: with the bot in a channel the tap says *capturing Game
-(...)*, and the player says "bot in <channel>". The bot's own status line is
+With the bot in a channel the player says "bot in <channel>". The bot's own status line is
 under Music bot. A fix that will not take: **Restart the bot**, then
 **Restart Hellrider** (same section).
-If YouTube Music is muted, unmute it (Hellrider pins its volume to 100 % in
-monitor mode). Diagnostics lists bot underruns/drops.
+Your own fader and mute have nothing to do with it. Diagnostics lists bot underruns/drops.
 
 ## Rolling back to an earlier version
 

@@ -215,8 +215,6 @@ function volumeText(l, s) {
   if (!l || !l.state) return "";
   const target = s.target || "music";
   if (target === "music") {
-    const cfg = l.state.settings.music || {};
-    if (cfg.monitor) return Math.round(cfg.monitor_db || 0) + " dB";
     const v = l.music && l.music.player ? l.music.player.volume : null;
     return v == null ? "" : v + "%";
   }
@@ -783,7 +781,7 @@ function decode(context) {
 function show(context, k, answer) {
   k.drawn = null;
   const target = (k.settings || {}).target || "music";
-  const text = answer + (target === "music" && !monitorMix(k) ? "%" : " dB");
+  const text = answer + (target === "music" ? "%" : " dB");
   setIcon(context, 0, text);
 }
 
@@ -794,11 +792,6 @@ async function nudge(context, to) {
   const answer = await hit(context, `/trigger/volume/${encodeURIComponent(target)}` +
     `?to=${isFinite(to) ? to : 0}`);
   if (answer !== null) show(context, k, answer);
-}
-
-function monitorMix(k) {
-  const l = LINKS[k.base];
-  return !!(l && l.state && l.state.settings.music && l.state.settings.music.monitor);
 }
 
 /* ---- deck events ----------------------------------------------------- */

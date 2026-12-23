@@ -100,6 +100,7 @@ class Engine:
         self.music = MusicTap(self.block, s.get("music"))
         if old_tap is not None:
             self.music.stereo_on = old_tap.stereo_on   # the Discord bot keeps playing across restarts
+            self.music.pid_of, self.music.comp, self.music._comp_now = old_tap.pid_of, old_tap.comp, old_tap.comp
         self.sample: np.ndarray | None = self._load_sample()   # user's test line
         self._rec_until = 0.0             # > 0 while recording the test line
         self._rec_chunks: list[np.ndarray] = []
@@ -536,14 +537,10 @@ class Engine:
             self._recompute_status()
             self._bump()
         m = self.music
-        if (m.wanted() and not os.environ.get("HELLRIDER_NO_AUDIO")
-                and m.state in ("running", "missing", "error") and not m.alive()):
+        if m.wanted() and not os.environ.get("HELLRIDER_NO_AUDIO") and not m.alive():
             if m.state == "running":
-                log.warning("music tap stopped delivering — reopening")
-            if time.monotonic() - getattr(self, "_music_retry", 0.0) > 5.0:
-                self._music_retry = time.monotonic()
-                if m.start():
-                    self._bump()
+                log.warning("the music tap stopped or the player is a new one - opening it again")
+            self.follow_music()
 
     def _purge_trash(self, now: float):
         for token, entry in list(self.trash.items()):
@@ -835,34 +832,15 @@ class Engine:
     # ---------------------------------------------------------------- music
 
     def set_music(self, cfg: dict) -> dict:
-        """Ducking applies live; device/monitor (re)open or close the tap."""
-        before = self.music.cfg
-        merged = {**before, **(cfg or {})}
-        mon = (self.dev_state.get("monitor") or {}).get("name") or ""
-        dev = str(merged.get("device") or "")
-        if dev and mon and dev.lower() in mon.lower() and dev != before.get("device"):
-            # the loopback would pick up Hellrider's own headphone mix (your voice, sounds)
-            self.notify({"type": "error",
-                         "message": f"The music tap cannot capture '{dev}': that is Hellrider's "
-                                    f"own headphones channel ({mon}). Move Headphones to another "
-                                    f"GoXLR channel in Settings → Audio, or pick a different "
-                                    f"channel for the music."})
-            merged["device"] = before["device"]
-        self.music.configure(merged)
-        self.settings["music"] = dict(self.music.cfg)
-        now = self.music.cfg
-        if self.ytm is not None:
-            self.ytm.pin_volume = 100 if now["monitor"] else None
-            if getattr(self.ytm, "player", None) is not None:
-                self.ytm.player.set_home(now["device"])          # it plays where the bot listens
-        if now["device"] != before["device"] or now["monitor"] != before["monitor"]:
-            self.follow_music()
+        """How the music dips under the voice. Applies at once."""
+        self.music.configure({**self.music.cfg, **(cfg or {})})
+        self.settings["music"] = {**self.settings["music"], **self.music.cfg}
         self._bump()
         return self.settings["music"]
 
     def follow_music(self) -> None:
-        """Open the music tap when something needs it (the bot in a channel, the
-        headphones), close it when nothing does. Any thread; idempotent."""
+        """Open the music tap when the bot needs it, close it when it does not, and
+        open it anew when the player was started again. Any thread; idempotent."""
         with self._music_follow:
             m = self.music
             if os.environ.get("HELLRIDER_NO_AUDIO"):

@@ -225,7 +225,7 @@ def test_settings_and_diagnostics_sheets(app_url, cdp):
     for h in ("Latency", "Microphone", "Crossfades", "Audio devices", "Backup", "Music bot"):
         assert h in out["heads"]
     assert out["tabs"] == ["Audio", "Mic", "Music", "Voices", "Controls", "Theme", "System"]
-    assert {"YouTube Music", "Music bot", "Ducking", "GoXLR fader"} <= set(out["visibleMusic"])
+    assert {"YouTube Music", "Music bot", "Ducking", "What you hear", "GoXLR"} <= set(out["visibleMusic"])
     assert "This session" in out["diag"] and out["logBtn"]
 
 
@@ -507,12 +507,12 @@ def test_the_player_says_what_is_wrong(app_url, cdp):
     out = cdp.run(app_url + "/", """(async () => {
       const until = async (fn, ms = 6000) => { const t0 = Date.now(); let v; while (!(v = fn()) && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 60)); return v; };
       await until(() => state.engine && state.engine.edition && music.data);
-      const base = { ...music.data, source: "builtin", connected: true, error: "", signed_in: true, notice: "", refused: "", output: { wanted: "Game", state: "ok", error: "" },
+      const base = { ...music.data, source: "builtin", connected: true, error: "", signed_in: true, notice: "", refused: "", output: { wanted: "Music", state: "ok", error: "" },
         track: { id: "x", title: "A song", artist: "B", duration: 60, like: 1 }, player: { playing: true, progress: 3, volume: 50, repeat: 0 } };
       base.bot = { status: "online", configured: true };
       const note = more => { onMusic({ ...base, ...more }); const n = document.querySelector("#music .mu-note"); return [n.textContent, n.classList.contains("err")]; };
       setAppTab("music");
-      const r = { fine: note({}), out: note({ signed_in: false }), dev: note({ output: { wanted: "Game", state: "missing", error: "That sound device is not connected" } }),
+      const r = { fine: note({}), out: note({ signed_in: false }), dev: note({ output: { wanted: "Music", state: "error", error: "That sound device is not connected" } }),
                   no: note({ refused: "Not available in your country" }), stuck: note({ notice: "The music got stuck." }) };
       prefs.set("hr.settingsTab", "music"); openSheet("settings");
       await until(() => document.querySelector("#player-check"));

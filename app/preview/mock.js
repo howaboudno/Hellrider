@@ -90,7 +90,7 @@
     return { pid, exe, name, volume, mute: false, peak: 0, active: loud > 0, device: dev ? dev.name : null, channel: dev ? dev.channel : null, pinned: false, rule: null,
       routable: true, output: "", input: "", recording: null, loud, ...more };
   };
-  const APPS = [app(4100, "hellrider-music", "YouTube Music", 100, "p-game", .5, { pinned: true, output: "p-game" }),
+  const APPS = [app(4100, "hellrider-music", "YouTube Music", 52, "p-music", .5, { pinned: true }),
     app(4200, "discord.exe", "Discord", 85, "p-chat", .35, { pinned: true, output: "p-chat", input: "r-cable", recording: "CABLE Output (sample)", rule: { volume: 85, output: "p-chat", input: "r-cable" } }),
     app(4300, "samplegame.exe", "Sample Game", 70, "p-game", .7, { output: "p-game", rule: { output: "p-game" } }),
     app(4400, "firefox.exe", "Firefox", 60, "p-system", .25), app(4500, "steam.exe", "Steam", 40, "p-system", 0),
@@ -98,14 +98,14 @@
 
   const M = copy(R.music.ytm);
   const you = { id: "u1", name: "You (sample)" };
-  Object.assign(M, { connected: true, signed_in: true, status: "ready", playlistId: "PLsample-evening", output: { wanted: "Game", state: "ok", error: "" } });
+  Object.assign(M, { connected: true, signed_in: true, status: "ready", playlistId: "PLsample-evening", output: { wanted: "Music", state: "ok", error: "" } });
   M.account = { connected: true };
   M.library = { signed_in: true, busy: "", error: "", at: Date.now() / 1000 - 1800, count: PLAYLISTS.length };
   const guilds = [{ id: "g1", name: "Sample server", channels: [
     { id: "c1", name: "Living room", bitrate: 96000, members: [you, { id: "u2", name: "Friend A" }, { id: "u3", name: "Friend B" }] },
     { id: "c2", name: "Game night", bitrate: 64000, members: [] }] }];
   const bot = Object.assign(copy(R.music.bot), { configured: true, enabled: true, status: "joined", user: "Sample Bot", guilds, parked: false, channel_id: "c1" });
-  const play = { queue: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => SONGS[i].id), at: 0, playing: true, from: 73, since: now(), volume: 52, repeat: 0 };
+  const play = { queue: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => SONGS[i].id), at: 0, playing: true, from: 73, since: now(), repeat: 0 };
   const likes = new Map([[SONGS[0].id, true], [SONGS[3].id, true], [SONGS[7].id, true]]);
   const recent = [2, 5, 0, 9, 10, 4, 7, 1, 6, 11].map(i => SONGS[i].id);
 
@@ -126,16 +126,22 @@
     Object.assign(bot, { gain_db: S.settings.discord.gain_db, bitrate_kbps: S.settings.discord.bitrate_kbps, channel_id: S.settings.discord.channel_id, follow_user_id: S.settings.discord.follow_user_id });
     return { ...M, bot, playlists: PLAYLISTS.map(({ songs, ...p }) => p),
       track: s ? { id: s.id, title: s.title, artist: s.artist, album: s.album, duration: s.duration, thumb: s.thumb, like: likes.get(s.id) ? 2 : 1 } : null,
-      player: { ...M.player, playing: play.playing, state: play.playing ? 1 : 0, progress: position(), volume: play.volume, repeat: play.repeat },
+      player: { ...M.player, playing: play.playing, state: play.playing ? 1 : 0, progress: position(), volume: percent("Music"), muted: !!(faderOf("Music") || {}).muted, on: "Music", repeat: play.repeat },
       queue: { index: play.at, items: play.queue.map((id, i) => { const x = song(id); return { i, title: x.title, author: x.artist, duration: time(x.duration), videoId: id, selected: i === play.at }; }) } };
   }
+  const faderOf = channel => Object.values(P.faders).find(f => f.channel === channel);
+  const percent = channel => Math.round(P.volumes[channel] * 100 / 255);
+  function setChannel(channel, value) {
+    P.volumes[channel] = value; const f = faderOf(channel); if (f) f.volume = value;
+    if (channel === "Music") { APPS[0].volume = percent("Music"); pushMusic(); }
+  }
+  function muteMusic(on) { const f = faderOf("Music"); if (f) f.muted = on ?? !f.muted ? "All" : null; else setChannel("Music", on ?? percent("Music") ? 0 : 128); APPS[0].mute = !!(f && f.muted); pushPanel(); }
   function stateData() {
-    const f = Object.keys(P.faders).find(k => P.faders[k].channel === S.settings.goxlr.fader_channel) || null;
-    Object.assign(S.goxlr, { connected: P.connected, rev: P.rev, serial: P.serial, profile: P.profile, mic_profile: P.mic_profile, fader: f,
-      fader_value: f && P.faders[f].volume, percent: f && Math.round(P.faders[f].volume * 100 / 255), fader_muted: !!(f && P.faders[f].muted),
+    Object.assign(S.goxlr, { connected: P.connected, rev: P.rev, serial: P.serial, profile: P.profile, mic_profile: P.mic_profile,
+      levels: Object.fromEntries(Object.keys(P.volumes).map(c => { const f = Object.keys(P.faders).find(k => P.faders[k].channel === c) || null; return [c, [percent(c), !!(f && P.faders[f].muted === "All"), f]]; })),
       faders: Object.fromEntries(Object.entries(P.faders).map(([k, v]) => [k, v.channel])) });
     S.playing = voices.map(voiceRow);
-    S.music_tap = { ...S.music_tap, state: bot.status === "joined" ? "running" : "off", device: "Game (GoXLR sample)" };
+    S.music_tap = { ...S.music_tap, state: bot.status === "joined" ? "running" : "off" };
     S.version += 1;
     return S;
   }
@@ -222,16 +228,15 @@
   const PLAYER = {
     playPause: () => { setPosition(position()); play.playing = !play.playing; }, play: () => { setPosition(position()); play.playing = true; }, pause: () => { setPosition(position()); play.playing = false; },
     next: () => step(1), previous: () => { if (position() > 5) setPosition(0); else step(-1); }, seekTo: v => setPosition(Number(v) || 0),
-    setVolume: v => { play.volume = clamp(Number(v) || 0, 0, 100); }, repeatMode: v => { play.repeat = Number(v) || 0; },
+    setVolume: v => { setChannel("Music", Math.round(clamp(Number(v) || 0, 0, 100) * 2.55)); pushPanel(); }, toggleMute: () => muteMusic(), mute: () => muteMusic(true), unmute: () => muteMusic(false), repeatMode: v => { play.repeat = Number(v) || 0; },
     playQueueIndex: i => { play.at = clamp(Number(i) || 0, 0, play.queue.length - 1); play.playing = true; setPosition(0); heard(); },
     shuffle: () => { const [on] = play.queue.splice(play.at, 1); play.queue = [on, ...play.queue.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1])]; play.at = 0; },
   };
 
   /* GoXLR */
-  const faderOf = channel => Object.values(P.faders).find(f => f.channel === channel);
   const GOXLR = {
-    volume: b => { P.volumes[b.channel] = b.value; const f = faderOf(b.channel); if (f) f.volume = b.value; if (b.channel === S.settings.goxlr.fader_channel) { play.volume = Math.round(b.value * 100 / 255); pushMusic(); } },
-    mute: b => { const f = P.faders[b.fader]; f.muted = f.muted ? null : f.mute_function; },
+    volume: b => setChannel(b.channel, b.value),
+    mute: b => { const f = P.faders[b.fader]; f.muted = f.muted ? null : f.mute_function; pushMusic(); },
     mic_mute: () => { P.cough.muted = P.cough.muted ? null : P.cough.mute_function; },
     fader: b => { const f = P.faders[b.fader], other = faderOf(b.channel); if (other && other !== f) Object.assign(other, { channel: f.channel, volume: P.volumes[f.channel] }); Object.assign(f, { channel: b.channel, volume: P.volumes[b.channel] }); },
     mute_function: b => { P.faders[b.fader].mute_function = b.function; },
@@ -339,7 +344,6 @@
     ["PUT /api/settings", b => { merge(S.settings, b); if (b.discord && "enabled" in b.discord) bot.status = b.discord.enabled ? "online" : "off"; pushState(); pushMusic(); return ok({ restarting: false }); }],
     ["GET /api/devices", () => ({ capture: DEVICES.filter(d => d.kind === "recording").map(d => ({ name: d.name, max_input_channels: 2, max_output_channels: 0 })),
       playback: [...DEVICES.filter(d => d.kind === "playback").map(d => d.name), DEV.broadcast].map(name => ({ name, max_input_channels: 0, max_output_channels: 2 })), current: S.devices })],
-    ["GET /api/music/devices", () => ({ devices: DEVICES.filter(d => d.kind === "playback").map(d => ({ name: d.name })) })],
 
     ["POST /api/music/cmd", b => { const f = PLAYER[b.command]; if (!f) { report.unknown.push("music " + b.command); return sorry("unknown command"); } f(b.data); pushMusic(); return ok(); }],
     ["GET /api/music/recent", () => ({ recent: recent.map(song).map(s => ({ id: s.id, title: s.title, artist: s.artist, thumb: s.thumb })) })],

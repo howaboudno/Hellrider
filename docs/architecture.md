@@ -44,7 +44,8 @@ app/
     devices.py     WASAPI device listing and name-based resolution
     gate.py        microphone noise gate
     meters.py      RMS/peak meter
-    music.py       music tap: loopback capture, ducking, mono ring, stereo FIFO, monitor copy
+    music.py       music tap: the player's sound for the bot, ducking
+    proctap.py     WASAPI process loopback: what one program plays
     chain.py       Node base class, parameter smoothing, Chain
     spectral.py    STFT pitch/formant shifter (the character knob)
     nodes/         every other DSP node (filters, distortion, reverb, vocoder, ...)
@@ -75,7 +76,7 @@ docs/, tests/, tools/, logs/
 
 Dependencies (`requirements.txt`): sounddevice/PortAudio, numpy, scipy,
 soundfile, FastAPI + uvicorn, pystray, Pillow, qrcode, pynput,
-PyAudioWPatch (WASAPI loopback), discord.py[voice], pywebview,
+discord.py[voice], pywebview,
 ytmusicapi, pycaw, psutil, pytest.
 
 ## 2. Start-up
@@ -154,12 +155,11 @@ images (the same `app/icon.py` d20) and copies or links it into
 | thread | owner | does |
 |---|---|---|
 | PortAudio capture callback | `stream.py` | copy mono mic block into `in_ring`, meter |
-| PortAudio broadcast callback | `stream.py` | `b_ring` → × voice gain → `music.mix_into` (ducked) → `pool_b.mix_into` → clip → meter → out |
-| PortAudio monitor callback | `stream.py` | `m_ring` → × gain → `music.mix_into_monitor` → `pool_m.mix_into` → clip → out |
+| PortAudio broadcast callback | `stream.py` | `b_ring` → × voice gain → `music.duck` → `pool_b.mix_into` → clip → meter → out |
+| PortAudio monitor callback | `stream.py` | `m_ring` → × gain → `pool_m.mix_into` → clip → out |
 | `dsp` worker | `engine.py` | pull `in_ring`, record/gate, run current + fading chains, route per the preview matrix into `b_ring` / `m_ring` |
 | `ctl` control loop | `engine.py` | every 2 s: drift corrector, stream watchdog/reconnect, underrun toasts, trash purge, lazy saves; every 0.5 s tick: young-generation GC every 10 s, full GC every 15 min when idle |
-| PyAudioWPatch loopback callback | `music.py` | mono into the music ring, stereo into the FIFO, monitor copy |
-| PyAudioWPatch keep-alive output | `music.py` | silence to the tapped device (a loopback only delivers while something renders) |
+| process loopback thread | `proctap.py` | the player's sound, in stereo, into the reserve the bot reads |
 | `uvicorn` | `api.py` | HTTP + WebSocket; `Hub.broadcaster` at 20 Hz on the asyncio loop |
 | `player` | `player.py` | the player program: its news, orders, and starting it again |
 | `discord-bot` | `discordbot.py` | discord.py client loop; a player thread pulls 20 ms frames |
@@ -341,37 +341,39 @@ only.
 
 ## 7. The music path
 
-`engine/music.py` — `MusicTap`. YouTube Music plays to a GoXLR channel
-(the user hears it through the GoXLR); the tap opens a WASAPI **loopback**
-capture of that channel with PyAudioWPatch (sounddevice's PortAudio has
-no loopback) plus a silent keep-alive output on the same device. The
-capture callback:
+`engine/music.py` — `MusicTap`, `engine/proctap.py` — `ProcessTap`,
+`ownlevel.py` — `OwnLevel`.
 
-- downmixes to mono into `ring` (mono, for the mic route) and, in
-  monitor mode, `ring_m` (the headphone copy);
-- with `stereo_on` (the bot is playing), writes stereo frames into a
-  1 s FIFO the bot reads in 20 ms slices;
-- drops a block when the ring runs more than 8 blocks ahead (the Game
-  channel and the CABLE share no clock: ~one skip per 25 min at the
-  ~14 ppm measured).
+The player plays at a fixed 100 % on the GoXLR's Music channel. `ProcessTap`
+is WASAPI **process loopback** (`ActivateAudioInterfaceAsync` on
+`VAD\Process_Loopback`, plain ctypes): Windows hands over what one process
+plays, before the device's own volume. So the bot hears the player alone, and
+the channel's fader and mute do not reach it. Measured on Windows Server 2025:
 
-`mix_into(out, voice)` runs in the **broadcast callback**: reads one
-block, computes the **duck** envelope from the voice block's RMS
-(threshold `duck_threshold_db`, 30 ms attack, 350 ms hold, 0.9 s release,
-floor `duck_db`), and — on the mic route — adds `music × gain × duck ×
-comp` to the feed. On the bot route it only advances the envelope; the
-bot applies it when it reads the FIFO. `mix_into_monitor()` adds the
-headphone copy × `monitor_db` (no ducking) in the monitor callback.
+- the process's slider in Windows' own mixer *does* count, so `mixer.py` keeps
+  the player's session at 100 % and unmuted;
+- a process started after the recording began is not heard, so the tap records
+  the browser's own sound process (`Player.process`, found by
+  `audio.mojom.AudioService` in its command line) and starts again when that
+  one changes.
 
-**Source-volume compensation**: the loopback carries YouTube Music's own
-volume, so `set_source_volume(vol, muted)` (from the player) sets
-`comp = 100 / volume` (capped +20 dB); Discord's copy is restored to full
-scale, and the *You hear* slider never changes what players get. In
-monitor mode YouTube Music is pinned to 100 % and the user's level is
-Hellrider's own `monitor_db` / `monitor_mute`.
+`stereo_read()` gives the bot 20 ms at a time from a reserve of about 60 ms.
+Sound card and Discord share no clock; when the reserve is 10 ms off, 5 ms are
+crossfaded away or in. `duck(voice)` runs in the broadcast callback and only
+follows the voice (threshold `duck_threshold_db`, 30 ms attack, 350 ms hold,
+0.9 s release, floor `duck_db`); the dip is applied when the bot reads.
 
-`engine.set_music()` refuses to tap the channel that is Hellrider's own
-headphone output (the loopback would carry the voice monitor to Discord).
+**The user's own level** is the volume of the GoXLR's Music channel
+(`OwnLevel`, through `goxlr.py` or `goxlr_native/link.py`). Where there is no
+such channel the page plays at that level itself (`level` in
+`shell/player.js`) and the tap undoes it (`undo_level`), waiting a quarter of
+a second before it turns the bot's copy up, so nobody gets a blast.
+
+Everything Hellrider plays or records with two channels stays stereo: the
+soundboard keeps both sides of a clip (`channels` in `sounds.json`; clips from
+before 4.6 get their second side back in the background from the original),
+and the outputs are two channels wide. The microphone and the voices are mono,
+the same on both sides.
 
 ## 8. Integrations
 
@@ -441,13 +443,12 @@ state (an earlier version silenced the new player).
 **GoXLR Utility** (`goxlr.py`) — `ws://127.0.0.1:14564/api/websocket`.
 `GetStatus` once, then unsolicited `Patch` messages (JSON Patch, id
 2⁶⁴−1) applied to the cached status; `Ping` every 30 s idle; reconnect
-with backoff. From the status: the fader carrying `fader_channel`
-(default Music), its volume (0–255 → %) and mute state → `on_volume`
-(coalesced to one `setVolume` per 350 ms in main) / `on_mute`; profile
-names, device type, the mic profile's gate/compressor for display.
-`command()` sends `{"Command": [serial, payload]}`; the only command
-Hellrider ever sends is `LoadProfile` from a routine's `goxlr profile`.
-Nothing on the device is changed otherwise.
+with backoff. From the status: `levels()`, every channel's volume in percent,
+whether it is muted and which fader carries it; profile names, device type,
+the mic profile's gate/compressor for display. `command()` sends
+`{"Command": [serial, payload]}`: `SetVolume` and `SetFaderMuteState` when the
+user moves a level in Hellrider, `LoadProfile` from a routine's `goxlr
+profile`. Nothing on the device is changed otherwise.
 
 **Windows mixer** (`mixer.py`) — pycaw on a worker thread with its own
 COM apartment. Every 0.5 s it enumerates every *active render device*

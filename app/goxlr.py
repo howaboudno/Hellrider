@@ -1,10 +1,10 @@
 """GoXLR Utility client (goxlr-on-linux daemon, local websocket API).
 
-One job, per the user: the physical fader assigned to the Music channel
-sets YouTube Music's volume, and its mute button mutes YouTube Music.
-Nothing on the GoXLR is changed by Hellrider - the profile stays exactly
-as the user tuned it. The mic gate/compressor values are read so the UI
-can show them beside Hellrider's own gate.
+It knows the volume of every channel and which fader it is on, and sets one
+when the user turns the music's level in Hellrider (app/ownlevel.py). Nothing
+else on the GoXLR is changed by Hellrider - the profile stays exactly as the
+user tuned it. The mic gate/compressor values are read so the UI can show them
+beside Hellrider's own gate.
 
 Protocol (verified against Utility 1.2.4): ws://127.0.0.1:14564/api/websocket
   -> {"id": n, "data": "GetStatus"}                 <- {"id": n, "data": {"Status": {...}}}
@@ -20,21 +20,14 @@ import threading
 log = logging.getLogger("goxlr")
 
 URL = "ws://127.0.0.1:14564/api/websocket"
-DEFAULTS = {"enabled": True, "fader_channel": "Music", "sync_volume": True, "sync_mute": True,
-            "native": True}       # True: Hellrider runs the GoXLR itself (goxlr_native/link.py)
+DEFAULTS = {"native": True}       # True: Hellrider runs the GoXLR itself (goxlr_native/link.py)
 MUTED = ("MutedToX", "MutedToAll")
 
 
 def clean(cfg: dict | None) -> dict:
     out = dict(DEFAULTS)
-    if isinstance(cfg, dict):
-        for k in ("enabled", "sync_volume", "sync_mute", "native"):
-            if k in cfg:
-                out[k] = bool(cfg[k])
-        ch = cfg.get("fader_channel")
-        if isinstance(ch, str) and ch in ("Mic", "LineIn", "Console", "System", "Game", "Chat",
-                                          "Sample", "Music", "Headphones", "MicMonitor", "LineOut"):
-            out["fader_channel"] = ch
+    if isinstance(cfg, dict) and "native" in cfg:
+        out["native"] = bool(cfg["native"])
     return out
 
 
@@ -88,19 +81,15 @@ def _apply_patch(doc, ops):
 
 
 class GoXLRLink:
-    def __init__(self, cfg: dict | None, on_volume=None, on_mute=None, on_change=None):
+    def __init__(self, cfg: dict | None, on_change=None):
         self.cfg = clean(cfg)
-        self.on_volume = on_volume        # fn(percent 0-100)
-        self.on_mute = on_mute            # fn(bool muted)
         self.on_change = on_change or (lambda: None)
         self.status: dict = {}
         self.serial: str | None = None
         self.connected = False
         self.error = ""
         self.version = 0
-        self.fader_value: int | None = None     # 0-255
-        self.fader_muted: bool | None = None
-        self._last_sent_pct = None
+        self._seen = None                 # the levels the interface has been told
         self._stop = threading.Event()
         self._loop = None
         self._ws = None
@@ -112,8 +101,6 @@ class GoXLRLink:
 
     def configure(self, cfg: dict) -> dict:
         self.cfg = clean({**self.cfg, **(cfg or {})})
-        self._last_sent_pct = None
-        self._sync_from_status()
         self._touch()
         return self.cfg
 
@@ -156,51 +143,47 @@ class GoXLRLink:
             self.serial = next(iter(mixers))
         return mixers[self.serial]
 
-    def _fader_for(self, m: dict):
+    def _fader_for(self, m: dict, channel: str):
         for fid, f in (m.get("fader_status") or {}).items():
-            if f.get("channel") == self.cfg["fader_channel"]:
+            if f.get("channel") == channel:
                 return fid, f
         return None, None
 
+    def levels(self) -> dict:
+        """{channel: [percent, muted, fader or None]}"""
+        m, out = self.mixer() or {}, {}
+        for ch, v in ((m.get("levels") or {}).get("volumes") or {}).items():
+            fid, f = self._fader_for(m, ch)
+            out[ch] = [round(int(v) * 100 / 255), bool(f) and f.get("mute_state") in MUTED, fid]
+        return out
+
+    def level(self, channel: str) -> tuple[int, bool] | None:
+        got = self.levels().get(channel) if self.connected else None
+        return (got[0], got[1]) if got else None
+
+    def set_level(self, channel: str, percent: int) -> None:
+        self.command({"SetVolume": [channel, round(percent * 255 / 100)]})
+
+    def set_muted(self, channel: str, on: bool) -> bool:
+        """False: that channel is on no fader, so there is no mute button to press."""
+        fid, _ = self._fader_for(self.mixer() or {}, channel)
+        if fid is None:
+            return False
+        self.command({"SetFaderMuteState": [fid, "MutedToAll" if on else "Unmuted"]})
+        return True
+
     def _sync_from_status(self):
-        m = self.mixer()
-        if m is None:
-            return
-        vol = (m.get("levels") or {}).get("volumes", {}).get(self.cfg["fader_channel"])
-        fid, f = self._fader_for(m)
-        muted = (f or {}).get("mute_state") in MUTED if f else None
-        changed = False
-        if vol is not None and vol != self.fader_value:
-            self.fader_value = int(vol)
-            changed = True
-            if self.cfg["enabled"] and self.cfg["sync_volume"] and self.on_volume:
-                pct = round(int(vol) * 100 / 255)
-                if pct != self._last_sent_pct:
-                    self._last_sent_pct = pct
-                    try:
-                        self.on_volume(pct)
-                    except Exception as e:
-                        log.debug("on_volume: %s", e)
-        if muted is not None and muted != self.fader_muted:
-            self.fader_muted = muted
-            changed = True
-            if self.cfg["enabled"] and self.cfg["sync_mute"] and self.on_mute:
-                try:
-                    self.on_mute(muted)
-                except Exception as e:
-                    log.debug("on_mute: %s", e)
-        if changed:
+        now = self.levels()
+        if now != self._seen:
+            self._seen = now
             self._touch()
 
     def snapshot(self) -> dict:
         m = self.mixer() or {}
         mic = m.get("mic_status") or {}
-        fid, f = self._fader_for(m) if m else (None, None)
         return {
             "connected": self.connected, "error": self.error, "serial": self.serial,
-            "enabled": self.cfg["enabled"], "fader_channel": self.cfg["fader_channel"],
-            "fader": fid, "fader_value": self.fader_value, "fader_muted": self.fader_muted,
-            "percent": None if self.fader_value is None else round(self.fader_value * 100 / 255),
+            "levels": self.levels(),
             "device": (m.get("hardware") or {}).get("device_type"),
             "profile": m.get("profile_name"), "mic_profile": m.get("mic_profile_name"),
             "gate": mic.get("noise_gate"), "compressor": mic.get("compressor"),
@@ -235,9 +218,7 @@ class GoXLRLink:
                     m = self.mixer()
                     self.connected, self.error = True, ""
                     backoff = 2.0
-                    log.info("GoXLR Utility connected: %s %s, fader %s -> %s",
-                             (m or {}).get("hardware", {}).get("device_type"), self.serial,
-                             self._fader_for(m or {})[0], self.cfg["fader_channel"])
+                    log.info("GoXLR Utility connected: %s", (m or {}).get("hardware", {}).get("device_type"))
                     self._sync_from_status()
                     while not self._stop.is_set():
                         try:

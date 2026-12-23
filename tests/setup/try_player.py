@@ -46,11 +46,15 @@ def fake():
     os.environ["HELLRIDER_PLAYER_SITE"] = str(ROOT / "tests" / "fake_ytm")
     import numpy as np
 
-    from app.engine.music import MusicTap, list_loopback_devices
+    import sounddevice as sd
+
+    from app.engine.music import MusicTap
+    from pycaw.pycaw import AudioUtilities
+
     from app.mixer import Mixer, PLAYER
     from app.player import HostedMusic, Player
 
-    devices = [d["name"] for d in list_loopback_devices()]
+    devices = [d["name"] for d in sd.query_devices() if d["max_output_channels"] and "WASAPI" in sd.query_hostapis(d["hostapi"])["name"]]
     print("sound devices:", devices, flush=True)
     tell("there is a sound device", bool(devices))
     if not devices:
@@ -77,36 +81,42 @@ def fake():
     row = until(in_mixer, 10)
     tell("the Mixer shows it by name, on that device", bool(row) and row["name"] == "YouTube Music" and row["device"] == first, str(row))
 
-    def heard(name):
-        """What the bot would send: level and pitch on that channel."""
-        tap = MusicTap(256, {"device": name})
-        tap.stereo_on = True
+    def heard():
+        """What the bot sends: the level and the pitch of both sides."""
+        tap = MusicTap(256)
+        tap.pid_of, tap.stereo_on = (lambda: player.process), True
         if not tap.start():
-            return 0.0, 0.0, tap.error
-        time.sleep(1.5)
-        x = tap._st[:, 0].copy()
-        print(f"       tap: {tap.state} {tap.device_name}, {tap._st_w} frames, {tap._ch} ch, peak {np.abs(x).max():.4f}", flush=True)
+            return 0.0, 0.0, 0.0, tap.error
+        out, got = np.zeros((960, 2), "float32"), []
+        while len(got) < 75:
+            time.sleep(0.02)
+            tap.stereo_read(out)
+            got.append(out.copy())
         tap.stop()
-        spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
-        return float(np.sqrt(np.mean(x ** 2))), float(np.argmax(spec) * 48000 / len(x)), ""
+        x = np.concatenate(got[25:])
+        pitch = [float(np.argmax(np.abs(np.fft.rfft(x[:, i] * np.hanning(len(x))))) * 48000 / len(x)) for i in (0, 1)]
+        return float(np.sqrt(np.mean(x ** 2))), *pitch, f"process {tap.pid_of()} (browser {player._browser}), {tap.snapshot()}"
 
-    # The bot's tap listens to what Windows plays on a channel. The virtual
-    # cable here gives a tap nothing, whoever plays (measured with a plain
-    # tone), so what comes out of the cable's far end counts instead.
-    import sounddevice as sd
-    far = next((i for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] and d["name"].startswith("CABLE Output")
-                and "WDM" in sd.query_hostapis(d["hostapi"])["name"]), None)
-    rms, hz, why = heard(first)
-    if rms < 0.01 and far is not None:
-        rate = int(sd.query_devices(far)["default_samplerate"])
-        x = sd.rec(rate, samplerate=rate, channels=1, device=far, dtype="float32", blocking=True)[:, 0]
-        rms, hz = float(np.sqrt(np.mean(x ** 2))), float(np.argmax(np.abs(np.fft.rfft(x * np.hanning(len(x))))) * rate / len(x))
-        print("   -   the tap hears nothing of this driver; listening at the cable's far end instead", flush=True)
-    tell("the right tone comes out", rms > 0.01 and abs(hz - 440) < 15, f"level {rms:.3f}, {hz:.0f} Hz {why}")
+    rms, left, right, why = heard()
+    tell("the bot hears the player, left and right apart", rms > 0.05 and abs(left - 440) < 5 and abs(right - 880) < 5,
+         f"level {rms:.3f}, {left:.0f} / {right:.0f} Hz, {why}")
+    player.set_level(0.02)
+    time.sleep(1)
+    low = heard()[0]
+    tell("the user's own level reaches the sound", abs(low / max(rms, 1e-9) - 0.02) < 0.005, f"{low / max(rms, 1e-9):.4f}")
+    player.set_level(1.0)
     if row:
         mixer.set_volume(row["pid"], 40)
         tell("the Mixer's volume works", until(lambda: (in_mixer() or {}).get("volume") == 40, 5))
-        mixer.set_volume(row["pid"], 100)
+        from app.ownlevel import OwnLevel
+        tap = MusicTap(256)
+        mixer.own = OwnLevel(player, lambda: tap, {"level": 100})
+        tell("the slider in Windows goes back to full, or the bot would hear less",
+             until(lambda: [s.SimpleAudioVolume.GetMasterVolume() for s in AudioUtilities.GetAllSessions() if s.ProcessId == row["pid"]] == [1.0], 5))
+        mixer.set_volume(row["pid"], 40)
+        tell("and the Mixer sets the user's own level", until(lambda: (in_mixer() or {}).get("volume") == 40, 5) and player.level == 0.4, str(player.level))
+        mixer.own = None
+        player.set_level(1.0)
     if last != first:
         target = until(lambda: next((d for d in mixer.devices if d["name"] == last and d["kind"] == "playback"), None), 10)
         if row and target:

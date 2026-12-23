@@ -53,13 +53,11 @@ Per-voice crossfades, intensity, colours etc. are in `presets_user.json`.
 
 | key | default | range / values | notes |
 |---|---|---|---|
-| `device` | `"Game"` | substring of a playback device name (≤ 64 chars) | *Music from*; picked up while the bot is in a channel; must not be Hellrider's headphone channel |
+| `level` | `60` | 0 … 100 | *You hear*, for a PC without a GoXLR Music channel |
+| `muted` | `false` | | the same, muted |
 | `duck_enabled` | `true` | | |
 | `duck_db` | `-8.0` | −30 … 0 | how far the music dips under the voice |
 | `duck_threshold_db` | `-42.0` | −70 … −10 | voice RMS that counts as speaking |
-| `monitor` | `false` | | Hellrider plays the music into the headphones itself; YouTube Music is pinned to 100 % |
-| `monitor_db` | `0.0` | −40 … +6 | the *You hear* level in monitor mode |
-| `monitor_mute` | `false` | | mute for me only |
 
 
 Until v3.6 there were also `enabled`, `route` (`mic` / `bot`) and `gain_db`: the
@@ -82,13 +80,6 @@ removed at the first start of v4.3.
 
 `native` (default `false`): Hellrider runs the GoXLR itself, without the
 Utility. Needs a restart. See goxlr-native.md.
-
-| key | default | values | notes |
-|---|---|---|---|
-| `enabled` | `true` | | the fader drives YouTube Music's volume |
-| `fader_channel` | `"Music"` | Mic LineIn Console System Game Chat Sample Music Headphones MicMonitor LineOut | which channel's fader to follow |
-| `sync_volume` | `true` | | not in the UI (`enabled` covers it) |
-| `sync_mute` | `true` | | the fader's mute button mutes YouTube Music |
 
 ## Startup manager (`launcher`)
 

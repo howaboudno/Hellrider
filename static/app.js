@@ -1546,19 +1546,6 @@ async function settingsMusic(c, section) {
   bsec.appendChild(tokRow);
   bsec.appendChild(el("div", "set-note", "Session routines drive the bot too: “bot join” switches it on if needed and joins the channel you are in (or its home channel); “bot leave” leaves; “bot off” leaves and switches it off."));
 
-  /* where the music is picked up */
-  const fsec = section("Music from");
-  const devs2 = await api("/api/music/devices");
-  const dsel = document.createElement("select");
-  for (const dv of (devs2 && devs2.devices) || []) { const o = el("option", "", dv.name); o.value = dv.name; if ((mu.device || "Game") && dv.name.toLowerCase().includes((mu.device || "Game").toLowerCase())) o.selected = true; dsel.appendChild(o); }
-  if (!dsel.options.length) { const o = el("option", "", mu.device || "Game"); o.value = mu.device || "Game"; dsel.appendChild(o); }
-  dsel.onchange = () => put({ music: { device: dsel.value } });
-  const df = field("Channel YouTube Music plays to", dsel);
-  const tap = state.engine.music_tap || {};
-  df.appendChild(el("div", "set-note" + (tap.state === "running" || tap.state === "off" ? "" : " warn"), tap.state === "running" ? `capturing ${tap.device}` : tap.state === "off" ? "picked up as soon as the bot joins a channel" : (tap.error || tap.state)));
-  fsec.appendChild(df);
-  fsec.appendChild(el("div", "set-note", "Hellrider plays YouTube Music on this channel by itself. You keep hearing it through the GoXLR; only Discord’s copy passes through Hellrider."));
-
   /* ducking */
   const dsec = section("Ducking");
   const dkRow = el("div", "set-row"); dkRow.appendChild(el("label", "", "Duck the music under your voice"));
@@ -1566,30 +1553,23 @@ async function settingsMusic(c, section) {
   dsec.appendChild(sliderRow("Duck depth", { min: -30, max: 0, step: 1, value: mu.duck_db ?? -8, fmt: v => `${v} dB`, onChange: v => put({ music: { duck_db: v } }) }));
   dsec.appendChild(sliderRow("Voice threshold", { min: -70, max: -10, step: 1, value: mu.duck_threshold_db ?? -42, fmt: v => `${v} dB`, onChange: v => put({ music: { duck_threshold_db: v } }) }));
 
-  /* headphones */
-  const hsec = section("Headphones");
-  const moRow = el("div", "set-row"); moRow.appendChild(el("label", "", "Hellrider plays the music in my headphones"));
-  moRow.appendChild(makeSwitch(mu.monitor, v => put({ music: { monitor: v } }))); hsec.appendChild(moRow);
-  hsec.appendChild(el("div", "set-note", "Off: you hear the Game channel through the GoXLR; the “You hear” slider is YouTube Music’s volume, and Discord’s copy is compensated so that slider never changes what players get. On: YouTube Music is pinned to 100 %, Hellrider mixes the music into your headphones at its own level with a mute-for-me button — untick Game → Headphones in the GoXLR app first, or you hear it twice."));
+  /* what the user hears */
+  const hsec = section("What you hear");
+  const you = (md && md.ytm && md.ytm.player) || {};
+  hsec.appendChild(el("div", "set-note", you.on
+    ? `The music plays on the GoXLR's ${you.on} channel, at ${you.volume} %${you.muted ? ", muted" : ""}. Its fader, “You hear” in the player and the deck's music knob are the same volume. After a change on screen the fader takes over again once you move it past the new level.`
+    : "The music does not play on a GoXLR channel now, so “You hear” in the player sets the volume. The device is chosen in the Mixer."));
+  hsec.appendChild(el("div", "set-note", "The bot records only the player, before your volume. Whatever you set or mute, the listeners hear the music at the bot's own level."));
+  const tap = state.engine.music_tap || {};
+  if (tap.state === "error") hsec.appendChild(el("div", "set-note warn", tap.error));
 
-  /* GoXLR: the physical fader drives YouTube Music */
-  const gxs = s.goxlr || {};
-  const gxsec = section("GoXLR fader");
-  const gxRow = el("div", "set-row"); gxRow.appendChild(el("label", "", `Fader on “${gxs.fader_channel || "Music"}” sets YouTube Music’s volume`));
-  gxRow.appendChild(makeSwitch(gxs.enabled !== false, v => put({ goxlr: { enabled: v } }))); gxsec.appendChild(gxRow);
-  const gmRow = el("div", "set-row"); gmRow.appendChild(el("label", "", "Its mute button mutes YouTube Music"));
-  gmRow.appendChild(makeSwitch(gxs.sync_mute !== false, v => put({ goxlr: { sync_mute: v } }))); gxsec.appendChild(gmRow);
+  /* GoXLR */
+  const gxs = s.goxlr || {}, gxsec = section("GoXLR");
   const gnRow = el("div", "set-row"); gnRow.appendChild(el("label", "", "Hellrider runs the GoXLR itself, no GoXLR Utility (GoXLR Mini)"));
   gnRow.appendChild(makeSwitch(gxs.native !== false, async v => { await put({ goxlr: { native: v } }); wantRestart("app"); })); gxsec.appendChild(gnRow);
-  const chSel = document.createElement("select");
-  for (const ch of ["Music", "Game", "System", "Chat", "Sample", "LineIn", "Console"]) { const o = el("option", "", `${ch}${gx.faders && Object.values(gx.faders).includes(ch) ? " (on a fader)" : ""}`); o.value = ch; if (ch === (gxs.fader_channel || "Music")) o.selected = true; chSel.appendChild(o); }
-  chSel.onchange = () => put({ goxlr: { fader_channel: chSel.value } });
-  gxsec.appendChild(field("Channel to follow", chSel, gx.faders ? `faders: ${Object.entries(gx.faders).map(([k, v]) => `${k}=${v}`).join(" · ")}` : ""));
-  gxsec.appendChild(el("div", "set-note" + (gx.connected ? "" : " warn"), gx.native
-    ? (gx.connected ? `Hellrider runs the GoXLR itself (profile “${gx.profile}”). Fader ${gx.fader || "?"} at ${gx.percent ?? "?"} %${gx.fader_muted ? " · muted" : ""}.` : gx.error)
-    : gx.connected
-    ? `GoXLR Utility connected (${gx.device || "GoXLR"}, profile “${gx.profile}”). Fader ${gx.fader || "?"} at ${gx.percent ?? "?"} %${gx.fader_muted ? " · muted" : ""}. Nothing on the GoXLR is changed by Hellrider.`
-    : (gx.error || "GoXLR Utility not connected.")));
+  gxsec.appendChild(el("div", "set-note" + (gx.connected ? "" : " warn"), gx.connected
+    ? (gx.native ? `Hellrider runs the GoXLR itself (profile “${gx.profile}”).` : `GoXLR Utility connected (${gx.device || "GoXLR"}, profile “${gx.profile}”).`)
+    : (gx.error || "GoXLR not connected.")));
 }
 
 function settingsVoices(c, section) {

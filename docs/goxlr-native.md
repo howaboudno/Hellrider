@@ -108,7 +108,7 @@ ported (no effects, no sampler, no encoders on a Mini).
 5. **The GoXLR tab** — built; checked on a pretend GoXLR, not yet on the
    hardware. `link.py` finds the GoXLR, keeps it (reconnects; sets it up again
    after the PC slept; lets go when the Utility starts) and stands in for
-   `goxlr.GoXLRLink`, so the Music fader drives YouTube Music from here.
+   `goxlr.GoXLRLink`, so *You hear* and the Music fader are the same level here too.
    `static/goxlr.js` is the tab: Mixer, Microphone, Routing, Lights,
    Profiles. API: `GET /api/goxlr/panel`, `GET /api/goxlr/mic-level`,
    `POST /api/goxlr/do`. Switched on by settings `goxlr.native` (default
