@@ -91,7 +91,13 @@ def make_test_tone() -> np.ndarray:
 
 # ---------------------------------------------------------------- analysis
 
+class TooLong(Exception):
+    pass
+
+
 def decode_file(path: Path) -> np.ndarray:
+    if sf.info(path).duration > MAX_SECONDS + 1:     # before it fills the memory: silence packs very small
+        raise TooLong
     data, sr = sf.read(path, dtype="float32", always_2d=True)
     x = data.mean(axis=1)
     if sr != SR:
@@ -258,9 +264,13 @@ class SoundLibrary:
         orig.write_bytes(blob)
         try:
             full = decode_file(orig)
+        except TooLong:
+            orig.unlink(missing_ok=True)
+            raise ValueError(f"{filename} is longer than 60 s") from None
         except Exception as e:
             orig.unlink(missing_ok=True)
-            raise ValueError(f"could not decode {filename}: {e}")
+            log.info("could not decode a clip: %s", e)
+            raise ValueError(f"{filename} is not a sound file Hellrider can read") from None
         if len(full) / SR > MAX_SECONDS:
             orig.unlink(missing_ok=True)
             raise ValueError(f"{filename} is longer than 60 s")

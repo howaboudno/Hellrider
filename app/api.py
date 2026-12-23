@@ -16,6 +16,7 @@ import zipfile
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, WebSocket
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (HTMLResponse, JSONResponse,
                                PlainTextResponse, Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
@@ -26,6 +27,7 @@ from .engine.soundboard import MAX_BYTES
 from .dial import Dial, DialError, setup_dial_log
 from .guard import Guard, Keys
 from .logging_setup import ring_log
+from .routines import without_programs
 from .updater import UpdateError
 from .ws import Hub
 
@@ -80,6 +82,10 @@ def create_app(engine, extras: dict) -> Guard:
     @app.exception_handler(json.JSONDecodeError)
     async def not_json(request: Request, exc):
         return JSONResponse({"ok": False, "error": "that is not JSON"}, 400)
+
+    @app.exception_handler(RequestValidationError)
+    async def not_right(request: Request, exc):
+        return JSONResponse({"ok": False, "error": "that is not what this address takes"}, 400)
 
     @app.exception_handler(Exception)
     async def went_wrong(request: Request, exc):          # the log has the details, the answer does not
@@ -1062,12 +1068,12 @@ def create_app(engine, extras: dict) -> Guard:
         if item is None:
             return JSONResponse({"ok": False, "error": "no file"}, 400)
         try:
-            n = await asyncio.to_thread(_restore, item.file)
+            n, off = await asyncio.to_thread(_restore, item.file)
         except ValueError as e:
             return JSONResponse({"ok": False, "error": str(e)}, 400)
         log.info("restored %d files from backup — restarting engine", n)
         restart_later()
-        return {"ok": True, "files": n, "restarting": True}
+        return {"ok": True, "files": n, "switched_off": off, "restarting": True}
 
     def _without_secrets(settings: dict) -> dict:
         out = json.loads(json.dumps(settings))
@@ -1076,8 +1082,10 @@ def create_app(engine, extras: dict) -> Guard:
                 out[part].pop(key, None)
         return out
 
-    def _restore(file) -> int:
-        """Looks at the whole backup first, and only then writes anything."""
+    def _restore(file) -> tuple[int, int]:
+        """Looks at the whole backup first, and only then writes anything.
+        -> files written, routine lines switched off."""
+        off = 0
         try:
             with zipfile.ZipFile(file) as z:
                 rows = [(i, i.filename.replace("\\", "/")) for i in z.infolist() if not i.is_dir()]
@@ -1105,6 +1113,14 @@ def create_app(engine, extras: dict) -> Guard:
                     if isinstance(now, dict):            # which program starts is not for a file to say
                         now["goxlr_path"] = was.get("goxlr_path")
                     small["settings.json"] = new
+                if "routines.json" in small:         # nor may a file bring commands along
+                    r = small["routines.json"] if isinstance(small["routines.json"], dict) else {}
+                    mine = f"{routines.start}\n{routines.end}" if routines else ""
+                    for part in ("start", "end"):
+                        if isinstance(r.get(part), str):
+                            r[part], k = without_programs(r[part], mine)
+                            off += k
+                    small["routines.json"] = r
                 for i, name in rows:
                     dest = paths.DATA / name
                     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1112,7 +1128,9 @@ def create_app(engine, extras: dict) -> Guard:
                         storage.atomic_write_json(dest, small[name])
                     else:
                         dest.write_bytes(z.read(i))
-                return len(rows)
+                if routines:
+                    routines.load()
+                return len(rows), off
         except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError):
             raise ValueError("that is not a zip file Hellrider can read") from None
 
@@ -1378,6 +1396,8 @@ def create_app(engine, extras: dict) -> Guard:
             value = dial.turn(delta, to, tag=f"seq={seq}" if seq else "")
         except DialError:
             return PlainTextResponse("YouTube Music is not connected", status_code=409)
+        except ValueError:
+            return PlainTextResponse("give a number", status_code=400)
         if dial.whole:
             return str(int(value))
         return f"{round(value, 1) + 0.0:g}"

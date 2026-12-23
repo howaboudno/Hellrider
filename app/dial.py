@@ -34,6 +34,7 @@ logs what actually reached the target.
 
 import logging
 import logging.handlers
+import math
 import re
 import threading
 import time
@@ -109,6 +110,8 @@ class Dial:
     def turn(self, delta: float | None = None, to: float | None = None,
              tag: str = "") -> float:
         """Add a delta (or jump to a value) and return the new value."""
+        if not math.isfinite(float(to if to is not None else delta)):
+            raise ValueError("not a number")          # it would come out as the loudest
         with self._lock:
             now = time.monotonic()
             age = now - self._touched

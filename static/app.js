@@ -1749,11 +1749,11 @@ function settingsSystem(c, section) {
     const f = restoreIn.files[0]; if (!f) return;
     const fd = new FormData(); fd.append("file", f, f.name);
     const r = await fetch("/api/restore", { method: "POST", body: fd }).then(x => x.json()).catch(() => null);
-    if (r && r.ok) toast(`Restored ${r.files} files — restarting the engine…`, "warning", 8000); else toast((r && r.error) || "Restore failed", "error");
+    if (r && r.ok) { toast(`Restored ${r.files} files — restarting the engine…`, "warning", 8000); if (r.switched_off) toast(`${r.switched_off} routine ${r.switched_off === 1 ? "line that starts a program was" : "lines that start programs were"} switched off. Look at them in Session and remove the # from the ones you trust.`, "warning", 20000); } else toast((r && r.error) || "Restore failed", "error");
     restoreIn.value = "";
   };
   bact.append(dl, rs, restoreIn); bsec.appendChild(bact);
-  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip, but not the bot token. Restoring replaces the current library. Only restore a backup you made yourself: the session routines in it can start programs."));
+  bsec.appendChild(el("div", "set-note", "The backup holds every voice edit, colour, scene, setting and sound clip, but not the bot token. Restoring replaces the current library. Routine lines in it that start programs come in switched off, unless this PC already has the same line."));
 
   /* system */
   const ssec = section("System");

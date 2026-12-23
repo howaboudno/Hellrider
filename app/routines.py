@@ -107,8 +107,26 @@ def parse(text: str) -> list[list[str]]:
     return steps
 
 
+def without_programs(text: str, known: str = "") -> tuple[str, int]:
+    """A routine that came in a backup: lines that start a program or a file are
+    switched off, unless this PC's own routines have the very same line.
+    -> the text, and how many lines."""
+    mine, out, n = {x.strip() for x in known.splitlines()}, [], 0
+    for line in text.splitlines():
+        what = (parse(line) or [[""]])[0]
+        starts = what[0].lower() == "run" or (what[0].lower() == "open" and not " ".join(what[1:]).strip().strip('"').lower()
+                                              .startswith(("http://", "https://")))
+        if starts and line.strip() not in mine:
+            line, n = "# from a backup, switched off: " + line.strip(), n + 1
+        out.append(line)
+    return "\n".join(out) + ("\n" if text.endswith("\n") else ""), n
+
+
 class RoutineStore:
     def __init__(self):
+        self.load()
+
+    def load(self):
         d = storage.load_json(paths.DATA / "routines.json", {})
         self.start = d.get("start") if isinstance(d.get("start"), str) else DEFAULT_START
         self.end = d.get("end") if isinstance(d.get("end"), str) else DEFAULT_END

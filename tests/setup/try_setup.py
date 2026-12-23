@@ -93,7 +93,7 @@ class Releases(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def release(folder, build, broken=False):
+def release(folder, build, broken=False, damaged=False):
     """This very version again with a higher build number."""
     name = f"{M['version']}-b{build}"
     src = folder / name
@@ -108,6 +108,10 @@ def release(folder, build, broken=False):
     m = {**M, "build": build, "notes": "a test", "program": {
         "folder": name, "name": z.name, "size": z.stat().st_size, "sha256": hashlib.sha256(z.read_bytes()).hexdigest()}}
     (folder / f"update-{build}.json").write_text(json.dumps(m))
+    if damaged:                                   # one byte, on its way here
+        raw = bytearray(z.read_bytes())
+        raw[len(raw) // 2] ^= 1
+        z.write_bytes(raw)
     url = f"http://127.0.0.1:{WEB}/files/"
     Releases.releases.append({"tag_name": f"{M['channel']}-b{build}", "draft": False, "assets": [
         {"name": "update.json", "browser_download_url": f"{url}update-{build}.json"},
@@ -183,6 +187,15 @@ def main():
     r = wait("result told", 30, lambda: call("/api/update")["result"])
     assert r["ok"], r
     assert json.loads((HOME / "data" / "settings.json").read_text())["port"] == PORT
+
+    step("a damaged download is not installed")
+    release(Releases.folder, bad, damaged=True)
+    assert call("/api/update/check", post=True)["available"]["build"] == bad
+    assert call("/api/update/install", post=True)["ok"]
+    print(wait("refused", 60, lambda: call("/api/update")["error"]))
+    assert call("/api/app/version")["build"] == good and not list((HOME / "versions").glob(f"*b{bad}*"))
+    assert str(bad) not in (HOME / "current.txt").read_text()
+    bad += 1
 
     step("a broken update goes back")
     release(Releases.folder, bad, broken=True)

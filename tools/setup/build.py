@@ -46,14 +46,17 @@ def runtime_id() -> str:
     h = hashlib.sha256()
     for f in ("requirements-lock.txt", "python-version.txt", "runtime-revision.txt"):
         h.update((HERE / f).read_bytes().replace(b"\r\n", b"\n"))
-    return f"py{(HERE / 'python-version.txt').read_text().strip()}-{h.hexdigest()[:10]}"
+    return f"py{(HERE / 'python-version.txt').read_text().split()[0]}-{h.hexdigest()[:10]}"
 
 
 def make_runtime(dest: Path) -> None:
     """The complete Python from python.org's NuGet package, with the libraries in it."""
-    version = (HERE / "python-version.txt").read_text().strip()
+    version, _, digest = (HERE / "python-version.txt").read_text().strip().partition(" ")
     url = f"https://api.nuget.org/v3-flatcontainer/python/{version}/python.{version}.nupkg"
-    with zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url, timeout=120).read())) as z:
+    package = urllib.request.urlopen(url, timeout=120).read()
+    if hashlib.sha256(package).hexdigest() != digest.strip():
+        raise SystemExit(f"python {version} from nuget.org is not the file it was")
+    with zipfile.ZipFile(io.BytesIO(package)) as z:
         for n in z.namelist():
             if n.startswith("tools/") and not n.endswith("/"):
                 f = dest / n[len("tools/"):]
@@ -62,7 +65,7 @@ def make_runtime(dest: Path) -> None:
     py = dest / "python.exe"
     run(py, "-m", "ensurepip")
     run(py, "-m", "pip", "install", "--no-deps", "--no-warn-script-location", "--disable-pip-version-check",
-        "-r", HERE / "requirements-lock.txt")
+        "--require-hashes", "-r", HERE / "requirements-lock.txt")
     run(py, "-m", "pip", "check", "--disable-pip-version-check")
     run(py, "-m", "pip", "uninstall", "-y", "pip")
     for junk in ("include", "libs", "Scripts", "Lib/test", "Lib/idlelib", "Lib/tkinter", "Lib/turtledemo",

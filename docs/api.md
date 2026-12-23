@@ -288,7 +288,8 @@ Answer: `{ok, restarting}`.
 the sounds folder. The bot token and the keys are not in it.
 `POST /api/restore` — multipart with the zip; `{ok, files, restarting}`
 (400 if it is not a Hellrider backup, or a damaged one: everything is checked
-before anything is replaced). This PC keeps its own bot token and program paths.
+before anything is replaced). This PC keeps its own bot token and program paths, and routine lines
+that start programs come in switched off (`switched_off` counts them).
 
 ## Triggers
 

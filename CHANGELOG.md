@@ -3,6 +3,18 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.3.1 — 2026-12-23 — Second security check
+
+- **A backup cannot bring commands along.** Lines in its session routines that
+  start a program are switched off, unless this PC already has the same line.
+- A sound clip that is far too long is refused before it is unpacked. A small file
+  with hours of silence took all the memory for a while.
+- Error messages about a clip no longer show folder names.
+- A volume button link with a nonsense value is refused. It went to the loudest.
+- Behind the scenes: every part of the installer is checked against a known
+  fingerprint when it is built, and the build may write to GitHub only at the very
+  end.
+
 ## v4.3.0 — 2026-12-23 — Closed to everything but this PC (deck plugin 1.11.0)
 
 - **Hellrider answers this PC only.** Up to 4.2 anyone on the same network could

@@ -3,54 +3,30 @@ __pycache__/
 *.pyc
 logs/
 samples/*.wav
-data/settings.json
-data/presets_user.json
-data/sounds.json
-data/sounds/
-data/qr.png
-data/*.corrupt-*.json
+# everything in data/ is the user's (keys, the bot token, sign-ins) but the shipped voices
+data/*
+!data/presets_builtin.json
 out.wav
-data/scenes.json
 .pytest_cache/
 .claude/
 static/icon.png
 static/icon.ico
-data/webview/
-data/music_recent.json
-data/routines.json
-data/mixer.json
-data/dm_sample.wav
-data/*.tmp
 
 # the standalone Discord plugin borrows the vendored Ulanzi SDK at install time
 tools/ulanzi-plugin/com.hellrider.discord.ulanziPlugin/libs/
 
 # the native window, compiled on first use (app/window.py)
 bin/
-data/window.state
-data/ytm_resume.json
-data/*.hellrider.tmp
-data/switchover/
-data/settings.before-native.json
-data/music_moods.json
-data/google.json
 
 # what update.bat replaced
 previous-version/
-data/restart.json
 
-data/Hellrider Lite - saved data*.zip
 
 # the YouTube Music sign-in and what was read with it
-data/ytmusic/
-data/ytm_library.json
-data/playlists_followed.json
 
 # words of this desk that a package must not hold (tools/package_friend.py)
-data/private_words.txt
 dist/
 build/
 
 # who may talk to this Hellrider (app/guard.py)
-data/keys.json
 tools/ulanzi-plugin/com.hellrider.ulanzideck.ulanziPlugin/plugin/key.js

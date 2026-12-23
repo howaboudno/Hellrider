@@ -271,6 +271,64 @@ def test_no_secret_leaves_in_a_backup_and_none_is_lost(app):
     assert ask(app, "POST", "/api/restore", body, Content_Type="multipart/form-data; boundary=x", **k)[0] == 400
 
 
+def test_a_backup_brings_no_commands_along(app):
+    from app import routines
+    mine = '# x\nbot join\nrun "echo mine"\nopen C:\\old.exe\n'
+    text = mine + 'RUN "calc"\n  open "C:\\evil.exe"\nopen https://example.com\nopen file://server/x\nvoice dry\n'
+    got, n = routines.without_programs(text, mine)
+    assert n == 3 and routines.parse(got) == [["bot", "join"], ["run", "echo mine"], ["open", "C:\\old.exe"], ["open", "https://example.com"], ["voice", "dry"]]
+    assert routines.without_programs(got, mine) == (got, 0)
+    k = {"X_Hellrider_Key": app.keys["local"]}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as w:
+        w.writestr("presets_user.json", "{}")
+        w.writestr("routines.json", json.dumps({"start": 'run "calc"\nvoice dry', "end": 5}))
+    body = b'--x\r\nContent-Disposition: form-data; name="file"; filename="b.zip"\r\n\r\n' + buf.getvalue() + b"\r\n--x--\r\n"
+    st, _, b = ask(app, "POST", "/api/restore", body, Content_Type="multipart/form-data; boundary=x", **k)
+    assert st == 200 and json.loads(b)["switched_off"] == 1
+    now = json.loads(ask(app, "GET", "/api/routines", **k)[2])       # at once, not after a restart
+    assert routines.parse(now["start"]) == [["voice", "dry"]] and "calc" in now["start"]
+
+
+def test_clips_that_are_not_what_they_say(app):
+    import numpy as np
+    import soundfile as sf
+    long = io.BytesIO()
+    sf.write(long, np.zeros((48000 * 600, 1), "float32"), 48000, format="FLAC")
+
+    def send(name, data):
+        body = f'--x\r\nContent-Disposition: form-data; name="files"; filename="{name}"\r\n\r\n'.encode() + data + b"\r\n--x--\r\n"
+        return json.loads(ask(app, "POST", "/api/sounds", body, Content_Type="multipart/form-data; boundary=x", X_Hellrider_Key=app.keys["local"])[2])
+    assert "60 s" in send("long.flac", long.getvalue())["errors"][0]["error"]
+    for name in ("page.wav", "../../page.wav", "page.jpg"):
+        r = send(name, b"<script>alert(1)</script>")
+        assert not r["imported"] and "orig" not in r["errors"][0]["error"], r
+    assert not list((app.data / "sounds" / "orig").glob("*"))
+
+
+def test_rubbish_tells_nothing_and_breaks_nothing(app):
+    """With the key: every route, with bodies no page of Hellrider's sends."""
+    import re
+    k = {"X_Hellrider_Key": app.keys["local"]}
+    inside = re.compile(rb"Traceback|\.py\b|site-packages|starlette|pydantic|fastapi|object at 0x|NoneType|int_parsing|" + re.escape(app.data.name.encode()))
+    skip = ("restart", "new-keys", "close-firewall", "/api/app/show", "/api/update/", "/api/deck/install", "/logs/", "/api/logs", "/api/backup", "/static")
+    odd = ["{", "[]", "null", '{"on":{"a":1},"name":[1],"from":{},"volume":"x","pid":"x","id":"\'","delta":"x","ids":5,"op":"next","text":5}', "[" * 5000]
+    for method, path in routes():
+        if any(x in path for x in skip):
+            continue
+        for body in odd if method in ("POST", "PUT") else [None]:
+            st, _, b = ask(app, method, path, body, **k)
+            assert not inside.search(b), (method, path, body, b[:300])
+    for q in ("to=nan", "to=inf", "delta=-inf", "to=1e999", "to=x"):
+        assert ask(app, "GET", "/trigger/volume/monitor_voice?" + q, **k)[0] == 400, q
+    for path in ("/.env", "/.git/config", "/data/keys.json", "/docs", "/redoc", "/openapi.json", "/static/", "/static/app.js.map",
+                 "/static/..%2f..%2fdata%2fkeys.json", "/static/%2e%2e/app/guard.py"):
+        assert ask(app, "GET", path, **k)[0] == 404, path
+    assert ask(app, "GET", "/api/state", **k)[0] == 200
+    logs = b"".join(f.read_bytes() for f in (app.data / "logs").glob("*"))
+    assert logs and not any(v.encode() in logs for v in app.keys.values())
+
+
 # ---------------------------------------------------------------- a hostile page in a real browser
 
 @pytest.mark.parametrize("name", ["127.0.0.1", "localhost"])
