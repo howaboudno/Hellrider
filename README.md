@@ -7,7 +7,7 @@ call — ducked under your voice, or in stereo through a Discord bot — the
 GoXLR Utility embedded, a Windows per-app mixer with remembered levels,
 and Start / End session routines that set the whole table up in one key.
 Classic DSP only: no AI, no cloud, no accounts, no telemetry. It
-answers the PC it runs on and nothing else.
+answers the PC it runs on and the phones you paired, and nothing else.
 
 Built for Windows 11 with a GoXLR Mini (`Chat Mic` in, a GoXLR channel as
 headphones), VB-Audio Virtual Cable out to Discord, YouTube Music.
@@ -36,10 +36,10 @@ How a release is made: [docs/releasing.md](docs/releasing.md).
 | section | what it holds |
 |---|---|
 | **Hellrider** | voices (favourites, recent, groups, live intensity, per-voice crossfades, audition), soundboard (auto-trimmed, loudness-matched clips; loop, fade-out, seek, now-playing dock), scenes (voice + sounds + playlist in one tap) |
-| **Music** | YouTube Music search, recently played, your playlists, the queue — the strip above every section has transport, *You hear* and *Discord* levels and the duck lamp |
-| **GoXLR** | the GoXLR Utility's complete interface, embedded |
+| **Music** | YouTube Music search, recently played, your playlists, the queue — the strip above every section has transport, *You hear* and the duck lamp |
+| **GoXLR** | the GoXLR's faders, routing, lights and profiles |
 | **Mixer** | every app playing audio, per GoXLR channel, with a meter, volume, mute and *Remember* rules — plus the devices themselves: what Windows plays to, records from and gives to calls |
-| **Session** | *Start D&D session* / *End D&D session* routines (plain text, one action per line) |
+| **Session** | *Start D&D session* / *End D&D session* routines (plain text, one action per line), and the programs they may open |
 
 Top bar: engine status and health, **Discord hears** (what is going out
 right now), NO FILTER / MORPH / PREVIEW / STOP ALL, meters, latency,

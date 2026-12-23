@@ -15,7 +15,8 @@ Update button. Nobody else is offered it.
 **A version for everybody.** Raise `VERSION` in `app/__init__.py`, put what
 changed on top of `CHANGELOG.md` (the Update button shows that part), then on
 GitHub: **Actions > Build Hellrider > Run workflow**, choose the branch, tick
-**Publish**. Every installed Hellrider offers it within 12 hours.
+**Publish**. An installed Hellrider offers it when its user presses *Check for updates*
+(4.2.1 and older also look by themselves, every 12 hours).
 
 **Libraries.** `tools/setup/requirements-lock.txt` holds the exact versions.
 When it changes, the update includes the new bundle (about 100 MB instead of
