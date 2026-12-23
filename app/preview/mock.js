@@ -22,7 +22,7 @@
     store = { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), clear: () => m.clear() };
     Object.defineProperty(window, "localStorage", { value: store, configurable: true });
   }
-  for (const k of ["hr.show.hellrider", "hr.show.session"]) if (store.getItem(k) === null) store.setItem(k, "1");   // every tab, to look at
+  if (!(innerWidth < 900 && matchMedia("(pointer: coarse)").matches)) for (const k of ["hr.show.hellrider", "hr.show.session"]) if (store.getItem(k) === null) store.setItem(k, "1");   // every tab, to look at; a phone starts as a phone does
   window.confirm = () => true;
   window.open = () => { note("The preview opens no other pages."); return null; };
   history.replaceState = () => {};
@@ -94,7 +94,9 @@
     app(4200, "discord.exe", "Discord", 85, "p-chat", .35, { pinned: true, output: "p-chat", input: "r-cable", recording: "CABLE Output (sample)", rule: { volume: 85, output: "p-chat", input: "r-cable" } }),
     app(4300, "samplegame.exe", "Sample Game", 70, "p-game", .7, { output: "p-game", rule: { output: "p-game" } }),
     app(4400, "firefox.exe", "Firefox", 60, "p-system", .25), app(4500, "steam.exe", "Steam", 40, "p-system", 0),
-    app(4600, "system", "System sounds", 50, "p-system", 0, { routable: false }), app(4700, "obs64.exe", "Obs64", null, null, .01, { recording: "Chat Mic (GoXLR sample)" })];
+    app(4600, "system", "System sounds", 50, "p-system", 0, { routable: false }), app(4700, "obs64.exe", "Obs64", null, null, .01, { recording: "Chat Mic (GoXLR sample)" }), app(4800, "oldgame.exe", "Another Game", 55, "p-game", 0, { running: false })];
+  const HOME = { "hellrider-music": "Music", "discord.exe": "Chat", "samplegame.exe": "Games", "oldgame.exe": "Games", "steam.exe": "Games", "firefox.exe": "Browser" };
+  APPS.forEach(a => { a.group = HOME[a.exe] || "Other"; });
 
   const M = copy(R.music.ytm);
   const you = { id: "u1", name: "You (sample)" };
@@ -146,7 +148,9 @@
     S.version += 1;
     return S;
   }
-  const mixerData = () => ({ sessions: APPS.map(({ loud, ...a }) => a), devices: DEVICES, can_route: true, error: "", device_error: "", route_error: "",
+  const GROUPS = ["Games", "Chat", "Music", "Browser", "Other"];
+  const desk = () => APPS.map(({ loud, pid, pinned, ...a }) => ({ ...a, pids: a.running === false ? [] : [pid], running: a.running !== false }));
+  const mixerData = () => ({ apps: desk(), groups: GROUPS, sessions: APPS.map(({ loud, ...a }) => a), devices: DEVICES, can_route: true, error: "", device_error: "", route_error: "",
     rules: Object.fromEntries(APPS.filter(a => a.rule).map(a => [a.exe, a.rule])) });
   const pushState = later(() => send({ t: "state", data: stateData() }));
   const pushMusic = later(() => send({ t: "music", data: musicData() }));
@@ -154,6 +158,17 @@
   const pushPanel = () => { P.rev += 1; pushState(); };
   const changed = () => { S.content_rev += 1; pushState(); };
   const event = (kind, label, detail = "") => events.push({ t: Date.now() / 1000, kind, label, detail });
+
+  function setApp(a, b) {
+    if (a.exe === "hellrider-music" && "volume" in b) setChannel("Music", Math.round(b.volume * 2.55));
+    if (a.exe === "hellrider-music" && "mute" in b) muteMusic(b.mute);
+    for (const k of ["volume", "mute"]) if (k in b) a[k] = b[k];
+    for (const [k, kind, shown] of [["output", "playback", "device"], ["input", "recording", "recording"]]) if (k in b) {
+      const d = DEVICES.find(x => b[k] ? x.id === b[k] : x.kind === kind && x.default);
+      a[k] = b[k]; if (k === "output") { a.device = d.name; a.channel = d.channel; } else if (a.recording) a[shown] = d.name;
+      a.rule = { ...(a.rule || {}), [k]: b[k] }; if (!b[k]) delete a.rule[k]; if (!Object.keys(a.rule).length) a.rule = null;
+    }
+  }
 
   /* sounds that are "playing" */
   const voiceRow = v => ({ voice_id: v.id, sound_id: v.sound, pos: Number(((now() - v.start) % (v.loop ? v.length : 1e9)).toFixed(2)), loop: v.loop, fading: v.fading, gain_db: v.gain });
@@ -388,15 +403,20 @@
     ["POST /api/discord/leave", () => { bot.status = "online"; pushMusic(); return ok(); }],
     ["POST /api/discord/restart", quiet],
 
+    ["PUT /api/mixer/app", b => {
+      const a = APPS.find(x => x.exe === b.exe); if (!a) return ok();
+      if (b.group) { a.group = b.group; APPS.push(...APPS.splice(APPS.indexOf(a), 1)); }
+      setApp(a, b); pushMixer(); return ok();
+    }],
+    ["PUT /api/mixer/group", b => {
+      const mine = APPS.filter(a => a.group === b.group && a.volume != null && a.running !== false), top = Math.max(1, ...mine.map(a => a.volume));
+      for (const a of mine) setApp(a, { ...("volume" in b ? { volume: Math.round(b.volume * (a.volume || 1) / top) } : {}), ...("mute" in b ? { mute: b.mute } : {}) });
+      pushMixer(); return ok();
+    }],
+    ["PUT /api/goxlr/level", b => { if ("volume" in b) setChannel(b.channel, Math.round(b.volume * 2.55)); const f = faderOf(b.channel); if ("muted" in b && f) f.muted = b.muted ? "All" : null; pushMusic(); pushPanel(); return ok(); }],
     ["PUT /api/mixer/session", b => {
       const a = APPS.find(x => x.pid === b.pid); if (!a) return ok();
-      for (const k of ["volume", "mute"]) if (k in b) a[k] = b[k];
-      for (const [k, kind, shown] of [["output", "playback", "device"], ["input", "recording", "recording"]]) if (k in b) {
-        const d = DEVICES.find(x => b[k] ? x.id === b[k] : x.kind === kind && x.default);
-        a[k] = b[k]; if (k === "output") { a.device = d.name; a.channel = d.channel; } else if (a.recording) a[shown] = d.name;
-        a.rule = { ...(a.rule || {}), [k]: b[k] }; if (!b[k]) delete a.rule[k]; if (!Object.keys(a.rule).length) a.rule = null;
-      }
-      pushMixer(); return ok();
+      setApp(a, b); pushMixer(); return ok();
     }],
     ["PUT /api/mixer/device", b => {
       const d = DEVICES.find(x => x.id === b.id); if (!d) return sorry("unknown device");

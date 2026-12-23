@@ -590,6 +590,46 @@ def create_app(engine, extras: dict) -> Guard:
             return JSONResponse({"ok": False, "error": str(e)}, 400)
         return {"ok": True}
 
+    @app.put("/api/mixer/app")
+    async def put_mixer_app(req: Request):
+        """A row of the Mixer, one program with all its sessions: {"exe", "volume"?,
+        "mute"?, "output"? / "input"?: device id, "" = Windows' default, "group"?}."""
+        b = await req.json()
+        return _mixed(lambda: mixer.set_app(b.get("exe"), **{k: b[k] for k in ("volume", "mute", "output", "input", "group") if k in b}))
+
+    @app.put("/api/mixer/group")
+    async def put_mixer_group(req: Request):
+        """Every app of a group at once: {"group", "volume"?, "mute"?}."""
+        b = await req.json()
+        return _mixed(lambda: mixer.set_group(b.get("group"), b.get("volume"), b.get("mute")))
+
+    def _mixed(f):
+        if not mixer:
+            return JSONResponse({"ok": False, "error": "mixer not running"}, 503)
+        try:
+            f()
+        except (TypeError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 409)
+        except RuntimeError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 409)
+        return {"ok": True}
+
+    @app.put("/api/goxlr/level")
+    async def put_goxlr_level(req: Request):
+        """A fader on the Mixer page, with the Utility or without: {"channel", "volume"?: 0-100, "muted"?}."""
+        b = await req.json()
+        ch = str(b.get("channel"))
+        if not goxlr or not goxlr.connected or goxlr.level(ch) is None:
+            return JSONResponse({"ok": False, "error": "the GoXLR is not connected"}, 409)
+        try:
+            if "volume" in b:
+                await asyncio.to_thread(goxlr.set_level, ch, max(0, min(100, int(b["volume"]))))
+            if "muted" in b:
+                await asyncio.to_thread(goxlr.set_muted, ch, bool(b["muted"]))
+        except (RuntimeError, TypeError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 409)
+        return {"ok": True}
+
     @app.put("/api/mixer/device")
     async def put_mixer_device(req: Request):
         """A playback / recording endpoint: {"id", "volume"?, "mute"?,

@@ -223,7 +223,14 @@ setInterval(() => { if (!document.hidden && music.data && music.data.player && m
 
 /* Whole on the Music tab, small on every other one. The arrow changes that
    until the next change of tab. */
-const playerMini = () => music.miniOverride ?? (document.body.dataset.app !== "music");
+const playerMini = () => !isDesktop() && document.body.dataset.app === "music" ? document.body.dataset.playerView !== "now"
+  : music.miniOverride ?? (document.body.dataset.app !== "music");
+/* a narrow window has room for one of three: what plays (the whole screen), what is next, finding something */
+function setPlayerView(v) {
+  document.body.dataset.playerView = v; prefs.set("hr.playerView", v);
+  $$("#mu-views .seg").forEach(b => b.classList.toggle("seg-on", b.dataset.view === v));
+  window.scrollTo(0, 0); if (music.data) renderMusic();
+}
 function setPlayerMini(on) { music.miniOverride = on; renderMusic(); }
 function syncPlayerHeight() {
   const box = $("#music"), gone = box.classList.contains("hidden");
@@ -235,7 +242,7 @@ function buildPlayer(box) {
   const row = el("div", "mu-row");
 
   const top = el("div", "mu-top");
-  const open = el("button", "mu-open"); open.title = "Show the Music tab"; open.onclick = () => setAppTab("music");
+  const open = el("button", "mu-open"); open.title = "Show the Music tab"; open.onclick = () => { setAppTab("music"); if (!isDesktop()) setPlayerView("now"); };
   const art = el("div", "mu-art"); art.innerHTML = UI.music;
   const meta = el("div", "mu-meta"), title = el("div", "mu-title", "—"), artist = el("div", "mu-artist", "");
   meta.append(title, artist); open.append(art, meta);
@@ -290,7 +297,7 @@ function buildPlayer(box) {
   const sliders = el("div", "mu-sliders"); sliders.append(vol, disc);
   side.append(sliders, mute, duck);
 
-  const fold = iconBtn("fold", MU.down, "Make the player small", () => setPlayerMini(!box.classList.contains("mini")));
+  const fold = iconBtn("fold", MU.down, "Make the player small", () => { if (!isDesktop() && document.body.dataset.app === "music") setPlayerView(box.classList.contains("mini") ? "now" : "next"); else setPlayerMini(!box.classList.contains("mini")); });
   /* the music bot: in the voice channel, Discord hears the music; out of it, not.
      On the whole player only - the small one stays small. */
   const bot = el("button", "mini-pill mu-bot"), botCap = el("span", "mu-bot-cap", "music bot"), botAct = el("span", "mu-bot-act", "Join");

@@ -243,6 +243,8 @@ function applyEdition() {
    document.body.classList.toggle("lite", lite);
    $$(".apptab[data-app]").forEach(b => b.classList.toggle("hidden", !appShown(b.dataset.app)));
    $("#tabs-more").classList.toggle("hidden", lite);
+   document.body.classList.toggle("phone", isPhone());
+   $(".apptab[data-app=music]").textContent = isPhone() ? "Player" : "Music";
    if (!appShown(document.body.dataset.app)) setAppTab(lite ? "hellrider" : "music");
    updateVoiceBar(); syncTopbarHeight();
  }
@@ -261,6 +263,7 @@ function onState(s) {
   updateActiveMarks();
   renderMusic();
   gxOnState(s.goxlr);
+  if (document.body.dataset.app === "mixer") renderFaders();
   onUpdateState(s.update);
   if (document.body.dataset.app === "session") renderRoutineLog();
   if (!$("#diag").classList.contains("hidden")) renderDiag();
@@ -1703,7 +1706,7 @@ function settingsTheme(c, section) {
   /* two grids, one choice */
   const grids = [psec, old].map(x => x.querySelector(".theme-grid"));
   for (const g of grids) g.addEventListener("click", () => { for (const x of document.querySelectorAll("#settings-body [data-pick]")) if (PALETTES[x.dataset.pick]) x.setAttribute("aria-checked", String(x.dataset.pick === themeNow().theme)); });
-  if (!isLite()) { const vsec = section("Tabs"); vsec.append(...appSwitches()); vsec.appendChild(el("div", "set-note", "Music, Mixer and GoXLR are always shown. These two are for game night.")); }
+  if (!isLite()) { const vsec = section("Tabs"); vsec.append(...appSwitches()); vsec.appendChild(el("div", "set-note", isPhone() ? "The player is always shown. The rest is up to you." : "Music, Mixer and GoXLR are always shown. These two are for game night.")); }
   const tsec = section("Text size");
   tsec.appendChild(radioRow([["", "Normal"], ["large", "Large"], ["larger", "Larger"]], prefs.get("hr.text", ""), v => { prefs.set("hr.text", v); applyTextSize(); syncTopbarHeight(); renderSettings(); }));
   tsec.appendChild(el("div", "set-note", "All of this is for this window only: Hellrider’s own window and a browser each keep their own."));
@@ -1957,8 +1960,10 @@ function renderDiag() {
 const APPS = ["music", "mixer", "goxlr", "hellrider", "session"];
 /* Music, Mixer and GoXLR are always there; the voice changer ("hellrider") and
    Session are for the table, shown on this device when asked for. */
-const OPTIONAL_APPS = [["hellrider", "Voice changer"], ["session", "Session"]];
-const appShown = name => isLite() ? LITE_APPS.includes(name) : OPTIONAL_APPS.some(a => a[0] === name) ? prefs.get("hr.show." + name, "0") === "1" : APPS.includes(name);
+const isPhone = () => matchMedia(`(max-width: ${WIDE_PX - 1}px) and (pointer: coarse)`).matches;       // a small window on the PC is not one
+/* a phone starts with the player alone; the PC's own tabs are for whoever asks */
+const optionalApps = () => [...(isPhone() ? [["mixer", "Mixer"], ["goxlr", "GoXLR"]] : []), ["hellrider", "Voice changer"], ["session", "Session"]];
+const appShown = name => isLite() ? LITE_APPS.includes(name) : optionalApps().some(a => a[0] === name) ? prefs.get("hr.show." + name, "0") === "1" : APPS.includes(name);
 function showApp(name, on) {
   prefs.set("hr.show." + name, on ? "1" : "0");
   applyEdition();
@@ -1966,7 +1971,7 @@ function showApp(name, on) {
 }
 /* the switches for them: on the tab bar's "more" button and in Settings > Theme */
 function appSwitches() {
-  return OPTIONAL_APPS.map(([name, label]) => {
+  return optionalApps().map(([name, label]) => {
     const row = el("div", "set-row"); row.append(el("label", "", label), makeSwitch(appShown(name), on => showApp(name, on)));
     return row;
   });
@@ -2009,49 +2014,111 @@ async function loadGoxlrFrame(force) {
   $("#gx-reload").onclick = () => loadGoxlrFrame(true);
 }
 
-/* ---- Mixer page */
-const mx = { rows: new Map(), devs: new Map(), data: null };
+/* ---- Mixer page: a row per program (app/mixerdesk.py), in groups that are always
+   there. A row keeps its place whatever its app does; only a new one is added, at
+   the bottom of its group. */
+const mx = { rows: new Map(), devs: new Map(), groups: new Map(), faders: new Map(), data: null };
 function onMixer(d) { mx.data = d; if (document.body.dataset.app === "mixer") renderMixer(); }
+/* a slider that a hand, the GoXLR and Windows can all move: news waits while a finger is on it */
+function mixSlider(label, send) {
+  const box = el("div", "mx-vol"), r = document.createElement("input"), v = el("span", "v", "");
+  Object.assign(r, { type: "range", min: 0, max: 100, step: 1 }); r.setAttribute("aria-label", label);
+  let held = false, at = 0;
+  const show = n => { v.textContent = n; r.style.setProperty("--fill", `${n}%`); }, push = throttle(send, 80);
+  for (const [ev, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false]]) r.addEventListener(ev, () => { held = on; });
+  r.addEventListener("input", () => { at = Date.now(); show(r.value); push(Number(r.value)); });
+  box.append(r, v);
+  return { box, r, set(n) { if (held || Date.now() - at < 900 || n == null) return; if (Number(r.value) !== n || v.textContent === "") { r.value = n; show(n); } } };
+}
+const GROUP_COLOR = { Games: "moss", Chat: "azure", Music: "crimson", Browser: "amber", Other: "steel" };
+function groupRow(name) {
+  const box = el("section", "mx-grp"); box.dataset.color = GROUP_COLOR[name] || "teal"; box.dataset.group = name;
+  const head = el("div", "mx-grp-head"), list = el("div", "mx-list"), empty = el("div", "mx-empty", "Nothing here now");
+  const send = body => api("/api/mixer/group", "PUT", { group: name, ...body });
+  const s = mixSlider(`${name}: every app in it`, volume => send({ volume }));
+  const mute = iconBtn("mxmute", UI.vol, `Mute ${name}`, () => send({ mute: !box.classList.contains("muted") }));
+  head.append(el("h3", "", name), s.box, mute); box.append(head, list, empty);
+  return { box, list, update(apps) {
+    const live = apps.filter(a => a.running && a.volume != null);
+    empty.classList.toggle("hidden", apps.length > 0); head.classList.toggle("idle", !live.length);
+    if (live.length) s.set(Math.max(...live.map(a => a.volume)));
+    const m = live.length > 0 && live.every(a => a.mute); box.classList.toggle("muted", m); swapIcon(mute, m ? UI.volOff : UI.vol);
+  } };
+}
+function appRow(sn, d) {
+  const row = el("div", "mx-row fresh"); row.dataset.exe = sn.exe;
+  const send = body => api("/api/mixer/app", "PUT", { exe: sn.exe, ...body });
+  const cap = el("div", "mx-cap", (sn.name || "?").slice(0, 2).toUpperCase());
+  const name = el("div", "mx-name"), ch = el("span", "chip", ""); name.append(el("span", "", sn.name), ch, el("span", "dim", sn.exe === "hellrider-music" ? "" : sn.exe));
+  const meter = el("div", "mx-meter"), mi = document.createElement("i"); meter.appendChild(mi);
+  const s = mixSlider(sn.name, volume => send({ volume }));
+  const btns = el("div", "mx-mute"), mute = iconBtn("mxmute", UI.vol, `Mute ${sn.name}`, () => send({ mute: !row.classList.contains("muted") }));
+  const more = iconBtn("mxmore", MU.dots, `More for ${sn.name}`, () => {
+    const now = r.now, items = mx.data.groups.filter(g => g !== now.group).map(g => menuItem(MU.next, `Move to ${g}`, () => send({ group: g })));
+    if (now.volume != null && now.running) items.push(menuItem(UI.star(!!(now.rule && now.rule.volume != null)), `Remember ${now.volume} % for the next start`,
+      () => api("/api/mixer/rule", "PUT", { exe: sn.exe, volume: now.volume }).then(() => toast(`Remembered ${sn.name} at ${now.volume} %`))));
+    openPop(more, sn.name, el("div", "pop-title", sn.name), ...items);
+  });
+  btns.append(mute, more); row.append(cap, name, meter, s.box, btns);
+  const route = sn.routable && d.can_route ? appRoute(sn, send) : null;
+  if (route) { row.classList.add("routed"); row.appendChild(route.box); }
+  const r = { row, now: sn, update(a, devices) {
+    r.now = a;
+    mi.style.width = `${Math.min(100, Math.round(100 * dbPos(a.peak)))}%`;
+    row.classList.toggle("muted", !!a.mute && a.running); row.classList.toggle("inactive", !a.active); row.classList.toggle("closed", !a.running);
+    swapIcon(mute, a.mute ? UI.volOff : UI.vol);
+    ch.textContent = !a.running ? "closed" : a.channel || "records"; ch.title = !a.running ? "Not running. Its place is kept" : a.device ? `Playing on ${a.device}` : `Recording from ${a.recording}`;
+    for (const n of [s.box, meter]) n.classList.toggle("none", a.volume == null);
+    s.r.disabled = mute.disabled = !a.running || a.volume == null; s.set(a.volume);
+    if (route) route.update(a, devices);
+  } };
+  return r;
+}
 function renderMixer() {
-  const d = mx.data; const list = $("#mx-list"); if (!d) { list.textContent = ""; list.appendChild(el("div", "set-note", "Loading…")); return; }
+  renderFaders();
+  const d = mx.data; const list = $("#mx-list"); if (!d) { if (!list.children.length) list.appendChild(el("div", "set-note", "Loading…")); return; }
   for (const n of [...list.querySelectorAll(":scope > .set-note")]) n.remove();
-  const seen = new Set();
-  for (const sn of d.sessions) {
-    const key = `${sn.exe}#${sn.pid}`; seen.add(key);
-    let r = mx.rows.get(key);
-    if (!r) {
-      const row = el("div", "mx-row"); row.dataset.color = { Music: "crimson", Chat: "azure", System: "steel", Game: "moss", Mic: "amber" }[sn.channel] || "teal";
-      const cap = el("div", "mx-cap", (sn.name || "?").slice(0, 2).toUpperCase());
-      const name = el("div", "mx-name"); const nm = el("span", "", sn.name); const ch = el("span", "chip", sn.channel || "?"); const pidEl = el("span", "dim", sn.exe); name.append(nm, ch, pidEl);
-      const meter = el("div", "mx-meter"); const mi = document.createElement("i"); meter.appendChild(mi);
-      const vol = el("div", "mx-vol"); const rng = document.createElement("input"); rng.type = "range"; rng.min = 0; rng.max = 100; rng.step = 1; rng.value = sn.volume; const v = el("span", "v", `${sn.volume}`);
-      const fill = () => rng.style.setProperty("--fill", `${rng.value}%`); fill();
-      const push = throttle(val => api("/api/mixer/session", "PUT", { pid: sn.pid, volume: val }), 80);
-      rng.addEventListener("input", () => { v.textContent = rng.value; fill(); push(Number(rng.value)); });
-      vol.append(rng, v);
-      const mute = el("div", "mx-mute");
-      const mb = iconBtn("mxmute", UI.ear, "Mute", () => api("/api/mixer/session", "PUT", { pid: sn.pid, mute: !row.classList.contains("muted") }));
-      const pin = iconBtn("mxpin", UI.star(false), "Remember this level for this app", () => api("/api/mixer/rule", "PUT", { exe: sn.exe, volume: Number(rng.value) }).then(() => { toast(`Remembered ${sn.name} at ${rng.value} %`); renderRules(); }));
-      mute.append(mb, pin);
-      if (sn.volume == null) { vol.classList.add("hidden"); mute.classList.add("hidden"); meter.classList.add("hidden"); }
-      row.append(cap, name, meter, vol, mute);
-      const route = sn.routable && d.can_route ? appRoute(sn) : null;
-      if (route) { row.classList.add("routed"); row.appendChild(route.box); }
-      list.appendChild(row);
-      r = { route, row, mi, rng, v, fill, ch, pin }; mx.rows.set(key, r);
+  for (const g of d.groups) if (!mx.groups.has(g)) { const x = groupRow(g); mx.groups.set(g, x); list.appendChild(x.box); }
+  const first = !mx.rows.size, seen = new Set();
+  for (const g of d.groups) {
+    const apps = d.apps.filter(a => a.group === g), x = mx.groups.get(g);
+    let at = null;
+    for (const a of apps) {
+      seen.add(a.exe);
+      let r = mx.rows.get(a.exe);
+      if (!r) { r = appRow(a, d); mx.rows.set(a.exe, r); if (first) r.row.classList.remove("fresh"); }
+      const next = at ? at.nextSibling : x.list.firstChild;
+      if (next !== r.row) x.list.insertBefore(r.row, next);
+      at = r.row; r.update(a, d.devices || []);
     }
-    r.mi.style.width = `${Math.min(100, Math.round(100 * dbPos(sn.peak)))}%`;
-    r.row.classList.toggle("muted", !!sn.mute); r.row.classList.toggle("inactive", !sn.active);
-    r.ch.textContent = sn.channel || "records"; r.ch.title = sn.device ? `Playing on ${sn.device}` : `Recording from ${sn.recording}`;
-    if (r.route) r.route.update(sn, d.devices || []);
-    if (document.activeElement !== r.rng) { r.rng.value = sn.volume; r.v.textContent = sn.volume; r.fill(); }
-    r.pin.classList.toggle("on", !!sn.rule); swapIcon(r.pin, UI.star(!!sn.rule));
+    x.update(apps);
   }
   for (const [k, r] of mx.rows) if (!seen.has(k)) { r.row.remove(); mx.rows.delete(k); }
-  if (!d.sessions.length) { list.textContent = ""; list.appendChild(el("div", "set-note", d.error || "No app is playing audio right now.")); mx.rows.clear(); }
+  if (d.error && !d.apps.length) list.prepend(el("div", "set-note warn", d.error));
   if (d.route_error) list.prepend(el("div", "set-note warn", d.route_error));
   renderDevices();
   renderRules();
+}
+
+/* the four faders of the GoXLR, both ways: a hand on the real one moves the one here */
+const CHANNEL_NAME = { LineIn: "Line in", LineOut: "Line out", MicMonitor: "Mic monitor" };
+function renderFaders() {
+  const g = (state.engine && state.engine.goxlr) || {}, on = !!g.connected && !!g.levels, box = $("#mx-faders");
+  $("#mx-faders-panel").classList.toggle("hidden", !on);
+  if (!on) return;
+  for (const f of ["A", "B", "C", "D"]) {
+    const [channel, now] = Object.entries(g.levels).find(([, l]) => l[2] === f) || [];
+    let r = mx.faders.get(f);
+    if (!r) {
+      const row = el("div", "mx-fader"), name = el("span", "", ""), s = mixSlider(`Fader ${f}`, volume => api("/api/goxlr/level", "PUT", { channel: r.channel, volume }));
+      const mute = iconBtn("mxmute", UI.vol, `Mute fader ${f}`, () => api("/api/goxlr/level", "PUT", { channel: r.channel, muted: !row.classList.contains("muted") }));
+      const head = el("div", "mx-fader-head"); head.append(name, mute); row.append(head, s.box); box.appendChild(row);
+      r = { row, name, s, mute }; mx.faders.set(f, r);
+    }
+    r.row.classList.toggle("hidden", !channel); if (!channel) continue;
+    r.channel = channel; r.name.textContent = CHANNEL_NAME[channel] || channel; r.row.dataset.color = { Music: "crimson", Chat: "azure", Game: "moss", Mic: "amber", System: "steel" }[channel] || "teal";
+    r.row.classList.toggle("muted", !!now[1]); swapIcon(r.mute, now[1] ? UI.volOff : UI.vol); r.s.set(now[0]);
+  }
 }
 
 /* ---- one app's own output and input. "" follows Windows' default. An app
@@ -2060,15 +2127,15 @@ function deviceLabel(dev, devices) {
   const twins = devices.filter(x => x.kind === dev.kind && x.channel === dev.channel).length > 1;
   return twins ? dev.name : dev.channel || dev.name;
 }
-function appRoute(sn) {
+function appRoute(sn, send) {
   const box = el("div", "mx-route"), hint = el("div", "set-note warn hidden");
-  const own = sn.exe === "hellrider-music", home = own ? "Where the music bot listens" : "Windows’ default";      // app/player.py
+  const own = sn.exe === "hellrider-music", home = own ? "GoXLR Music" : "Windows’ default";      // app/player.py
   const sides = [["output", "playback", "Plays to"], ["input", "recording", "Listens to"]].slice(0, own ? 1 : 2).map(([what, kind, label]) => {
     const wrap = el("label", "mx-dir"), s = document.createElement("select");
     s.setAttribute("aria-label", `${sn.name}: ${label.toLowerCase()}`);
     s.onchange = async () => {
       const v = s.value, text = s.selectedOptions[0].textContent; s.blur(); side.sent = Date.now();
-      const r = await api("/api/mixer/session", "PUT", { pid: sn.pid, [what]: v });
+      const r = await send({ [what]: v });
       if (r && r.ok) toast(`${sn.name}: ${label.toLowerCase()} ${v ? text : home}`, "", 2500); else side.sent = 0;
     };
     wrap.append(el("span", "", label), s); box.appendChild(wrap);
@@ -2155,7 +2222,7 @@ function deviceRow(dev) {
   rng.addEventListener("input", () => { v.textContent = rng.value; fill(); push(Number(rng.value)); });
   vol.append(rng, v);
   const mute = el("div", "mx-mute");
-  const mb = iconBtn("mxmute", UI.ear, "Mute this device", () => api("/api/mixer/device", "PUT", { id: dev.id, mute: !row.classList.contains("muted") }));
+  const mb = iconBtn("mxmute", UI.vol, "Mute this device", () => api("/api/mixer/device", "PUT", { id: dev.id, mute: !row.classList.contains("muted") }));
   mute.appendChild(mb);
   row.append(cap, name, chips, vol, mute);
   const set = (body, what) => api("/api/mixer/device", "PUT", { id: dev.id, ...body }).then(r => { if (r && r.ok) toast(what, "", 2500); });
@@ -2324,6 +2391,8 @@ function init() {
   setTab(prefs.get("hr.tab", "voices"));
   applyTheme();
   $$(".apptab[data-app]").forEach(b => b.onclick = () => setAppTab(b.dataset.app));
+  $$("#mu-views .seg").forEach(b => b.onclick = () => setPlayerView(b.dataset.view));
+  setPlayerView(prefs.get("hr.playerView", "now"));
   $("#tabs-more").onclick = () => { const b = $("#tabs-more"); openPop(b, "Tabs", el("div", "pop-title", "Show on this device"), ...appSwitches()); };
   initMusic();
   setAppTab(prefs.get("hr.app", "music"));

@@ -28,6 +28,7 @@ import threading
 import time
 
 from . import paths, storage
+from .mixerdesk import GROUPS, Desk
 
 log = logging.getLogger("mixer")
 
@@ -87,9 +88,10 @@ class Mixer:
     def _load(self):
         d = storage.load_json(paths.DATA / "mixer.json", {"rules": {}})
         self._rules = {k.lower(): v for k, v in (d.get("rules") or {}).items() if isinstance(v, dict)}
+        self.desk = Desk(d.get("groups"), d.get("order"))
 
     def _save(self):
-        storage.atomic_write_json(paths.DATA / "mixer.json", {"rules": self._rules})
+        storage.atomic_write_json(paths.DATA / "mixer.json", {"rules": self._rules, "groups": self.desk.groups, "order": self.desk.order})
 
     def rules(self) -> dict:
         return dict(self._rules)
@@ -140,6 +142,43 @@ class Mixer:
             self.version += 1
             return
         self._pending.append(("mute", int(pid), bool(mute)))
+
+    # one row on the Mixer page is one program, with all its sessions
+
+    def _app(self, exe: str) -> dict:
+        a = self.desk.apps.get(str(exe))
+        if a is None:
+            raise ValueError("that app is not there any more")
+        return a
+
+    def set_app(self, exe: str, volume=None, mute=None, output=None, input=None, group=None) -> None:
+        a = self._app(exe)
+        if group is not None:
+            self.desk.move(a["exe"], str(group))
+            self._save()
+        for pid in a["pids"]:
+            if volume is not None:
+                self.set_volume(pid, int(volume))
+            if mute is not None:
+                self.set_mute(pid, bool(mute))
+            for what, device in (("output", output), ("input", input)):
+                if device is not None:
+                    self.set_app_device(pid, what, device)
+        self.version += 1
+
+    def set_group(self, group: str, volume=None, mute=None) -> None:
+        if group not in GROUPS:
+            raise ValueError("there is no such group")
+        if volume is not None:
+            for exe, v in self.desk.share_out(group, max(0, min(100, int(volume)))).items():
+                for pid in self.desk.apps[exe]["pids"]:
+                    self.set_volume(pid, v)
+        if mute is not None:
+            for a in self.desk.snapshot():
+                if a["group"] == group:
+                    for pid in a["pids"]:
+                        self.set_mute(pid, bool(mute))
+        self.version += 1
 
     def set_app_device(self, pid: int, what: str, device_id: str):
         """what: "output" / "input"; device_id "" = follow Windows' default."""
@@ -231,7 +270,7 @@ class Mixer:
         self._stop.set()
 
     def snapshot(self) -> dict:
-        return {"sessions": self.sessions, "devices": self.devices, "rules": self._rules,
+        return {"apps": self.desk.snapshot(), "groups": list(GROUPS), "sessions": self.sessions, "devices": self.devices, "rules": self._rules,
                 "error": self.error, "device_error": self.device_error, "route_error": self.route_error,
                 "can_route": self._app_devices is not None}
 
@@ -350,6 +389,7 @@ class Mixer:
             return out
 
         last_key = None
+        where = {}                                          # pid -> its program file, for the group
         strangers = set()                                   # other programs' WebView2, already asked about
         while not self._stop.is_set():
             try:
@@ -401,15 +441,20 @@ class Mixer:
                         if key in seen:                     # several sessions of one app: merge peaks
                             seen[key]["peak"] = max(seen[key]["peak"], peak)
                             continue
-                        item = {"pid": pid, "exe": exe, "name": name, "volume": round(vol.GetMasterVolume() * 100),
+                        if pid not in where:
+                            try:
+                                where[pid] = proc.exe() if proc else ""
+                            except Exception:           # another user's
+                                where[pid] = ""
+                        item = {"pid": pid, "exe": exe, "path": where[pid], "name": name, "volume": round(vol.GetMasterVolume() * 100),
                                 "mute": bool(vol.GetMute()), "peak": round(peak, 3), "active": state == 1,
                                 "device": devname, "channel": _channel_of(devname),
                                 "pinned": exe in PINNED, "rule": self._rules.get(exe),
                                 "routable": exe not in NOT_ROUTABLE, "output": "", "input": "",
                                 "recording": None}
                         if exe == PLAYER and self.own is not None:
-                            own = self.own.get()
-                            item["volume"], item["mute"] = own["volume"], own["muted"]
+                            level = self.own.get()
+                            item["volume"], item["mute"] = level["volume"], level["muted"]
                         self._route(item)
                         seen[key] = item
                         out.append(item)
@@ -469,6 +514,17 @@ class Mixer:
                 # anything pending for a pid that vanished: drop it
                 self._pending = [p for p in self._pending if any(o["pid"] == p[1] for o in out)]
                 out.sort(key=lambda x: (not x["pinned"], not x["active"], x["channel"] or "~", x["name"].lower()))
+                # one queued while this round was read counts already, or the slider jumps back for a moment
+                for kind, pid, value in list(self._pending):
+                    if kind in ("volume", "mute"):
+                        for o in out:
+                            if o["pid"] == pid:
+                                o[kind] = value
+                if self.desk.update(out):
+                    self._save()
+                for o in out:
+                    o.pop("path", None)
+                where = {pid: p for pid, p in where.items() if any(o["pid"] == pid for o in out)}
                 self.sessions = out
                 for o in out:
                     if o["exe"] == PLAYER and self.player is not None and o["active"] and o["peak"] > 0.001 and o["device"]:

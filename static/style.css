@@ -378,7 +378,7 @@ body.offline #main, body.offline .tb-row2 { opacity: .55; filter: saturate(.6); 
 .apptabs { display: flex; gap: 8px; flex: 1 1 100%; order: 20; }
 .apptab { flex: 1; min-height: 38px; border-radius: var(--r-pill); background: var(--ctl);  color: var(--text2); font-weight: 650; font-size: 13.5px; letter-spacing: .05em; transition: background-color var(--fast), color var(--fast), border-color var(--fast); }
 .apptab.on { background: var(--live); color: var(--text);   }
-body:not([data-app="hellrider"]) .segments { display: none !important; }
+body:not([data-app="hellrider"]) #segments { display: none !important; }
 body.lite .apptabs { max-width: 760px; }              /* two tabs, not five */
 #panel-scenes { display: none; }
 #main.scenes-open #panel-scenes { display: block; }
@@ -1149,6 +1149,55 @@ html[data-text="larger"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 
 .eq-hold input:disabled { opacity: 1; cursor: default; }
 .eq-bands:has(input:disabled) input::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -1px; }
 #eq-name { max-width: 320px; margin-top: 4px; }
+
+/* ---- the Mixer: groups that stay, rows that stay */
+.mx-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mx-grp { display: flex; flex-direction: column; gap: 8px; } .mx-grp + .mx-grp { margin-top: 14px; }
+.mx-grp-head { display: grid; grid-template-columns: minmax(0, 1fr) 220px 84px; align-items: center; gap: 10px; padding: 0 10px 0 12px; min-height: 42px; }
+.mx-grp-head .mx-vol { grid-area: auto; }
+.mx-grp-head h3 { font: 700 16px var(--chunky); color: var(--text); }
+.mx-grp-head .icon-btn { justify-self: start; } .mx-grp-head.idle > :not(h3) { visibility: hidden; }
+.mx-empty { padding: 0 12px 6px; font-size: 13px; color: var(--dim); }
+.mx-vol input { flex: 1; width: auto; min-width: 0; }
+.mx-grp .mx-row { grid-template-columns: 34px minmax(0, 1fr) 220px 84px; }
+.mx-row.closed > :not(.mx-mute) { opacity: .4; } .mx-row.closed .mxmute { visibility: hidden; }
+.mx-row .none { visibility: hidden; }
+.mx-row.fresh { animation: hr-fresh 900ms ease-out; }
+@keyframes hr-fresh { from { opacity: 0; } to { opacity: 1; } }
+.mx-faders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.mx-fader { padding: 8px 8px 8px 16px; border-radius: 24px; background: var(--row); color: var(--on-ctl); box-shadow: var(--row-sh); --text: var(--on-ctl); --text2: var(--on-ctl2); --dim: var(--on-ctl3); min-width: 0; }
+.mx-fader-head { display: flex; align-items: center; justify-content: space-between; font: 600 14.5px var(--chunky); min-height: 36px; }
+.mx-fader.muted .mx-vol { opacity: .45; }
+@media (max-width: 899px) { .mx-main { gap: 0; } }
+@media (max-width: 1279px) {
+  .mx-faders { grid-template-columns: 1fr 1fr; }
+  .mx-grp .mx-row, .mx-grp .mx-row.routed { grid-template-columns: 34px minmax(0, 1fr) 84px; grid-template-areas: "cap name mute" "vol vol vol" "meter meter meter"; }
+  .mx-grp .mx-row.routed { grid-template-areas: "cap name mute" "vol vol vol" "meter meter meter" "route route route"; }
+  .mx-grp-head { grid-template-columns: 84px minmax(0, 1fr) 40px; }
+}
+
+/* ---- narrow: the player has the screen to itself, or makes way for a list */
+#mu-views { display: none; }
+@media (max-width: 899px) {
+  body[data-app="music"] #mu-views { display: flex; }
+  body[data-app="music"] #content { padding-top: calc(var(--tb-h) + 74px); }
+  body[data-player-view="now"] #page-music > .panel { display: none; }
+  body[data-player-view="next"] #page-music > .panel:not(.mu-next) { display: none; }
+  body[data-player-view="find"] #page-music > .mu-next { display: none; }
+  body[data-app="music"][data-player-view="now"] .music:not(.mini, .bare) { top: calc(var(--tb-h) + 74px); overflow: auto; padding: 14px 18px;
+    & .mu-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 1; justify-content: space-evenly; }
+    & .fold { display: none; }
+    & .mu-top { display: grid; grid-template-columns: repeat(3, 1fr); justify-items: center; gap: 10px 0; }
+    & .mu-open { grid-column: 1 / -1; flex-direction: column; gap: 16px; padding: 0; width: 100%; text-align: center; }
+    & .mu-art { width: min(60vw, 23dvh); height: min(60vw, 23dvh); border-radius: 32px; }
+    & .mu-art img { width: 100%; height: 100%; object-fit: cover; }
+    & .mu-meta { width: 100%; max-width: none; } & .mu-title { font-size: 21px; } & .mu-artist { font-size: 15px; }
+    & .mu-top .icon-btn { width: 48px; height: 48px; }
+    & .mu-ctl { gap: 14px; margin-bottom: 6px; } & .mu-ctl .icon-btn { width: 52px; height: 52px; } & .mu-ctl .big { width: 68px; height: 68px; }
+    & .mu-side .mu-sl { grid-template-columns: 74px 1fr 52px; font-size: 14px; }
+    & .mu-note { text-align: center; justify-content: center; }
+  }
+}
 
 /* ---- the voice changer is out of sight unless it is open or on air */
 body.no-voice .tb-row2 { display: none; }
