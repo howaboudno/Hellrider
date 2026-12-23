@@ -58,6 +58,7 @@ class Player:
         self.on_state = on_state or (lambda s: None)
         self.on_change = on_change or (lambda: None)
         self.on_ready = lambda: None
+        self.eq: dict | None = None           # the EQ, as set_eq was told
         self.on_browser = lambda: None        # its processes are new: the music tap has to follow
         self.on_misplaced = lambda: None      # it is heard on another device than it was told
         self.missing = False                  # its device is not on this PC: Windows' default has it
@@ -273,6 +274,8 @@ class Player:
                 log.info("YouTube Music is ready")
                 self._broken = 0
                 self._post(0, "level", self.level)
+                if self.eq and any(self.eq["gains"]):
+                    self._post(0, "eq", self.eq)
                 told = self.output                  # before anybody hears "ready" and plays:
                 if told:                            # a sound that has started stays where it is
                     self._post(0, "output", told)
@@ -321,6 +324,12 @@ class Player:
         self.level = float(level)
         if self.status == "ready":
             self._post(0, "level", self.level)
+
+    def set_eq(self, order: dict) -> None:
+        """{"gains": dB per band, "pre": what to multiply by first} (engine/eq.py)."""
+        self.eq = order
+        if self.status == "ready":
+            self._post(0, "eq", order)
 
     def set_home(self, name: str) -> None:
         self._set_output(name or "", self.chosen)
@@ -440,6 +449,7 @@ class HostedMusic(ytmusic.YTMusic):
 
     def __init__(self, player: Player, on_change=None, resume_file: str | None = None):
         self.player = player
+        self.on_eq = lambda said: None        # what the page's EQ does now, for the bot's copy (engine/eq.py)
         self.own = None                        # ownlevel.OwnLevel: how loud the user hears it (main sets it)
         self.signed_in = False
         self.output = {"wanted": "", "state": "default", "error": ""}
@@ -541,6 +551,7 @@ class HostedMusic(ytmusic.YTMusic):
         self.player.missing = self.output.get("state") == "missing"
         if self.own is not None:
             self.own.keep()
+        self.on_eq(st.get("eq"))
         self.refused = str(st.get("trouble") or "")
         self.connected = self.player.status == "ready"
         self._apply(st)

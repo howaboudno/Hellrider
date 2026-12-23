@@ -126,6 +126,10 @@ start its playlist. 404 unknown.
 | call | body | does |
 |---|---|---|
 | `POST /api/sample/record` | `{seconds?: 1..10}` | record the test line from the microphone (409 if the mic is not running) |
+| `GET /api/eq` | — | `{on, preset, presets: [{id, name, gains, own}], bands, limit}` |
+| `PUT /api/eq` | `{on?, preset?}` or `{listen: gains \| null}` | switch, choose; `listen`: hear ten bands (dB) without saving them |
+| `POST /api/eq/preset` | `{name, gains}` | a preset of your own, chosen at once |
+| `PUT` / `DELETE /api/eq/preset/{id}` | `{name?, gains?}` | change or delete one of your own (400 for a standard one) |
 | `PUT /api/output` | `{volume?, mute?}` | the output and master volume in the top bar: the GoXLR's headphones, or Windows' default output |
 | `POST /api/audition` | `{preset: id \| null}` | play the test line through a voice (null = dry), headphones only (409 with a reason) |
 

@@ -344,6 +344,7 @@ def main():
     def way_in() -> str:
         return f"{local_url}/enter?t={keys.ticket()}"
 
+    equalizer = None
     ytm = bot = search = routines = runner = launcher = account = None
 
     if not lite:
@@ -370,6 +371,11 @@ def main():
             engine.settings["music"] = {**engine.settings["music"], **own.saved()}
             engine._bump()
         own.on_change = level_saved
+        from .equalizer import Equalizer
+        equalizer = Equalizer(paths.DATA / "eq.json", player)
+        equalizer.on_change = engine._bump
+        ytm.on_eq = lambda said: engine.music.eq.follow(said)
+        engine.state_extras["eq"] = lambda: {"on": equalizer.on, "preset": equalizer.preset}
 
         def goxlr_moved():
             own.keep()
@@ -422,7 +428,7 @@ def main():
         "ytm": ytm,
         "bot": bot,
         "goxlr": goxlr,
-        "search": search, "mixer": mixer, "listening": listening, "routines": routines, "runner": runner,
+        "search": search, "mixer": mixer, "listening": listening, "equalizer": equalizer, "routines": routines, "runner": runner,
         "launcher": launcher, "account": account,
     }
     app = create_app(engine, extras)

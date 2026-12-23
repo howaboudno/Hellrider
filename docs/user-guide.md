@@ -438,6 +438,11 @@ The gear opens the settings sheet; the tabs at its top are:
   **Stop / Start the bot** (the switch the routines flip) and **Restart
   Hellrider**.
 - **What you hear** — the level and mute of the GoXLR's Music channel.
+- **EQ** — changes the sound of the music for you alone. Pick a preset, or
+  **Add preset**: move the ten bands (you hear it at once), give it a name,
+  **Save**. Your own can be changed and deleted, the standard ones not.
+  Double-click a band for 0 dB. A preset that raises something turns the
+  whole song down first by as much, so it never crackles.
 - **Ducking** — *Duck the music under your voice*, *Duck depth*, *Voice
   threshold* (attack 30 ms, hold 350 ms, release 0.9 s).
 - **GoXLR** — *Hellrider runs the GoXLR itself*, and the connection state.

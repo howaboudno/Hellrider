@@ -45,6 +45,7 @@ app/
     gate.py        microphone noise gate
     meters.py      RMS/peak meter
     music.py       music tap: the player's sound for the bot, ducking
+    eq.py          the EQ's filters, and taking them out of the bot's copy
     proctap.py     WASAPI process loopback: what one program plays
     chain.py       Node base class, parameter smoothing, Chain
     spectral.py    STFT pitch/formant shifter (the character knob)
@@ -59,6 +60,7 @@ app/
   discordbot.py    Discord music bot (discord.py, stereo Opus from the tap's FIFO)
   goxlr.py         GoXLR Utility websocket client (fader -> YouTube Music volume/mute; read-only)
   mixer.py         Windows per-app volume mixer (pycaw) + volume rules
+  equalizer.py     the EQ presets
   listen.py        what the user listens on: output and master volume in the top bar
   ownlevel.py      how loud the user hears the music, wherever that is set
   appdevices.py    one app's own output / input (undocumented AudioPolicyConfig)
@@ -370,6 +372,15 @@ follows the voice (threshold `duck_threshold_db`, 30 ms attack, 350 ms hold,
 such channel the page plays at that level itself (`level` in
 `shell/player.js`) and the tap undoes it (`undo_level`), waiting a quarter of
 a second before it turns the bot's copy up, so nobody gets a blast.
+
+**The EQ** (`equalizer.py`, `engine/eq.py`, `shell/player.js`) is ten Web Audio
+peaking filters behind the player's sound, made only once an EQ is switched
+on. The bot's copy is recorded behind them, so `engine/eq.py` takes them out
+again: the same RBJ filters with their halves swapped are the exact opposite
+(tested to 80 dB under the song). A change slides in over a second on both
+sides; the page announces when it begins and from what to what (`eq` in its
+state), so the two stay within a fraction of a dB while it moves.
+`headroom()` turns the song down first by the highest point of the curve.
 
 Everything Hellrider plays or records with two channels stays stereo: the
 soundboard keeps both sides of a clip (`channels` in `sounds.json`; clips from

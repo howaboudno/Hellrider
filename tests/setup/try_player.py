@@ -48,9 +48,8 @@ def fake():
 
     import sounddevice as sd
 
+    from app.engine import eq
     from app.engine.music import MusicTap
-    from pycaw.pycaw import AudioUtilities
-
     from app.mixer import Mixer, PLAYER
     from app.player import HostedMusic, Player
 
@@ -81,9 +80,14 @@ def fake():
     row = until(in_mixer, 10)
     tell("the Mixer shows it by name, on that device", bool(row) and row["name"] == "YouTube Music" and row["device"] == first, str(row))
 
-    def heard():
+    undo, sides = eq.Undo(), [0.0, 0.0]
+    music.on_eq = undo.follow
+
+    def heard(as_the_user_hears_it=False):
         """What the bot sends: the level and the pitch of both sides."""
         tap = MusicTap(256)
+        if not as_the_user_hears_it:
+            tap.eq = undo
         tap.pid_of, tap.stereo_on = (lambda: player.process), True
         if not tap.start():
             return 0.0, 0.0, 0.0, tap.error
@@ -95,11 +99,22 @@ def fake():
         tap.stop()
         x = np.concatenate(got[25:])
         pitch = [float(np.argmax(np.abs(np.fft.rfft(x[:, i] * np.hanning(len(x))))) * 48000 / len(x)) for i in (0, 1)]
+        sides[:] = [float(v) for v in np.sqrt(np.mean(x ** 2, axis=0))]
         return float(np.sqrt(np.mean(x ** 2))), *pitch, f"process {tap.pid_of()} (browser {player._browser}), {tap.snapshot()}"
 
     rms, left, right, why = heard()
     tell("the bot hears the player, left and right apart", rms > 0.05 and abs(left - 440) < 5 and abs(right - 880) < 5,
          f"level {rms:.3f}, {left:.0f} / {right:.0f} Hz, {why}")
+    plain = list(sides)
+    gains = [0, 0, 0, 0, -12, 6, 0, 0, 0, 0]
+    player.set_eq({"gains": gains, "pre": eq.headroom(gains)})
+    time.sleep(2.5)
+    heard()
+    bot, _ = list(sides), heard(as_the_user_hears_it=True)
+    tell("the EQ changes what the user hears", sides[0] < plain[0] * 0.4 and sides[1] > plain[1] * 0.7, f"without {plain}, with {sides}")
+    tell("and nothing for the listeners", all(abs(a / b - 1) < 0.02 for a, b in zip(bot, plain)), f"without {plain}, with {bot}")
+    player.set_eq({"gains": [0.0] * 10, "pre": 1.0})
+    time.sleep(1.5)
     player.set_level(0.02)
     time.sleep(1)
     low = heard()[0]
@@ -108,11 +123,14 @@ def fake():
     if row:
         mixer.set_volume(row["pid"], 40)
         tell("the Mixer's volume works", until(lambda: (in_mixer() or {}).get("volume") == 40, 5))
+        mixer.set_volume(row["pid"], 30)
+        until(lambda: (in_mixer() or {}).get("volume") == 30, 5)
         from app.ownlevel import OwnLevel
         tap = MusicTap(256)
         mixer.own = OwnLevel(player, lambda: tap, {"level": 100})
-        tell("the slider in Windows goes back to full, or the bot would hear less",
-             until(lambda: {round(s.SimpleAudioVolume.GetMasterVolume(), 2) for s in AudioUtilities.GetAllSessions() if s.ProcessId == row["pid"]} == {1.0}, 5))
+        time.sleep(1.5)
+        full = heard()[0]
+        tell("the slider in Windows goes back to full, or the bot would hear less", abs(full / max(rms, 1e-9) - 1) < 0.05, f"{full / max(rms, 1e-9):.3f}")
         mixer.set_volume(row["pid"], 40)
         tell("and the Mixer sets the user's own level", until(lambda: (in_mixer() or {}).get("volume") == 40, 5) and player.level == 0.4, str(player.level))
         out = mixer.listening
@@ -185,6 +203,20 @@ def real():
             tell(f"plays {what}", ok, f"{err or ''} {state()}")
         time.sleep(3)
         print("       3 s later:", state(), flush=True)
+        if what == "a song" and ok:
+            from app.engine import eq
+            from app.engine.music import MusicTap
+            tap, gains = MusicTap(256), [0, 0, 0, 0, 0, 0, 0, -12, -12, -12]
+            tap.pid_of, tap.stereo_on = (lambda: player.process), True
+            tap.start()
+            for on in (False, True):
+                if on:
+                    player.set_eq({"gains": gains, "pre": eq.headroom(gains)})
+                    time.sleep(3)
+                peak = []
+                until(lambda: peak.append(tap.level) or max(peak) > 0.01 and len(peak) > 10, 15)
+                tell(f"the song sounds {'with' if on else 'without'} an EQ", max(peak) > 0.01, f"{max(peak):.3f} {tap.state} {tap.error} {music.state.get('eq')}")
+            tap.stop()
     music.stop()
 
 

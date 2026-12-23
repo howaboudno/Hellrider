@@ -3,6 +3,16 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.8.0 — 2026-12-23 — EQ
+
+- **An EQ for the music you hear**, in Settings > Music > EQ: seven presets, and
+  "Add preset" to make, name and keep your own, with ten bands of 12 dB up or down.
+  The standard ones cannot be changed or deleted.
+- **The listeners in Discord hear no difference.** Hellrider takes the EQ out of the
+  bot's copy again.
+- A preset that raises something first turns the whole song down by as much, so a loud
+  song does not crackle. It sounds a little softer; your own volume makes up for it.
+
 ## v4.7.0 — 2026-12-23 — Top bar
 
 - **The top bar shows what you listen on, with a master volume and a mute.** With a

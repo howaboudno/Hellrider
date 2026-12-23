@@ -82,6 +82,22 @@ def test_plays_and_every_button(cdp, site):  # noqa: F811
     assert out["b"]["volume"] == 30 and out["b"]["muted"] and 4.5 < out["b"]["videoProgress"] < 8
 
 
+def test_the_eq_sits_behind_the_sound(cdp, site):  # noqa: F811
+    out = run(cdp, site, """
+      const none = now().eq, off = await go('eq', { gains: Array(10).fill(0), pre: 1 }), still = now().eq;
+      await go('changeVideo', { videoId: 's1' });
+      const gains = [6, 0, 0, 0, 0, 0, 0, 0, 0, -6], t0 = Date.now() / 1000;
+      const on = await go('eq', { gains, pre: .5 }), told = now().eq, wrong = await go('eq', { gains: [99], pre: 1 });
+      await rest(1500); const before = now().player.videoProgress; await rest(1000);
+      await go('eq', { gains: Array(10).fill(0), pre: 1 });
+      return { none, off: off.ok, still, on, said: told, late: told && told.start - t0, wrong: wrong.ok, runs: now().player.videoProgress > before, back: now().eq };""")
+    assert out["none"] is None and out["off"] and out["still"] is None       # no EQ, nothing in the way
+    assert out["on"]["ok"], out["on"]
+    assert out["said"]["to"] == [[6, 0, 0, 0, 0, 0, 0, 0, 0, -6], 0.5] and out["said"]["from"] == [[0] * 10, 1] and -0.1 < out["late"] < 0.6
+    assert not out["wrong"] and out["runs"]
+    assert out["back"]["to"] == [[0] * 10, 1] and out["back"]["from"][1] == 0.5
+
+
 def test_likes_and_playlists_with_the_sign_in(cdp, site):  # noqa: F811
     out = run(cdp, site, """
       await go('setVolume', 0); await go('changeVideo', { videoId: 's1' });

@@ -125,7 +125,7 @@
                        volume: p ? Math.round(p.getVolume()) : null, muted: !!(p && p.isMuted && p.isMuted()), adPlaying: ad,
                        queue: { items, selectedItemIndex: index, repeatMode: { NONE: 0, ALL: 1, ONE: 2 }[q.repeatMode] ?? 0,
                                 shuffleEnabled: !!q.shuffleEnabled } },
-             video, playlistId: playing || null, signedIn: !!signKey(), output, trouble: refused || trouble };
+             video, playlistId: playing || null, signedIn: !!signKey(), output, eq, trouble: refused || trouble };
   }
 
   let said = "", saidAt = 0, readySaid = false;
@@ -154,6 +154,7 @@
         sink = hit.deviceId;
       }
       for (const t of tags) if (t.setSinkId && t.sinkId !== sink) await t.setSinkId(sink);
+      if (desk && desk.ctx.sinkId !== sink) await desk.ctx.setSinkId(sink);
       output = { ...output, state: sink ? "ok" : "default", error: "" };
     } catch (e) { output = { ...output, state: "error", error: String((e && e.message) || e) }; }
   }
@@ -161,6 +162,7 @@
   const start = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
     if (level !== 1) this.volume = this.volume;
+    wire(this);
     if (!output.wanted || !this.setSinkId || (output.state === "ok" && this.sinkId)) return start.call(this);
     return applyOutput(this).then(() => start.call(this));
   };
@@ -180,6 +182,52 @@
     level = Math.max(0, Math.min(1, Number(v))); if (Number.isNaN(level)) level = 1;
     for (const t of document.querySelectorAll("video, audio")) t.volume = t.volume;
   }
+
+  /* ---------------------------------------------------------------- the EQ
+     Ten bands behind the player's sound, for the user alone: app/engine/eq.py takes
+     them out of the listeners' copy again, with the same filters the other way
+     round. So the numbers here and there belong together, and every change is
+     announced: when it begins, how long it takes, from what to what. */
+
+  const BANDS = [31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], EQ_Q = 1.41, RAMP_S = 1, AHEAD_S = .15;
+  const FLAT = { gains: BANDS.map(() => 0), pre: 1 };
+  let desk = null;                                         // {ctx, pre, bands, wired}: only made once an EQ is wanted
+  let eq = null;                                           // what was announced last; null = no EQ yet
+
+  function wire(t) {
+    if (!desk) return;
+    if (!desk.wired.has(t)) { desk.ctx.createMediaElementSource(t).connect(desk.pre); desk.wired.add(t); }
+    if (desk.ctx.state === "suspended") desk.ctx.resume();
+  }
+  /* where the last change has got to */
+  function eqNow() {
+    if (!eq) return FLAT;
+    const x = eq.ramp ? Math.max(0, Math.min(1, (Date.now() / 1000 - eq.start) / eq.ramp)) : 1, mix = (a, b) => a + (b - a) * x;
+    return { gains: eq.from[0].map((g, i) => mix(g, eq.to[0][i])), pre: mix(eq.from[1], eq.to[1]) };
+  }
+  async function setEq(d) {
+    const gains = d && Array.isArray(d.gains) && d.gains.length === BANDS.length ? d.gains.map(Number) : null, pre = Number(d && d.pre);
+    if (!gains || !gains.every(g => Math.abs(g) <= 12) || !(pre > 0 && pre <= 1)) throw new Sorry("That is not an EQ");
+    if (!desk) {
+      if (gains.every(g => !g)) return;                    // nothing to do, and nothing in the way of the sound
+      const tag = $("video, audio"), sink = tag && tag.sinkId;
+      const ctx = new AudioContext({ sampleRate: 48000, latencyHint: "playback", ...(sink ? { sinkId: sink } : {}) });
+      const gain = new GainNode(ctx, { gain: 1 }), bands = BANDS.map(f => new BiquadFilterNode(ctx, { type: "peaking", frequency: f, Q: EQ_Q, gain: 0 }));
+      [gain, ...bands].reduce((a, b) => (a.connect(b), b)).connect(ctx.destination);
+      desk = { ctx, pre: gain, bands, wired: new WeakSet() };
+      document.querySelectorAll("video, audio").forEach(wire);
+      await applyOutput();
+    }
+    const { ctx } = desk, from = eqNow(), runs = ctx.state === "running", t = ctx.currentTime + (runs ? AHEAD_S : 0), ramp = runs ? RAMP_S : 0;
+    const slide = (p, a, b) => { p.cancelScheduledValues(0); if (ramp) { p.setValueAtTime(a, ctx.currentTime); p.setValueAtTime(a, t); p.linearRampToValueAtTime(b, t + ramp); } else p.setValueAtTime(b, t); };
+    slide(desk.pre.gain, from.pre, pre);
+    desk.bands.forEach((b, i) => slide(b.gain, from.gains[i], gains[i]));
+    eq = { start: Date.now() / 1000 + (runs ? AHEAD_S + (ctx.baseLatency || 0) : 0), ramp, from: [from.gains, from.pre], to: [gains, pre] };
+  }
+  /* no sound, no work: a graph that runs keeps the sound device busy */
+  let rest = 0;
+  document.addEventListener("pause", () => { clearTimeout(rest); rest = setTimeout(() => {
+    if (desk && [...document.querySelectorAll("video, audio")].every(t => t.paused)) desk.ctx.suspend(); }, 5000); }, true);
 
   /* ---------------------------------------------------------------- orders */
 
@@ -298,6 +346,7 @@
     liked: d => liked(d.ids || []),
     playlistAdd, playlistCreate, tracks,
     level: setLevel,
+    eq: setEq,
     output: async name => { output = { wanted: String(name || ""), state: "default", error: "" }; await applyOutput(); },
     check: () => check(),
   };
