@@ -103,10 +103,16 @@ again.
   before is dead. That is what the button is for.
 - A deck on *another* PC cannot reach Hellrider any more.
 
-## The phone no longer opens Hellrider
+## The phone cannot open Hellrider
 
-Right: since v4.3 Hellrider answers this PC only. Phones come back later, over a
-protected connection.
+- The phone has to be on the same Wi-Fi as the PC, not on mobile data or a guest network.
+- Windows has to call that network *private*: Windows Settings > Network & internet > your
+  network. On a public one it keeps every phone out.
+- Windows asks once to open its firewall (rule "Hellrider phones", this port and this network
+  only). If you said no, choose **Add a phone** again.
+- "This phone is not paired" after it worked before: the PC got another address from your
+  router. Add the phone again, and give the PC a fixed address in the router.
+- "This phone is blocked": Settings > System > Phones, **Let in again**.
 
 ## GoXLR unplugged / driver restarted mid-session
 

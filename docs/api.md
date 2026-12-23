@@ -2,7 +2,8 @@
 
 Everything the UI does goes through this API, so anything else can drive
 Hellrider the same way: `curl`, a Stream Deck, AutoHotkey, a script. Base URL
-`http://127.0.0.1:8787`, on this PC only.
+`http://127.0.0.1:8787`, on this PC only. Paired phones have an address and rules of
+their own, see *Phones* below.
 
 ## Who gets in
 
@@ -32,6 +33,26 @@ length. Only `GET /api/app/version` needs no key: the updater asks it.
 | `GET /api/security` | `{firewall_rule}`: whether an older version's rule is still there |
 | `POST /api/security/new-keys` | replaces all three keys and closes every open connection |
 | `POST /api/security/close-firewall` | removes the old rule (Windows asks for an administrator) |
+
+### Phones
+
+`app/phones.py`. While a phone is paired or being paired, port 8788 (the main one + 1)
+listens on the home network. None of the three keys above work there.
+
+| call, on the PC | does |
+|---|---|
+| `GET /api/phones` | `{open, address, port, error, pairing, phones: [{id, name, added, seen, blocked, here}]}` |
+| `POST /api/phones/pair` | a new QR code: works once, for 120 s |
+| `POST /api/phones/pair/code` `{code, name}` | the six digits the phone shows; five tries, 180 s |
+| `POST /api/phones/pair/cancel` | stops the pairing |
+| `PUT /api/phones/{id}` `{name?, blocked?}` | another name; blocking closes its connection at once |
+| `DELETE /api/phones/{id}` | forgets the phone |
+
+| call, on the phone's port | does |
+|---|---|
+| `POST /phone/pair` `{nonce, name, mac}` | shows it has read the QR code |
+| `POST /phone/hello` `{id, r, mac}` | opens a session: `{sid, mac}`; `202` until the code is typed |
+| the routes in `ALLOWED` | header `X-Hellrider-Phone: sid.number.mac` (`?p=` for `/ws`), the mac over method, address, session, number and body; a number counts once |
 
 Conventions:
 

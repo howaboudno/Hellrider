@@ -89,13 +89,13 @@ async function openOnce(page) {
   if (r && r.ok) window.open(r.url, "_blank");
 }
 
-function toast(msg, kind = "ok", ms = 5000, undoToken = null) {
+function toast(msg, kind = "ok", ms = 5000, undoToken = null, word = "Undo") {
   const box = $("#toasts");
   while (box.children.length >= 3) box.firstChild.remove();     // never more than three on screen
   const t = el("div", `toast ${kind}`);
   t.appendChild(el("span", "", msg));
   if (undoToken) {
-    const b = el("button", "undo", "Undo");
+    const b = el("button", "undo", word);
     b.onclick = async () => {
       if (typeof undoToken === "function") { t.remove(); undoToken(); return; }
       const r = await api(`/api/undo/${undoToken}`, "POST");
@@ -174,7 +174,9 @@ let ws = null, wsRetry = 1000, wsTimer = null, lastFrameT = 0;
 function connectWS() {
   if (wsTimer) { clearTimeout(wsTimer); wsTimer = null; }
   if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return;
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  const at = PHONE ? PHONE.address() : `ws://${location.host}/ws`;
+  if (!at) { wsTimer = setTimeout(connectWS, 300); return; }      // a phone that is not in yet
+  ws = new WebSocket(at);
   ws.onopen = () => { wsRetry = 1000; state.wsOk = true; lastFrameT = performance.now(); document.body.classList.remove("offline"); $("#offline").classList.add("hidden"); sendVisibility(); loadLists(); if (document.body.dataset.app === "mixer") ws.send(JSON.stringify({ mixer: true })); };
   ws.onmessage = ev => {
     lastFrameT = performance.now();
@@ -184,11 +186,13 @@ function connectWS() {
     else if (m.t === "error") toast(m.message, "error", 9000);
     else if (m.t === "warning") toast(m.message, "warning", 8000);
     else if (m.t === "info") toast(m.message, "", 7000);
+    else if (m.t === "phone") { if (!PHONE) { toast(m.message, "warning", 30000, () => openPhones(), "Show"); if (!$("#settings").classList.contains("hidden")) drawPhones(); } }
     else if (m.t === "music") onMusic(m.data);
     else if (m.t === "mixer") onMixer(m.data);
   };
   ws.onclose = () => {
-    if (state.wsOk) fetch("/api/state").then(r => { if (r.status === 403) location.reload(); }, () => {});   // new keys: this page is out
+    if (PHONE) PHONE.again();
+    else if (state.wsOk) fetch("/api/state").then(r => { if (r.status === 403) location.reload(); }, () => {});   // new keys: this page is out
     state.wsOk = false;
     document.body.classList.add("offline");
     $("#offline").classList.remove("hidden");
@@ -1285,13 +1289,13 @@ const SETTINGS_TABS = [["audio", "Audio", "settingsAudio"], ["mic", "Mic", "sett
 
 async function renderSettings() {
   const s = state.engine.settings, lat = state.engine.latency || {};
-  const devs = await api("/api/devices");
+  const devs = PHONE ? null : await api("/api/devices");
   const md = music.data || {};
   const c = { s, lat, devs, gx: state.engine.goxlr || {}, md, mu: s.music || {}, bot: md.bot || {}, dc: s.discord || {} };
   const body = $("#settings-body");
   body.textContent = "";
-  const TABS = isLite() ? SETTINGS_TABS.filter(t => LITE_SETTINGS_TABS.includes(t[0])) : SETTINGS_TABS;
-  let cur = prefs.get("hr.settingsTab", "audio"); if (cur === "bot") cur = "music"; if (!TABS.some(t => t[0] === cur)) cur = "audio";
+  const TABS = PHONE ? SETTINGS_TABS.filter(t => t[0] === "theme") : isLite() ? SETTINGS_TABS.filter(t => LITE_SETTINGS_TABS.includes(t[0])) : SETTINGS_TABS;
+  let cur = PHONE ? "theme" : prefs.get("hr.settingsTab", "audio"); if (cur === "bot") cur = "music"; if (!TABS.some(t => t[0] === cur)) cur = "audio";
   const tabs = el("div", "set-tabs");
   const pages = {};
   for (const [k, label] of TABS) {
@@ -1649,7 +1653,7 @@ function settingsVoices(c, section) {
 /* The look: a style and a palette, each with a picture of itself. Applied on
    the spot, kept per device. */
 function settingsTheme(c, section) {
-  const palette = id => { prefs.set("hr.theme", id); if (!isPhone()) api("/api/settings", "PUT", { deck: { theme: id } }); };
+  const palette = id => { prefs.set("hr.theme", id); if (!PHONE) api("/api/settings", "PUT", { deck: { theme: id } }); };
   const chooser = (list, current, art, pick) => {
     const grid = el("div", "theme-grid"); grid.setAttribute("role", "radiogroup");
     for (const [id, name, note] of list) {
@@ -1682,7 +1686,7 @@ function settingsTheme(c, section) {
     const a = el("div", "theme-icons");
     a.innerHTML = ["flame", "ghost", "wolf", "storm", "beer", "swords"].map(n => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON_SETS[set][n]}</svg>`).join("");
     return a;
-  }, set => { useIcons(set); api("/api/settings", "PUT", { deck: { icons: set } }); }));
+  }, set => { useIcons(set); if (!PHONE) api("/api/settings", "PUT", { deck: { icons: set } }); }));
   osec.appendChild(el("div", "set-note", isLite() ? "For your voices, sounds and scenes, and for the keys of an Ulanzi deck." : "For your voices, sounds and scenes, and for the keys of an Ulanzi deck. The deck’s colours are those of the theme you last chose on this PC."));
   if (!isLite()) { const vsec = section("Tabs"); vsec.append(...appSwitches()); vsec.appendChild(el("div", "set-note", isPhone() ? "The player is always shown. The rest is up to you." : "Music, Mixer and GoXLR are always shown. These two are for game night.")); }
   const tsec = section("Text size");
@@ -1895,13 +1899,78 @@ function settingsSystem(c, section) {
   sact.append(tt, rst, rapp, tm, dg, pv); ssec.appendChild(sact);
   ssec.appendChild(el("div", "set-note", "Hellrider runs in the background — there is no window to close by accident. Quit it from the tray icon next to the clock; the Hellrider shortcut starts it again."));
 
+  settingsPhones(section);
   settingsSecurity(section);
+}
+
+/* The phones that may come in (app/phones.py) */
+let phonesTimer = null;
+function openPhones() {
+  prefs.set("hr.settingsTab", "system"); openSheet("settings");
+  const look = setInterval(() => { const sec = $("#phones-section"); if (sec) { clearInterval(look); sec.scrollIntoView({ block: "start" }); } }, 100);
+  setTimeout(() => clearInterval(look), 5000);
+}
+function settingsPhones(section) {
+  const sec = section("Phones"); sec.id = "phones-section";
+  sec.append(el("div", "", ""), el("div", "", ""));
+  drawPhones();
+}
+const ago = t => { const s = Date.now() / 1000 - t; return !t ? "never" : s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : new Date(t * 1000).toLocaleDateString(); };
+async function drawPhones() {
+  clearTimeout(phonesTimer);
+  const sec = $("#phones-section"); if (!sec) return;
+  const r = await api("/api/phones"); if (!r || !sec.isConnected) return;
+  const [, list, pair] = sec.children, p = r.pairing;
+  list.textContent = "";
+  for (const x of r.phones) {
+    const row = el("div", "set-row phone-row" + (x.blocked ? " blocked" : "")), who = el("div", "phone-who");
+    who.append(el("b", "", x.name), el("small", "", x.blocked ? "blocked" : `${x.here ? "connected now" : "last used " + ago(x.seen)} · added ${new Date(x.added * 1000).toLocaleDateString()}`));
+    const block = el("button", "mini-pill", x.blocked ? "Let in again" : "Block"), gone = el("button", "mini-pill", "Remove");
+    block.onclick = async () => { await api(`/api/phones/${x.id}`, "PUT", { blocked: !x.blocked }); toast(x.blocked ? `${x.name} may come in again` : `${x.name} is out`); drawPhones(); };
+    gone.onclick = async () => { if (!confirm(`Remove ${x.name}? To use it again you scan a new QR code.`)) return; await api(`/api/phones/${x.id}`, "DELETE"); drawPhones(); };
+    row.append(who, block, gone); list.appendChild(row);
+  }
+  if (!r.phones.length && !p) list.appendChild(el("div", "set-note", "No phone can reach Hellrider."));
+  /* only what changed, so that typing the code is not interrupted */
+  const now = p ? p.state : "none";
+  if (pair.dataset.state !== now) {
+    pair.dataset.state = now; pair.textContent = "";
+    const acts = el("div", "ed-actions"), stop = el("button", "mini-pill", "Cancel");
+    stop.onclick = async () => { await api("/api/phones/pair/cancel", "POST"); drawPhones(); };
+    if (now === "scan") {
+      const code = el("div", "phone-qr"); code.innerHTML = p.svg;
+      pair.append(code, el("div", "", "Scan this with the camera of the phone, on the same Wi-Fi as this PC. It works once."), el("div", "phone-left", ""), acts);
+      pair.children[1].className = "phone-say"; acts.appendChild(stop);
+    } else if (now === "code") {
+      const form = el("form", "phone-form"), code = document.createElement("input"), name = document.createElement("input"), ok = el("button", "mini-pill primary", "Let it in");
+      code.inputMode = "numeric"; code.autocomplete = "off"; code.maxLength = 7; code.placeholder = "000 000"; code.className = "phone-code"; code.setAttribute("aria-label", "The code on the phone");
+      name.value = p.name; name.maxLength = 40; name.setAttribute("aria-label", "A name for this phone");
+      form.append(code, name, ok);
+      form.onsubmit = async e => { e.preventDefault(); const a = await api("/api/phones/pair/code", "POST", { code: code.value, name: name.value }); if (a && !a.ok) { code.value = ""; code.focus(); } drawPhones(); };
+      pair.append(el("div", "phone-say", "A phone has scanned the code. Type the six digits it shows, and give it a name."), form, el("div", "phone-left", ""), acts);
+      acts.appendChild(stop); code.focus();
+    } else {
+      const add = el("button", "mini-pill primary", "Add a phone");
+      add.onclick = async () => {
+        add.disabled = true; add.textContent = "One moment…";
+        const a = await api("/api/phones/pair", "POST"); pair.dataset.state = "";
+        if (a && a.public) toast("Windows calls this network “public” and keeps phones out. Change it to “private” in Windows: Settings > Network & internet > your network.", "warning", 30000);
+        drawPhones();
+      };
+      if (now === "done") pair.appendChild(el("div", "phone-say", `${p.name} is in.`));
+      if (now === "over") pair.appendChild(el("div", "phone-say", `${p.why}. No phone was added.`));
+      acts.appendChild(add);
+      pair.append(acts, el("div", "set-note", "On the same Wi-Fi only. A phone gets the player, and the mixer, GoXLR and voice changer if it asks for them; never these settings, backups, logs or other phones. The first time, Windows asks to open its firewall for it. If the PC gets another address on your network, add the phone again; a fixed address in your router prevents that."));
+    }
+  }
+  const left = pair.querySelector(".phone-left"); if (left && p) left.textContent = `${Math.floor(p.left / 60)}:${String(p.left % 60).padStart(2, "0")} left`;
+  if (!$("#settings").classList.contains("hidden")) phonesTimer = setTimeout(drawPhones, now === "scan" || now === "code" ? 1000 : 10000);
 }
 
 /* Who can reach Hellrider (app/guard.py) */
 function settingsSecurity(section) {
   const sec = section("Security"); sec.id = "security-section";
-  sec.appendChild(el("div", "set-note", "Hellrider answers this PC only, and only its own window, your deck and your button links. Phones are switched off for now."));
+  sec.appendChild(el("div", "set-note", "Hellrider answers this PC only: its own window, your deck and your button links. The phones above come in through a door of their own."));
   const acts = el("div", "ed-actions"), fire = el("div");
   const renew = el("button", "mini-pill", "Make new keys"); renew.title = "Shuts out every other window and every button link made before";
   renew.onclick = async () => {
@@ -1986,8 +2055,8 @@ const APPS = ["music", "mixer", "goxlr", "hellrider", "session"];
    Session are for the table, shown on this device when asked for. */
 const isPhone = () => matchMedia(`(max-width: ${WIDE_PX - 1}px) and (pointer: coarse)`).matches;       // a small window on the PC is not one
 /* a phone starts with the player alone; the PC's own tabs are for whoever asks */
-const optionalApps = () => [...(isPhone() ? [["mixer", "Mixer"], ["goxlr", "GoXLR"]] : []), ["hellrider", "Voice changer"], ["session", "Session"]];
-const appShown = name => isLite() ? LITE_APPS.includes(name) : optionalApps().some(a => a[0] === name) ? prefs.get("hr.show." + name, "0") === "1" : APPS.includes(name);
+const optionalApps = () => [...(isPhone() ? [["mixer", "Mixer"], ["goxlr", "GoXLR"]] : []), ["hellrider", "Voice changer"], ...(PHONE ? [] : [["session", "Session"]])];
+const appShown = name => PHONE && name === "session" ? false : isLite() ? LITE_APPS.includes(name) : optionalApps().some(a => a[0] === name) ? prefs.get("hr.show." + name, "0") === "1" : APPS.includes(name);
 function showApp(name, on) {
   prefs.set("hr.show." + name, on ? "1" : "0");
   applyEdition();
@@ -2373,7 +2442,7 @@ function themeNow() {
 let toldTheme = false;
 function deckLook(deck) {
   if (!deck) return;
-  useIcons(deck.icons);
+  if (!PHONE || !prefs.get("hr.icons", "")) useIcons(deck.icons);
   if (!deck.theme && !toldTheme && window.chrome?.webview) { toldTheme = true; api("/api/settings", "PUT", { deck: { theme: themeNow().theme } }); }
 }
 function applyTheme() {
@@ -2443,8 +2512,7 @@ function init() {
   $("#preview").onclick = () => api("/api/preview", "POST", { on: !(state.engine?.preview.on) });
   $("#morph").onclick = () => api("/api/morph", "POST", { on: !(state.engine?.morph) });
   $("#gear").onclick = () => openSheet("settings");
-  $("#statusdot").onclick = () => openSheet("diag");
-  $("#health").onclick = () => openSheet("diag");
+  $("#statusdot").onclick = $("#health").onclick = () => { if (!PHONE) openSheet("diag"); };
   $("#offline").onclick = reconnectNow; $("#offline").title = "Tap to reconnect now";
   $("#health").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet("diag"); } };
   $("#scrim").onclick = closeSheets;
@@ -2456,9 +2524,9 @@ function init() {
     if (r && r.ok) { state.openScene = r.scene.id; toast("Scene created — give it a name and pick its sounds"); }
   };
 
-  api("/api/state").then(s => { if (s) onState(s); });
+  if (!PHONE) api("/api/state").then(s => { if (s) onState(s); });
   connectWS();
-  api("/api/deck").then(d => { if (d && d.installed && d.installed !== d.version) toast("Your Ulanzi keys need an update before they work with this Hellrider: gear > System > Ulanzi deck.", "warning", 20000); });
+  if (!PHONE) api("/api/deck").then(d => { if (d && d.installed && d.installed !== d.version) toast("Your Ulanzi keys need an update before they work with this Hellrider: gear > System > Ulanzi deck.", "warning", 20000); });
 }
 
 init();

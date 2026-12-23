@@ -28,6 +28,14 @@ class Tray:
         self.on_open = on_open          # show the app window (None = open a browser)
         self.icon = None
 
+    def tell(self, title: str, text: str) -> None:
+        """A notification of Windows itself, wherever the user is."""
+        try:
+            if self.icon is not None:
+                self.icon.notify(text, title)
+        except Exception as e:
+            log.info("no notification: %s", e)
+
     def run(self):
         """Blocks on the main thread until Quit."""
         import pystray

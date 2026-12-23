@@ -27,6 +27,7 @@ from .engine.soundboard import MAX_BYTES
 from .dial import Dial, DialError, setup_dial_log
 from .guard import Guard, Keys
 from .logging_setup import ring_log
+from .phones import Phones
 from .player import LEVEL
 from .routines import without_programs
 from .updater import UpdateError
@@ -72,10 +73,12 @@ def create_app(engine, extras: dict) -> Guard:
     hub = Hub(engine, ytm, bot, mixer)
     port = extras.get("port") or 8787
     keys = extras.get("keys") or Keys(paths.DATA)
+    phones = extras.get("phones") or Phones(paths.DATA, port + 1)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         task = asyncio.create_task(hub.broadcaster())
+        await phones.opened(app)
         yield
         task.cancel()
 
@@ -1623,6 +1626,44 @@ def create_app(engine, extras: dict) -> Guard:
         err = firewall.remove()
         return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True}
 
+    # ------------------------------------------------------------ phones (phones.py)
+
+    @app.get("/api/phones")
+    def get_phones():
+        """The phones that may come in, and the QR code or the code that is waited for."""
+        return phones.snapshot()
+
+    @app.post("/api/phones/pair")
+    def post_phones_pair():
+        """Shows a new QR code. The first time Windows asks to open the firewall for it."""
+        from . import firewall
+        err = firewall.let_phones_in(phones.port) or phones.start()
+        if err:
+            return JSONResponse({"ok": False, "error": err}, 409)
+        return {"ok": True, "public": firewall.public_network(), **phones.snapshot()}
+
+    @app.post("/api/phones/pair/cancel")
+    def post_phones_cancel():
+        phones.cancel()
+        return {"ok": True}
+
+    @app.post("/api/phones/pair/code")
+    async def post_phones_code(req: Request):
+        """{"code", "name"}: the six digits on the phone."""
+        body = await req.json()
+        err = await asyncio.to_thread(phones.confirm, body.get("code"), body.get("name"))
+        return JSONResponse({"ok": False, "error": err}, 409) if err else {"ok": True}
+
+    @app.put("/api/phones/{pid}")
+    async def put_phone(pid: str, req: Request):
+        """{"name"?, "blocked"?}. Blocking ends what the phone has open at once."""
+        body = await req.json()
+        return {"ok": True} if await asyncio.to_thread(phones.change, pid, body.get("name"), body.get("blocked")) else JSONResponse({"ok": False, "error": "unknown phone"}, 404)
+
+    @app.delete("/api/phones/{pid}")
+    def delete_phone(pid: str):
+        return {"ok": True} if phones.remove(pid) else JSONResponse({"ok": False, "error": "unknown phone"}, 404)
+
     @app.get("/api/session")
     def session_log(n: int = 200):
         return {"events": engine.session_events(min(n, 1000))}
@@ -1660,11 +1701,13 @@ def create_app(engine, extras: dict) -> Guard:
 
     @app.get("/")
     @app.head("/")
-    def index():
+    def index(request: Request):
         html = (paths.STATIC / "index.html").read_text(encoding="utf-8")
-        for name in ("style.css", "app.js", "music.js", "boot.js"):
+        for name in ("style.css", "app.js", "music.js", "boot.js", "phone.js", "icons.js", "goxlr.js", "themes.css"):
             v = int((paths.STATIC / name).stat().st_mtime)
             html = html.replace(f"/static/{name}\"", f"/static/{name}?v={v}\"")
+        if request.scope.get("hellrider.who") == "phone":
+            html = html.replace("<html ", "<html data-phone=\"1\" ", 1)
         return HTMLResponse(html)
 
     app.mount("/static", StaticFiles(directory=paths.STATIC), name="static")

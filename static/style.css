@@ -1250,3 +1250,18 @@ body.no-voice .tb-row2 { display: none; }
 .update-bar > i { display: block; height: 100%; background: currentColor; transition: width .2s; }
 #gear { position: relative; }
 #gear.has-news::after { content: ""; position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: oklch(0.72 0.19 45); }
+
+/* ============================================================ phones: pairing, and the page on one */
+#pairing { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px; text-align: center; background: var(--ground); color: var(--text); }
+#pairing h1 { font-family: var(--chunky); font-size: 26px; }
+#pairing p { max-width: 32ch; font-size: 17px; line-height: 1.45; color: var(--text2); }
+.pair-code { font-size: 62px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.on-phone :is(.ghost-btn, .item-actions, .intensity, #addsound, #addscene) { display: none !important; }
+.phone-qr { width: 260px; max-width: 100%; margin: 4px auto 12px; border-radius: 18px; overflow: hidden; }
+.phone-qr svg { display: block; width: 100%; }
+.phone-say { margin: 6px 0; line-height: 1.45; }
+.phone-left { color: var(--text2); font-variant-numeric: tabular-nums; margin: 6px 0; }
+.phone-row { gap: 8px; } .phone-who { flex: 1; min-width: 0; } .phone-who small { display: block; color: var(--text2); }
+.phone-row.blocked .phone-who b { text-decoration: line-through; opacity: .7; }
+.phone-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; } .phone-form input { flex: 1 1 140px; min-width: 0; }
+.phone-form .phone-code { font-size: 22px; font-weight: 700; letter-spacing: .08em; text-align: center; }

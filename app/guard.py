@@ -1,6 +1,7 @@
 """Who may talk to Hellrider: the one door in front of every page and command.
 
-Hellrider answers on 127.0.0.1 only, so nothing outside this PC reaches it.
+Hellrider answers on 127.0.0.1 only, so nothing outside this PC reaches it. (Paired
+phones come in through app/phones.py, a door with rules of its own.)
 That leaves the websites open in a browser ON this PC, which can send requests
 to 127.0.0.1 too, and other programs. So nothing is answered without a key:
 

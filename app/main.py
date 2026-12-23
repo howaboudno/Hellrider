@@ -418,12 +418,23 @@ def main():
     updater = Updater(on_change=engine._bump)
     engine.state_extras["update"] = updater.snapshot
 
+    holder = {"tray": None}
+    from .phones import Phones
+    phones = Phones(paths.DATA, port + 1)
+
+    def phone_added(name):
+        said = f"“{name}” can now control Hellrider. Not yours? Block it under Settings > System > Phones."
+        engine.notify({"type": "phone", "message": said})
+        if holder["tray"] is not None:
+            holder["tray"].tell("New phone paired", said)
+    phones.on_added = phone_added
+
     from .api import create_app
     extras = {
         "updater": updater,
         "hotkeys": hotkeys,
         "apply_autostart": apply_autostart,
-        "port": port, "keys": keys,
+        "port": port, "keys": keys, "phones": phones,
         "ytm": ytm,
         "bot": bot,
         "goxlr": goxlr,
@@ -479,7 +490,6 @@ def main():
         engine.stop()
         server.should_exit = True
 
-    holder = {"tray": None}
 
     def restart_app(relaunch: bool = True):
         """Quit everything - engine, bot, server, window, tray - and start again.

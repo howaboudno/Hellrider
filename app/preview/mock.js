@@ -287,6 +287,11 @@
   const freeId = (list, name) => { const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "item"; let id = base, n = 1; while (find(list, id)) id = `${base}-${++n}`; return id; };
   function merge(into, from) { for (const [k, v] of Object.entries(from)) if (v && typeof v === "object" && !Array.isArray(v) && into[k] && typeof into[k] === "object") merge(into[k], v); else into[k] = v; }
 
+  /* phones: the pattern in the QR code is made up and leads nowhere */
+  let phonePair = null, phoneList = [{ id: "p1", name: "Sample phone", added: Date.now() / 1000 - 8e5, seen: Date.now() / 1000 - 7200, blocked: false, here: false },
+    { id: "p2", name: "Old tablet", added: Date.now() / 1000 - 9e6, seen: Date.now() / 1000 - 6e6, blocked: true, here: false }];
+  const PHONE_QR = `<svg viewBox="-3 -3 31 31"><path fill="#fff" d="M-3-3h31v31h-31z"/><path fill="#000" d="${Array.from({ length: 625 }, (_, i) => (i * 7919 % 13 < 6 ? `M${i % 25} ${Math.floor(i / 25)}h1v1h-1z` : "")).join("")}"/></svg>`;
+
   /* ---------------------------------------------------------------- the answers */
 
   const ok = more => ({ ok: true, ...more }), sorry = error => ({ status: 409, ok: false, error });
@@ -459,6 +464,12 @@
 
     ["GET /api/deck", () => ({ deck: true, installed: R.deck.version, version: R.deck.version })],
     ["POST /api/deck/install", quiet],
+    ["GET /api/phones", () => ({ open: true, address: "192.0.2.10", port: 8788, error: "", pairing: phonePair && { ...phonePair, left: 110 }, phones: phoneList })],
+    ["POST /api/phones/pair", () => { phonePair = { state: "scan", name: "", why: "", svg: PHONE_QR }; setTimeout(() => { if (phonePair) phonePair = { state: "code", name: "Android phone", why: "" }; }, 5000); return ok(); }],
+    ["POST /api/phones/pair/cancel", () => { phonePair = null; return ok(); }],
+    ["POST /api/phones/pair/code", b => { phoneList.push({ id: "p" + Date.now(), name: b.name, added: Date.now() / 1000, seen: Date.now() / 1000, blocked: false, here: true }); phonePair = { state: "done", name: b.name }; return ok(); }],
+    ["PUT /api/phones/:id", (id, b) => { Object.assign(phoneList.find(x => x.id === id) || {}, b); return ok(); }],
+    ["DELETE /api/phones/:id", id => { phoneList = phoneList.filter(x => x.id !== id); return ok(); }],
     ["GET /api/security", () => R.security],
     ["POST /api/security/new-keys", () => ok()],
     ["POST /api/security/close-firewall", () => ok()],

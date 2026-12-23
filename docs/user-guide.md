@@ -502,9 +502,19 @@ and in the tray menu.
 - **GoXLR Utility** — *Start the GoXLR Utility service if it is not
   running*, *Close the Utility's own window*, **Start it now**, and what
   happened at start.
+- **Phones** — **Add a phone** shows a QR code that works once, for two minutes.
+  Scan it with the phone's camera on the same Wi-Fi, type the six digits the phone
+  shows on the PC, and give it a name. The first time Windows asks to open its
+  firewall. Every phone is in the list with when it was last used; **Block** puts it
+  out at once and **Let in again** undoes that, **Remove** forgets it. A new phone
+  is announced on the PC, so one that is not yours does not go unnoticed. A phone
+  gets the player, the mixer, the GoXLR and the voices; it cannot open settings,
+  logs, backups, routines or this list, nor edit voices and sounds. The connection
+  is signed but not encrypted: somebody on your own Wi-Fi could read along with what
+  the phone shows, so use it at home and not on a shared network.
 - **Security** — **Make new keys** shuts out every other window and every
   button link copied before. If an older version opened Windows' firewall for
-  the phone, a button closes it again. Phones are switched off in this version.
+  the phone, a button closes it again.
 
 ## 10. Diagnostics
 

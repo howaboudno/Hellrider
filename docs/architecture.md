@@ -33,6 +33,7 @@ app/
   main.py          bootstrap: engine, integrations, HTTP server, tray, own window
   api.py           FastAPI routes (REST + /trigger/* + static UI + logs)
   guard.py         in front of everything: keys, tickets, address and origin checks, size limits, headers
+  phones.py        paired phones: QR code and six digits, signed requests, the list, the second address on the home network
   ws.py            WebSocket hub: state / music / mixer pushes, 20 Hz meters
   storage.py       JSON persistence (atomic writes, corruption recovery), DEFAULT_SETTINGS
   paths.py         every file/folder path; --data re-points them
@@ -605,6 +606,7 @@ are used, and the UI warns once (D57).
 | `data\mixer.json` | volume rules, the groups and the order of the rows |
 | `data\music_recent.json` | recently played |
 | `data\keys.json` | the three keys of `guard.py` (not in backups) |
+| `data\phones.json` | the paired phones; their keys are encrypted with DPAPI (not in backups) |
 | `data\dm_sample.wav` | the test line |
 | `data\webview\` | WebView2 profile (cookies/localStorage of the own window) |
 | `logs\hellrider.log` (+ `.1`…`.5`) | rotating log, 2 MB × 5 |
@@ -645,6 +647,7 @@ touch `data\` or `logs\`, and provides `spawn_app()` — a real
 | `test_routines.py` | parsing, execution against the real engine |
 | `test_settings.py` | defaults stay in step with each module's `DEFAULTS`, merge/recovery, mixer queue |
 | `test_guard.py` | nobody gets in without a key: every route by itself, wrong keys, tickets, foreign addresses and origins, sizes, headers, backup and restore, and `attack.html` in a real browser that holds the cookie |
+| `test_phones.py` | the phones' address attacked as somebody on the network would: a stolen QR code, wrong codes, every route unsigned and signed, changed and repeated requests, other hosts and origins, a blocked phone's live connection, and a phone in a real browser |
 | `test_api.py` | the HTTP API against a spawned app |
 | `test_ui.py` | headless Edge/Chrome over the DevTools protocol: boot, voice switch, editor, settings tabs, scenes, the Session picker, the title bar's own buttons, the top bar at 1280–2600 px and the layout at 430–1600 px |
 

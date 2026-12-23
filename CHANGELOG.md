@@ -3,6 +3,19 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.12.0 — 2026-12-23 — The phone is back
+
+- **Add a phone** (Settings > System > Phones): scan a QR code that works once, then type
+  the six digits the phone shows on the PC. The key is inside the QR code and never goes
+  over the network.
+- **A list of phones** with when each was last used, and Block, Let in again and Remove.
+  Blocking puts a phone out at once.
+- **A notification on the PC for every new phone.**
+- Every request of a phone is signed and counts once, so what is overheard cannot be used.
+  A phone gets the player, mixer, GoXLR and voices; not the settings, logs, backups or routines.
+- Without a phone nothing listens on the network, as before. The first phone makes Windows
+  ask to open its firewall, for your own private network only.
+
 ## v4.11.0 — 2026-12-23 — New icons
 
 - **The drawn key images are gone.** The deck now has the icons of Lucide or Tabler, two
