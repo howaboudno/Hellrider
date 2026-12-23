@@ -62,6 +62,7 @@ def test_record_then_audition_monitor_only(monkeypatch):
         time.sleep(0.05)
     slot = [i for i, (a, f) in enumerate(zip(e.pool_m.active, e.pool_m.fading)) if a and not f][0]
     rendered = e.pool_m.arr[slot]
+    rendered = rendered[:, 0] if rendered.ndim == 2 else rendered       # sounds are stereo, the test line is not
     assert len(rendered) >= len(e.sample)
     assert np.max(np.abs(rendered)) <= 0.985 + 1e-6
     assert not np.allclose(rendered[:len(e.sample)], e.sample, atol=0.05)
