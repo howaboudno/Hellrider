@@ -39,6 +39,8 @@ ANSWER_S = 8.0
 BACKOFF = (1, 3, 8, 20, 60)
 NO_WEBVIEW2 = 2
 PATIENT = ("play", "playPause", "changeVideo")     # worth waiting for while the player starts...
+MUTE = {"mute": True, "unmute": False, "toggleMute": None}
+LEVEL = ("setVolume", "volumeUp", "volumeDown", *MUTE)   # the user's own level, not the page's (app/ownlevel.py)
 PATIENCE_S = 15.0                                  # ...this long
 STALL_S = 15.0                        # "playing" with the clock standing still for so long = stuck
 AWAY_S = 45.0                         # after this long away, the music is not picked up by itself any more
@@ -56,19 +58,23 @@ class Player:
         self.on_state = on_state or (lambda s: None)
         self.on_change = on_change or (lambda: None)
         self.on_ready = lambda: None
+        self.on_browser = lambda: None        # its processes are new: the music tap has to follow
         self.on_misplaced = lambda: None      # it is heard on another device than it was told
+        self.missing = False                  # its device is not on this PC: Windows' default has it
         self.heard_on = ""                    # the wrong device, when a fresh player did not help
         self._astray = 0.0                    # since when
         self._moved_for = ""                  # the output a fresh player was started for
         self._program = program or _program
         self.status = "off"                   # off | starting | ready | failed
         self.error = ""
-        self.home = ""                        # the channel the bot listens on; "" = Windows' default
+        self.home = ""                        # the device it plays on; "" = Windows' default
+        self.level = 1.0                      # how loud the page plays, 0-1 (app/ownlevel.py)
         self.chosen = ""                      # another device, picked in the Mixer
         self.restarts = 0
         self._meant = False                   # the program is ended on purpose
         self._proc: subprocess.Popen | None = None
         self._browser = 0
+        self._audio = 0                       # the browser's process for sound
         self._pids: tuple[float, frozenset] = (0.0, frozenset())
         self._ids = itertools.count(1)
         self._waiting: dict[int, list] = {}   # id -> [event, answer]
@@ -151,7 +157,7 @@ class Player:
     def _let_go(self) -> None:
         """The window program died, but its browser takes a moment to notice. A
         new one would join that browser and go down with it."""
-        old, self._browser = self._browser, 0
+        old, self._browser, self._audio = self._browser, 0, 0
         if not old:
             return
         import psutil
@@ -180,7 +186,7 @@ class Player:
         except OSError as e:
             log.warning("the player could not start: %s", e)
             return None
-        self._proc, self._heard, self._browser, self._broken = p, time.monotonic(), 0, 0
+        self._proc, self._heard, self._browser, self._audio, self._broken = p, time.monotonic(), 0, 0, 0
         threading.Thread(target=self._watch, args=(p,), name="player-watch", daemon=True).start()
         try:
             for line in p.stdout:
@@ -266,6 +272,7 @@ class Player:
             elif m.get("ready"):
                 log.info("YouTube Music is ready")
                 self._broken = 0
+                self._post(0, "level", self.level)
                 told = self.output                  # before anybody hears "ready" and plays:
                 if told:                            # a sound that has started stays where it is
                     self._post(0, "output", told)
@@ -278,6 +285,7 @@ class Player:
         elif what == "browser" and rest.isdigit():
             self._browser = int(rest)
             self._pids = (0.0, frozenset())
+            self.on_browser()
         elif what in ("failed", "crashed"):
             log.warning("player: %s", line)
             if what == "crashed":
@@ -308,6 +316,11 @@ class Player:
     def output(self) -> str:
         """The name (or its beginning) of the device the page is told to play on."""
         return self.chosen or self.home
+
+    def set_level(self, level: float) -> None:
+        self.level = float(level)
+        if self.status == "ready":
+            self._post(0, "level", self.level)
 
     def set_home(self, name: str) -> None:
         self._set_output(name or "", self.chosen)
@@ -348,7 +361,7 @@ class Player:
         stayed, and loading the page anew does not help then (measured); a
         fresh player starts on the right one."""
         want = self.output.lower()
-        if not want or want in device.lower():
+        if not want or want in device.lower() or self.missing:
             self._astray = 0.0
             if self.heard_on:
                 self.heard_on = ""
@@ -385,21 +398,40 @@ class Player:
         log.info("check: %s", out)
         return out
 
+    @property
+    def process(self) -> int:
+        """The process its sound comes from; 0 = the player is not there. The browser
+        part has one of its own for sound. It counts from the moment it exists: a
+        recording takes along only what was started before it (measured)."""
+        self.pids()
+        return self._audio or self._browser
+
     def pids(self, now: bool = False) -> frozenset:
         """The processes its sound can come from: the browser part and all it
         started. Looked up again now and then, as they come and go."""
         if not self._browser:
             return frozenset()
         at, known = self._pids
-        if now or time.monotonic() - at > 3.0:
+        if now or time.monotonic() - at > (3.0 if self._audio else 0.5):
             import psutil
             try:
                 b = psutil.Process(self._browser)
-                known = frozenset([b.pid, *(c.pid for c in b.children(recursive=True))])
+                parts = b.children(recursive=True)
+                known = frozenset([b.pid, *(c.pid for c in parts)])
+                if self._audio not in known:
+                    self._audio = next((c.pid for c in parts if self._makes_sound(c)), 0)
             except psutil.Error:
-                known = frozenset()
+                known, self._audio = frozenset(), 0
             self._pids = (time.monotonic(), known)
         return known
+
+    @staticmethod
+    def _makes_sound(p) -> bool:
+        import psutil
+        try:
+            return any("audio.mojom.AudioService" in a for a in p.cmdline())
+        except psutil.Error:
+            return False
 
 
 class HostedMusic(ytmusic.YTMusic):
@@ -408,6 +440,7 @@ class HostedMusic(ytmusic.YTMusic):
 
     def __init__(self, player: Player, on_change=None, resume_file: str | None = None):
         self.player = player
+        self.own = None                        # ownlevel.OwnLevel: how loud the user hears it (main sets it)
         self.signed_in = False
         self.output = {"wanted": "", "state": "default", "error": ""}
         self._lost: dict | None = None         # what played when the player fell over
@@ -505,6 +538,9 @@ class HostedMusic(ytmusic.YTMusic):
     def _news(self, st: dict) -> None:
         self.signed_in = bool(st.get("signedIn"))
         self.output = st.get("output") or self.output
+        self.player.missing = self.output.get("state") == "missing"
+        if self.own is not None:
+            self.own.keep()
         self.refused = str(st.get("trouble") or "")
         self.connected = self.player.status == "ready"
         self._apply(st)
@@ -527,11 +563,18 @@ class HostedMusic(ytmusic.YTMusic):
         self._on_change()
 
     def _more_key(self) -> tuple:
-        return (self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.player.heard_on, self.notice, self.refused)
+        own = self.own.get() if self.own else {}
+        return (*own.values(), self.player.status, self.signed_in, self.output.get("state"), self.output.get("wanted"), self.player.heard_on, self.notice, self.refused)
 
     def command(self, command: str, data=None) -> str | None:
         """An order from the user. A play while the player still starts (a deck
         key right after the PC did) waits for it instead of failing."""
+        if self.own is not None and command in LEVEL:
+            now = self.own.get()["volume"]
+            err = (self.own.set({"setVolume": data, "volumeUp": now + 10, "volumeDown": now - 10}[command]) if command not in MUTE
+                   else self.own.mute(MUTE[command]))
+            self._touch()
+            return err
         lost = self._lost
         if lost and self.player.status == "starting" and command in ("play", "playPause"):
             lost["playing"], self._lost_at = True, time.monotonic()     # once it is back
@@ -575,6 +618,9 @@ class HostedMusic(ytmusic.YTMusic):
             s_out = {"wanted": self.player.output, "state": "error", "error": f"it comes out of {self.player.heard_on}"}
         else:
             s_out = self.output
+        if self.own is not None:
+            own = self.own.get()
+            s["player"].update(volume=own["volume"], muted=own["muted"], on=own["on"])
         s.update(signed_in=self.signed_in, status=self.player.status, output=s_out, notice=self.notice, refused=self.refused)
         return s
 

@@ -70,8 +70,10 @@ for volume, mute in ((0.3, 0), (1.0, 1)):
     x = listen(one.pid, 1, 1)
     print(f"   -   its slider in Windows' mixer at {volume}, mute {mute}: {level(x[:, 0], 440):.4f} ({len(mine)} sessions)", flush=True)
 later = subprocess.Popen([sys.executable, "-c", HOLDER, TONE, "550", "550", "0.25", "4"])
-x = listen(later.pid, 9, 2)
-tell("a program it starts later is heard too", level(x[:, 0], 550) > 0.2, f"{level(x[:, 0], 550):.3f}")
+x = listen(later.pid, 9, 1)
+print(f"   -   a program it starts after that: {level(x[:, 0], 550):.3f}", flush=True)       # 0: player.py watches for it
+x = listen(later.pid, 1, 1)
+tell("a program it started before is heard too", level(x[:, 0], 550) > 0.2, f"{level(x[:, 0], 550):.3f}")
 try:
     ProcessTap(4_000_000_000, lambda x: None).close()
     print("   -   a program that is not there gives silence", flush=True)

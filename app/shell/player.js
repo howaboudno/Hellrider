@@ -160,11 +160,26 @@
   /* the device first and the sound after: a stream that has started does not always move */
   const start = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
+    if (level !== 1) this.volume = this.volume;
     if (!output.wanted || !this.setSinkId || (output.state === "ok" && this.sinkId)) return start.call(this);
     return applyOutput(this).then(() => start.call(this));
   };
   document.addEventListener("play", e => { if (e.target instanceof HTMLMediaElement && e.target.sinkId !== undefined) applyOutput(); }, true);
   try { navigator.mediaDevices.addEventListener("devicechange", () => applyOutput()); } catch { /* none */ }
+
+  /* ---------------------------------------------------------------- the user's own level
+     YouTube Music's volume stays at 100 %; this comes on top of it, finer than its
+     whole percents, so that the listeners' copy can be brought back whole */
+
+  let level = 1;
+  const loud = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume"), asked = new WeakMap();
+  Object.defineProperty(HTMLMediaElement.prototype, "volume", { ...loud,
+    get() { return asked.has(this) ? asked.get(this) : loud.get.call(this); },
+    set(v) { loud.set.call(this, v); asked.set(this, Number(v)); loud.set.call(this, v * level); } });
+  function setLevel(v) {
+    level = Math.max(0, Math.min(1, Number(v))); if (Number.isNaN(level)) level = 1;
+    for (const t of document.querySelectorAll("video, audio")) t.volume = t.volume;
+  }
 
   /* ---------------------------------------------------------------- orders */
 
@@ -282,6 +297,7 @@
     rate: d => rate(d.videoId, !!d.like),
     liked: d => liked(d.ids || []),
     playlistAdd, playlistCreate, tracks,
+    level: setLevel,
     output: async name => { output = { wanted: String(name || ""), state: "default", error: "" }; await applyOutput(); },
     check: () => check(),
   };

@@ -110,7 +110,7 @@ def test_pool_loop_fade_and_gain():
     pool = VoicePool(B)
     arr = np.ones(1000, dtype=np.float32) * 0.5            # not a multiple of B
     pool.trigger("amb", arr, 1.0, 7, loop=True)
-    out = np.zeros(B, dtype=np.float32)
+    out = np.zeros((B, 2), dtype=np.float32)
     total = 0
     for _ in range(40):                                     # 40*256 = 10240 samples > 10 loops
         out[:] = 0.0
@@ -136,3 +136,33 @@ def test_pool_loop_fade_and_gain():
     for _ in range(int(FADE_S * SR / B) + 2):
         out[:] = 0.0; pool.mix_into(out, 1.0)
     assert not pool.active[0]
+
+
+def test_a_clip_with_two_channels_keeps_them(data, monkeypatch):
+    """Left only left, right only right, one loudness for both; an old clip gets its second side back."""
+    import io
+    import time
+    import soundfile as sf
+    from app.engine import soundboard as SB
+    t = np.arange(SR) / SR
+    two = np.stack([0.5 * np.sin(2 * np.pi * 440 * t), np.zeros(SR)], axis=1)
+    f = io.BytesIO(); sf.write(f, two, SR, format="WAV")
+    lib = SB.SoundLibrary()
+    m = lib.import_bytes("Left.wav", f.getvalue())
+    x = lib.arrays[m["id"]]
+    assert x.shape[1] == 2 and m["channels"] == 2 and x[:, 0].max() > 0.3 and not x[:, 1].any()
+    f = io.BytesIO(); sf.write(f, np.stack([two[:, 0]] * 2, axis=1), SR, format="WAV")
+    same = lib.import_bytes("Same.wav", f.getvalue())
+    assert lib.arrays[same["id"]].ndim == 1 and same["channels"] == 1       # both sides alike: one is enough
+    pool, out = SB.VoicePool(256), np.zeros((256, 2), dtype=np.float32)
+    pool.trigger("l", x, 1.0, 1, start=1000); pool.mix_into(out, 1.0)
+    assert out[:, 0].any() and not out[:, 1].any()
+    # as 4.5 left it: one channel, and no word about it
+    np.save(SB.paths.SOUNDS_DIR / f"{m['id']}.npy", x.mean(axis=1))
+    del m["channels"]; lib.save()
+    monkeypatch.setattr(SB, "STEREO_AFTER", 0.05)
+    again = SB.SoundLibrary()
+    end = time.time() + 5
+    while again.meta[m["id"]].get("channels") != 2 and time.time() < end:
+        time.sleep(0.02)
+    assert again.arrays[m["id"]].shape == x.shape and np.allclose(again.arrays[m["id"]], x, atol=1e-6)

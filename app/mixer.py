@@ -54,7 +54,8 @@ def _channel_of(device_name: str) -> str | None:
 
 
 class Mixer:
-    def __init__(self, player=None):
+    def __init__(self, player=None, own=None):
+        self.own = own                           # ownlevel.OwnLevel: the player's row is the user's own level
         self.player = player                     # player.Player: its sound is known by process, not by .exe
         self.sessions: list[dict] = []
         self.devices: list[dict] = []
@@ -121,10 +122,21 @@ class Mixer:
             self._pending = [p_ for p_ in self._pending if p_[1] != pid]
         return mine
 
+    def _is_player(self, pid: int) -> bool:
+        return self.own is not None and any(s["pid"] == int(pid) and s["exe"] == PLAYER for s in self.sessions)
+
     def set_volume(self, pid: int, volume: int):
+        if self._is_player(pid):                 # its slider in Windows would change what the listeners get
+            self.own.set(volume)
+            self.version += 1
+            return
         self._pending.append(("volume", int(pid), int(max(0, min(100, volume)))))
 
     def set_mute(self, pid: int, mute: bool):
+        if self._is_player(pid):
+            self.own.mute(bool(mute))
+            self.version += 1
+            return
         self._pending.append(("mute", int(pid), bool(mute)))
 
     def set_app_device(self, pid: int, what: str, device_id: str):
@@ -369,6 +381,11 @@ class Mixer:
                         name = FRIENDLY.get(exe) or (exe[:-4] if exe.endswith(".exe") else exe).title()
                         key = (exe, pid)
                         controls.setdefault(pid, []).append(vol)
+                        if exe == PLAYER and self.own is not None:       # full, or the listeners hear less
+                            if vol.GetMasterVolume() < 0.999:
+                                vol.SetMasterVolume(1.0, None)
+                            if vol.GetMute():
+                                vol.SetMute(False, None)
                         if key in seen:                     # several sessions of one app: merge peaks
                             seen[key]["peak"] = max(seen[key]["peak"], peak)
                             continue
@@ -378,12 +395,15 @@ class Mixer:
                                 "pinned": exe in PINNED, "rule": self._rules.get(exe),
                                 "routable": exe not in NOT_ROUTABLE, "output": "", "input": "",
                                 "recording": None}
+                        if exe == PLAYER and self.own is not None:
+                            own = self.own.get()
+                            item["volume"], item["mute"] = own["volume"], own["muted"]
                         self._route(item)
                         seen[key] = item
                         out.append(item)
                         # rules: once per (exe, pid)
                         rule = self._rules.get(exe)
-                        if rule and (exe, pid) not in self._applied:
+                        if rule and (exe, pid) not in self._applied and not (exe == PLAYER and self.own is not None):
                             self._applied.add((exe, pid))
                             if "volume" in rule:
                                 vol.SetMasterVolume(rule["volume"] / 100.0, None)

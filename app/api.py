@@ -27,6 +27,7 @@ from .engine.soundboard import MAX_BYTES
 from .dial import Dial, DialError, setup_dial_log
 from .guard import Guard, Keys
 from .logging_setup import ring_log
+from .player import LEVEL
 from .routines import without_programs
 from .updater import UpdateError
 from .ws import Hub
@@ -404,21 +405,20 @@ def create_app(engine, extras: dict) -> Guard:
         body, kind = _art[url]
         return Response(body, media_type=kind, headers={"Cache-Control": "max-age=300"})
 
-    @app.get("/api/music/devices")
-    def get_music_devices():
-        from .engine.music import list_loopback_devices
-        return {"devices": list_loopback_devices()}
-
     @app.post("/api/music/cmd")
     async def post_music_cmd(req: Request):
         body = await req.json()
         cmd = str(body.get("command", ""))
         allowed = {"playPause", "play", "pause", "next", "previous", "setVolume", "mute", "unmute",
                    "seekTo", "shuffle", "repeatMode", "playQueueIndex", "toggleLike", "toggleDislike",
-                   "volumeUp", "volumeDown"}
+                   "volumeUp", "volumeDown", "toggleMute"}
         if cmd not in allowed:
             return JSONResponse({"ok": False, "error": "unknown command"}, 400)
+        if cmd == "setVolume" and not isinstance(body.get("data"), (int, float)):
+            return JSONResponse({"ok": False, "error": "that is not a volume"}, 400)
         err = await asyncio.to_thread(ytm.command, cmd, body.get("data")) if ytm else "music client not running"
+        if cmd in LEVEL:
+            _save_soon()
         if err:
             return JSONResponse({"ok": False, "error": err}, 409)
         return {"ok": True}
@@ -1352,32 +1352,25 @@ def create_app(engine, extras: dict) -> Guard:
             _save_soon()
         return write
 
-    def _monitor_db(v: float):
-        engine.set_music({"monitor_db": v})
-        _save_soon()
-
     dials = {k: Dial(k, lambda k=k: engine.settings["gains"][k], _gain_writer(k), -24.0, 12.0)
              for k in engine.settings["gains"]}
-    dials["music dB"] = Dial("music dB", lambda: engine.music.cfg.get("monitor_db") or 0.0,
-                             _monitor_db, -40.0, 6.0)
     if ytm:
-        # YouTube Music's volume as Hellrider knows it is a moment old: keep
-        # our own target until the reading catches up with what was written
-        dials["music %"] = Dial(
-            "music %", lambda: (ytm.snapshot().get("player") or {}).get("volume"),
-            lambda v: ytm.command("setVolume", int(v)), 0, 100,
-            settle=1.0, gap=0.05, whole=True)
+        # the GoXLR answers a moment later: keep our own target until the
+        # reading has caught up with what was written
+        def music_level(v):
+            err = ytm.command("setVolume", int(v))
+            _save_soon()
+            return err
+        dials["music %"] = Dial("music %", lambda: (ytm.snapshot().get("player") or {}).get("volume"), music_level,
+                                0, 100, settle=1.0, gap=0.05, whole=True)
 
     @app.get("/trigger/volume/{target}", response_class=PlainTextResponse)
     def t_volume(target: str, delta: float | None = None, to: float | None = None,
                  seq: str | None = None, n: int | None = None, pt: float | None = None):
         """A knob: ?delta=+1 / ?to=-6. Answers with the new value.
 
-        `music` is the slider from the music strip, which means two different
-        things on purpose: when Hellrider mixes the music into your
-        headphones it is Hellrider's own level in dB, otherwise it is
-        YouTube Music's own volume in percent - the same rule the UI follows,
-        so a knob and the slider never disagree.
+        `music` is "You hear" from the player, in percent: the volume of the
+        GoXLR channel the music plays on (app/ownlevel.py).
 
         seq / n / pt are the deck plugin's: which detents this request
         carries, how many, and when (ms since 1970) the first was turned -
@@ -1392,9 +1385,7 @@ def create_app(engine, extras: dict) -> Guard:
             return PlainTextResponse("give ?delta= or ?to=", status_code=400)
 
         if target == "music":
-            if engine.music.cfg.get("monitor"):
-                dial = dials["music dB"]
-            elif not ytm:
+            if not ytm:
                 return PlainTextResponse("YouTube Music is not set up", status_code=404)
             else:
                 dial = dials["music %"]
@@ -1443,8 +1434,7 @@ def create_app(engine, extras: dict) -> Guard:
                 "connected": music["connected"],
                 "playing": bool(player.get("playing")),
                 "title": track.get("title"), "artist": track.get("artist"),
-                "volume": (engine.music.cfg.get("monitor_db") if engine.music.cfg.get("monitor")
-                           else player.get("volume")),
+                "volume": player.get("volume"),
             },
             "session": st.get("routine"),      # Lite has no routines at all
             "bot": bot.snapshot() if bot else None,

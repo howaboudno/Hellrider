@@ -1,7 +1,7 @@
 """Soundboard: import/decode/cache and polyphonic playback (§7).
 
-Import path (control thread): decode via libsndfile -> 48 kHz mono float32,
-then:
+Import path (control thread): decode via libsndfile -> 48 kHz float32, two
+channels where the file has two that differ, then:
   * auto-trim leading/trailing silence (so a tap fires the sound, not the
     half-second of nothing in front of it) — overridable per clip,
   * loudness-match: every clip's loudest 400 ms lands at the same K-weighted
@@ -16,6 +16,7 @@ Playback: two VoicePools (broadcast + monitor, D43) with 8 slots each (D41).
 import logging
 import math
 import re
+import threading
 import time
 import unicodedata
 from math import gcd
@@ -44,6 +45,7 @@ PEAK_CEILING = 10 ** (-1.0 / 20.0)
 TRIM_THRESHOLD_DB = -48.0
 TRIM_PRE_S = 0.010
 TRIM_POST_S = 0.040
+STEREO_AFTER = 20.0         # seconds after the start: old clips get their second channel back
 PEAK_BINS = 200
 
 # ITU-R BS.1770 K-weighting at 48 kHz (stage 1 shelf, stage 2 high-pass)
@@ -95,15 +97,24 @@ class TooLong(Exception):
     pass
 
 
-def decode_file(path: Path) -> np.ndarray:
+def decode_file(path: Path, stereo: bool = False) -> np.ndarray:
+    """48 kHz: one column of samples, or (stereo=True) frames x 2 if left and right differ."""
     if sf.info(path).duration > MAX_SECONDS + 1:     # before it fills the memory: silence packs very small
         raise TooLong
     data, sr = sf.read(path, dtype="float32", always_2d=True)
-    x = data.mean(axis=1)
+    if stereo and data.shape[1] >= 2 and not np.array_equal(data[:, 0], data[:, 1]):
+        x = data[:, :2]
+    else:
+        x = data.mean(axis=1)
     if sr != SR:
         g = gcd(SR, int(sr))
-        x = resample_poly(x, SR // g, int(sr) // g).astype(np.float32)
+        x = resample_poly(x, SR // g, int(sr) // g, axis=0)
     return x.astype(np.float32)
+
+
+def _power(x: np.ndarray) -> np.ndarray:
+    """Per sample; of two channels the mean, so that both alike count as one."""
+    return x * x if x.ndim == 1 else (x * x).mean(axis=1)
 
 
 def find_trim(x: np.ndarray) -> tuple[float, float]:
@@ -112,7 +123,7 @@ def find_trim(x: np.ndarray) -> tuple[float, float]:
         return 0.0, len(x) / SR
     win = int(0.005 * SR)
     n = len(x) // win
-    env = np.sqrt(np.mean(x[: n * win].reshape(n, win) ** 2, axis=1))
+    env = np.sqrt(np.mean(_power(x[: n * win]).reshape(n, win), axis=1))
     thr = 10 ** (TRIM_THRESHOLD_DB / 20.0)
     loud = np.flatnonzero(env > thr)
     if len(loud) == 0:
@@ -126,9 +137,9 @@ def short_term_max_lufs(x: np.ndarray) -> float:
     """Loudest 400 ms window, K-weighted (BS.1770 without gating)."""
     if len(x) == 0:
         return -70.0
-    y = lfilter(_K1_B, _K1_A, x.astype(np.float64))
-    y = lfilter(_K2_B, _K2_A, y)
-    sq = y * y
+    y = lfilter(_K1_B, _K1_A, x.astype(np.float64), axis=0)
+    y = lfilter(_K2_B, _K2_A, y, axis=0)
+    sq = _power(y)
     win = int(0.400 * SR)
     hop = int(0.100 * SR)
     if len(sq) <= win:
@@ -145,7 +156,8 @@ def peak_envelope(x: np.ndarray, bins: int = PEAK_BINS) -> list[float]:
         return [0.0] * bins
     n = int(math.ceil(len(x) / bins))
     pad = n * bins - len(x)
-    a = np.abs(np.concatenate([x, np.zeros(pad, dtype=np.float32)]))
+    a = np.abs(x) if x.ndim == 1 else np.abs(x).max(axis=1)
+    a = np.concatenate([a, np.zeros(pad, dtype=np.float32)])
     return [round(float(v), 3) for v in a.reshape(bins, n).max(axis=1)]
 
 
@@ -159,6 +171,7 @@ def process_clip(full: np.ndarray, trim_start: float, trim_end: float) -> tuple[
     e = min(int(0.003 * SR), len(x) // 4)
     if e > 0:
         ramp = np.linspace(0, 1, e, dtype=np.float32)
+        ramp = ramp if x.ndim == 1 else ramp[:, None]
         x[:e] *= ramp
         x[-e:] *= ramp[::-1]
     lufs = short_term_max_lufs(x)
@@ -171,6 +184,7 @@ def process_clip(full: np.ndarray, trim_start: float, trim_end: float) -> tuple[
         "lufs": round(lufs + 20 * math.log10(gain), 1),
         "norm_db": round(20 * math.log10(gain), 1),
         "peaks": peak_envelope(x),
+        "channels": x.ndim,
     }
     return x, info
 
@@ -203,6 +217,30 @@ class SoundLibrary:
                 changed = True
         if changed:
             self.save()
+        old = [sid for sid in self.order if "channels" not in self.meta[sid]]
+        if old:                                  # not at the start: the GoXLR goes first
+            threading.Thread(target=self._to_stereo, args=(old,), name="sounds-stereo", daemon=True).start()
+
+    def _to_stereo(self, ids: list[str]) -> None:
+        """Clips from before 4.6, kept as one channel: bring back the second where
+        the original has one. They play on meanwhile, as they were."""
+        time.sleep(STEREO_AFTER)
+        for sid in ids:
+            m = self.meta.get(sid)
+            if m is None:
+                continue
+            orig = paths.SOUNDS_ORIG_DIR / (m.get("orig") or "")
+            try:
+                if m.get("orig") and orig.is_file() and sf.info(orig).channels >= 2:
+                    self._reprocess(sid)
+                else:
+                    m["channels"] = 1
+            except Exception as e:
+                m["channels"] = 1
+                log.warning("clip %s stays as it is: %s", sid, e)
+        self.save()
+        n = sum(self.meta[s].get("channels") == 2 for s in ids if s in self.meta)
+        log.info("sounds: %d of %d clips play in stereo now", n, len(ids))
 
     def save(self) -> None:
         storage.atomic_write_json(
@@ -230,7 +268,7 @@ class SoundLibrary:
 
     def _reprocess(self, sid: str, trim: tuple[float, float] | None = None) -> dict:
         m = self.meta[sid]
-        full = decode_file(paths.SOUNDS_ORIG_DIR / m["orig"])
+        full = decode_file(paths.SOUNDS_ORIG_DIR / m["orig"], stereo=True)
         m["orig_duration"] = round(len(full) / SR, 2)
         m["peaks_full"] = peak_envelope(full)      # for the trim editor
         if trim is None:
@@ -263,7 +301,7 @@ class SoundLibrary:
         orig = paths.SOUNDS_ORIG_DIR / f"{sid}{ext}"
         orig.write_bytes(blob)
         try:
-            full = decode_file(orig)
+            full = decode_file(orig, stereo=True)
         except TooLong:
             orig.unlink(missing_ok=True)
             raise ValueError(f"{filename} is longer than 60 s") from None
@@ -411,8 +449,8 @@ class VoicePool:
         self.started = [0.0] * n
         self.loop = [False] * n
         self.fade_step_v = [0.0] * n   # per voice: set when the stop is requested
-        self.ramp = np.linspace(0.0, 1.0, block, dtype=np.float32)
-        self.seg = np.zeros(block, dtype=np.float32)
+        self.ramp = np.linspace(0.0, 1.0, block, dtype=np.float32)[:, None]
+        self.seg = np.zeros((block, 2), dtype=np.float32)
         self.fade_step = block / (FADE_S * SR)
 
     def _begin_fade(self, i: int, seconds: float | None) -> None:
@@ -449,7 +487,7 @@ class VoicePool:
         if slot < 0:
             slot = min(range(MAX_VOICES), key=lambda i: self.started[i])
         self.active[slot] = False
-        self.arr[slot] = arr
+        self.arr[slot] = arr if arr.ndim == 2 else arr[:, None]     # one channel goes to both sides
         self.pos[slot] = max(0, min(int(start), max(0, len(arr) - 1)))
         self.gain[slot] = gain_lin
         self.fade[slot] = 1.0
@@ -492,6 +530,7 @@ class VoicePool:
         return out
 
     def mix_into(self, out: np.ndarray, master_gain: float) -> None:
+        """out (frames x 2) += everything that plays."""
         b = self.block
         for i in range(MAX_VOICES):
             if not self.active[i]:

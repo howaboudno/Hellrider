@@ -35,10 +35,9 @@ class YTMusic:
         self.playlists_at = 0.0
         self.version = 0                   # bumps whenever the snapshot changes
         self._last_key = None
-        self.on_volume = None              # fn(volume, muted) -> music tap compensation
         self.on_track = None               # fn(track dict) when the playing track changes
         self._last_track_id = None
-        self.pin_volume = None             # e.g. 100 while Hellrider monitors the music itself
+        self._pinned = 0.0                 # when the page's own volume was last put back to 100 %
         self._stop = threading.Event()
         self.resume_file = resume_file     # {"videoId", "playlistId"}: what a play starts when nothing is loaded
         self.resume = _read_json(resume_file) if resume_file else None
@@ -62,14 +61,13 @@ class YTMusic:
             self.state = st
             self._state_at = time.monotonic()
         pl = st.get("player") or {}
-        if self.on_volume:
-            try:
-                self.on_volume(pl.get("volume"), bool(pl.get("muted")))
-            except Exception:
-                pass
-        if (self.pin_volume is not None and pl.get("volume") is not None
-                and int(pl.get("volume")) != int(self.pin_volume)):
-            self.command("setVolume", int(self.pin_volume))
+        # the page's own volume and mute stay out of the way: app/ownlevel.py is the user's level
+        off = pl.get("volume") not in (None, 100), bool(pl.get("muted"))
+        if any(off) and time.monotonic() - self._pinned > 1.0:
+            self._pinned = time.monotonic()
+            for order, wrong in (("setVolume", off[0]), ("unmute", off[1])):
+                if wrong:
+                    self._send(order, 100 if order == "setVolume" else None)
         vid = st.get("video") or {}
         if vid.get("id"):
             self._remember(vid.get("id"), st.get("playlistId"))

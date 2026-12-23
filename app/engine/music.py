@@ -1,342 +1,251 @@
-"""Music tap: what YouTube Music plays on one GoXLR channel goes to Discord.
+"""Music tap: what Hellrider's YouTube Music player plays goes to Discord.
 
-The user points YouTube Music at an otherwise unused playback channel
-(`Game (GoXLR)`); the GoXLR still mixes that channel into the headphones, so
-what they HEAR is unchanged. Hellrider opens a WASAPI *loopback* capture of
-that same channel (PyAudioWPatch - the PortAudio in sounddevice has no
-loopback), downmixes to mono, and the broadcast callback adds it to the
-Discord music bot as stereo (v3.6: the only way; the tap is open while the bot
-is in a voice channel, or while Hellrider plays the music in the headphones),
-with **ducking**: the music dips by `duck_db` while the voice is above
+The player plays on the GoXLR's Music channel, at full level, so the GoXLR's
+Music fader is what the user hears. The bot gets its copy from Windows before
+that: proctap.py records the player's own processes, not a channel, so no
+fader, mute button or other program on that channel ever reaches Discord. Two
+channels all the way.
+
+The tap is open while the bot is in a voice channel. The music **ducks** for
+the listeners: it dips by `duck_db` while the voice is above
 `duck_threshold_db` and recovers with a musical release.
 
-A loopback endpoint only delivers audio while *something* renders to it, so
-a silent keep-alive output stream is opened on the same device.
-
-Clocking: the Game channel and the CABLE share no clock. The ring drops a
-block (a ~5 ms skip) when it runs more than a few blocks ahead - at the
-~14 ppm skew measured on this machine that is one skip every ~25 minutes -
-and plays silence for one block if it ever runs dry.
+Clocking: Windows' sound engine writes, the bot reads 20 ms at a time by the
+PC's clock, and the two drift apart by some samples a second. A small
+reserve (TARGET) takes up the unevenness; when it has grown or shrunk by
+10 ms, 5 ms are skipped or repeated under a crossfade of a whole slice, which
+at such a drift happens a few times an hour and is not heard.
 """
 
 import logging
 import math
+import os
 import threading
 import time
 
 import numpy as np
 
 from .. import SR
-from .ring import BlockRing
 
 log = logging.getLogger("music")
 
 DEFAULTS = {
-    "device": "Game",            # substring of the playback device name
     "duck_enabled": True,
     "duck_db": -8.0,             # how far the music dips under the voice
     "duck_threshold_db": -42.0,  # voice RMS that counts as "speaking"
-    "monitor": False,            # Hellrider plays the music into the headphones itself
-    "monitor_db": 0.0,           #   ... at this level (the in-app "You hear")
-    "monitor_mute": False,       #   ... or not at all (mute for me only)
 }
 DUCK_ATTACK_S = 0.03
 DUCK_HOLD_S = 0.35
 DUCK_RELEASE_S = 0.9
-TARGET_FILL = 4                  # blocks of buffering between the two clocks
-DROP_ABOVE = 8
+TARGET = SR * 60 // 1000         # frames in reserve between the two clocks
+SLIP_AT = SR * 10 // 1000        # so far off (on average) = put it right...
+SLIP = SR * 5 // 1000            # ...by this much at a time
+LATE_S = 0.25                    # a change of the page's level is in the sound within this
 
 
 def clean(cfg: dict | None) -> dict:
     out = dict(DEFAULTS)
     if isinstance(cfg, dict):
-        for k in ("duck_enabled", "monitor", "monitor_mute"):
-            if k in cfg:
-                out[k] = bool(cfg[k])
-        if isinstance(cfg.get("device"), str) and cfg["device"].strip():
-            out["device"] = cfg["device"].strip()[:64]
-        for k, lo, hi in (("duck_db", -30.0, 0.0),
-                          ("duck_threshold_db", -70.0, -10.0), ("monitor_db", -40.0, 6.0)):
+        if "duck_enabled" in cfg:
+            out["duck_enabled"] = bool(cfg["duck_enabled"])
+        for k, lo, hi in (("duck_db", -30.0, 0.0), ("duck_threshold_db", -70.0, -10.0)):
             if k in cfg:
                 try:
-                    out[k] = float(min(hi, max(lo, float(cfg[k]))))
+                    v = float(cfg[k])
+                    if math.isfinite(v):
+                        out[k] = min(hi, max(lo, v))
                 except (TypeError, ValueError):
                     pass
     return out
 
 
-def list_loopback_devices() -> list[dict]:
-    """Playback devices a loopback can be opened on (WASAPI only)."""
-    try:
-        import pyaudiowpatch as pa
-    except ImportError:
-        return []
-    p = pa.PyAudio()
-    try:
-        out = []
-        for i in range(p.get_device_count()):
-            d = p.get_device_info_by_index(i)
-            if d.get("isLoopbackDevice"):
-                out.append({"index": i, "name": d["name"].replace(" [Loopback]", ""),
-                            "rate": int(d["defaultSampleRate"])})
-        return out
-    finally:
-        p.terminate()
-
-
 class MusicTap:
-    """Owns the loopback capture + keep-alive streams and the ducking state.
-    `mix_into()` is called from the broadcast callback."""
+    """Owns the recording of the player, the bot's reserve and the ducking."""
 
     def __init__(self, block: int, cfg: dict | None = None):
         self.block = block
-        self.ring = BlockRing("music", block, capacity_blocks=32)
-        self.ring_m = BlockRing("music-mon", block, capacity_blocks=32)   # headphones copy
-        self._mono = np.zeros(block, dtype=np.float32)
-        self._blk = np.zeros(block, dtype=np.float32)
-        self._blk_m = np.zeros(block, dtype=np.float32)
-        # YouTube Music's own volume rides on the loopback signal; the copies
-        # to Discord (and to the headphones in monitor mode) undo it so the
-        # player's volume knob is "what I hear" only. 1 = no compensation.
+        self.pid_of = lambda: 0      # the player's process, 0 = it is not there (main sets it)
+        # Without a GoXLR the page itself plays at the user's level, and the
+        # bot's copy undoes that. 1 = nothing to undo.
         self.comp = 1.0
-        self.source_volume = None    # 0-100 as reported by YouTube Music
-        self.source_muted = False
-        self._pa = None
-        self._pa_mod = None
-        self._ch = 2
-        self._cap = None
-        self._keep = None
-        self._silence = np.zeros(block * 2, dtype=np.float32).tobytes()
-        self.device_name: str | None = None
+        self._comps: list[tuple] = []            # (until when, an older one that may still be in the sound)
+        self._comp_now = 1.0
+        self._tap = None             # proctap.ProcessTap
         self.state = "off"           # off | running | missing | error
         self.error = ""
-        self.last_cb = 0.0
-        self.level = 0.0             # music RMS this block (post gain, pre duck)
+        self.level = 0.0             # RMS of what comes in
         self.duck_gain = 1.0         # current duck envelope (linear)
         self._hold_until = 0.0
         self._lock = threading.Lock()
-        # stereo FIFO for the Discord bot (float32 frames x 2). ~1 s deep; the
-        # bot pulls 20 ms slices on its own clock (see stereo_read).
-        self._st_cap = SR                       # frames
-        self._st = np.zeros((self._st_cap, 2), dtype=np.float32)
-        self._st_w = 0                          # producer (capture callback)
-        self._st_r = 0                          # consumer (bot player thread)
-        self.stereo_on = False                  # the bot is playing: keep the FIFO fed
-        self.st_underruns = 0
-        self.st_drops = 0
+        self._cap = SR                          # ~1 s
+        self._buf = np.zeros((self._cap, 2), dtype=np.float32)
+        self._w = 0                             # producer (recording thread)
+        self._r = 0                             # consumer (bot player thread)
+        self._flowing = False
+        self._fill = float(TARGET)              # the reserve, averaged over a second
+        self.stereo_on = False                  # the bot is playing: keep the reserve fed
+        self.underruns = 0
+        self.slips = 0
+        self.drops = 0
         self.configure(cfg)
 
     # ------------------------------------------------------------ config
 
-    def set_source_volume(self, volume, muted: bool) -> None:
-        """Called at 1 Hz from the YouTube Music poll."""
-        self.source_volume = volume
-        self.source_muted = bool(muted)
-        if volume is None or muted or volume <= 0:
-            self.comp = 1.0                      # nothing to recover from silence
-        else:
-            self.comp = min(10.0, 100.0 / float(volume))   # at most +20 dB
+    def undo_level(self, level: float) -> None:
+        """The page plays at this level from about now (0-1, never 0)."""
+        new = 1.0 / max(1e-4, min(1.0, float(level)))
+        if new != self.comp:
+            self._comps = [c for c in self._comps if c[0] > time.monotonic()] + [(time.monotonic() + LATE_S, self.comp)]
+            self.comp = new
+
+    def _undo(self) -> float:
+        """What to multiply by at this moment. The new level is in the sound a
+        little later than it was asked for: until then the smaller one counts,
+        so a change is a short dip for the listeners and never a blast."""
+        if self._comps:
+            now = time.monotonic()
+            self._comps = [c for c in self._comps if c[0] > now]
+        return min([self.comp, *(c[1] for c in self._comps)])
 
     def configure(self, cfg: dict | None) -> None:
-        c = clean(cfg)
-        self.cfg = c
-        self.mon_gain = 0.0 if c["monitor_mute"] else 10.0 ** (c["monitor_db"] / 20.0)
+        self.cfg = c = clean(cfg)
         self.duck_floor = 10.0 ** (c["duck_db"] / 20.0) if c["duck_enabled"] else 1.0
         self.duck_thr = 10.0 ** (c["duck_threshold_db"] / 20.0)
         bs = self.block / SR
         self._ca = math.exp(-bs / DUCK_ATTACK_S)
         self._cr = math.exp(-bs / DUCK_RELEASE_S)
 
-    # ------------------------------------------------------------ streams
-
-    def _find(self, p, name: str):
-        """(loopback capture device, matching WASAPI playback device) by name."""
-        import pyaudiowpatch as pa
-        want = name.lower()
-        wasapi = p.get_host_api_info_by_type(pa.paWASAPI)["index"]
-        cap = out = None
-        for i in range(p.get_device_count()):
-            d = p.get_device_info_by_index(i)
-            if d["hostApi"] != wasapi:
-                continue
-            n = d["name"].lower()
-            if d.get("isLoopbackDevice") and want in n and cap is None:
-                cap = d
-            elif d["maxOutputChannels"] > 0 and want in n and out is None:
-                out = d
-        return cap, out
+    # ------------------------------------------------------------ the recording
 
     def wanted(self) -> bool:
-        """Open while the bot streams it, or while it plays in the headphones."""
-        return bool(self.stereo_on or self.cfg["monitor"])
+        return bool(self.stereo_on)
 
     def start(self) -> bool:
         self.stop()
+        pid = self.pid_of()
+        if not pid:
+            self.state, self.error = "missing", "The music player is still starting"
+            return False
         try:
-            import pyaudiowpatch as pa
-        except ImportError:
-            self.state, self.error = "error", "PyAudioWPatch is not installed (run install.bat)"
-            log.error("music: %s", self.error)
+            if os.name != "nt":
+                raise OSError("one program can only be recorded on Windows")
+            from .proctap import ProcessTap
+            tap = ProcessTap(pid, self.hear)
+        except OSError as e:
+            if str(e) != self.error:
+                log.error("music: %s", e)
+            self.state, self.error = "error", str(e)
             return False
-        p = pa.PyAudio()
-        cap, out = self._find(p, self.cfg["device"])
-        if cap is None:
-            p.terminate()
-            self.state, self.error = "missing", f"no playback device matching '{self.cfg['device']}'"
-            log.warning("music: %s", self.error)
-            return False
-        if int(cap["defaultSampleRate"]) != SR:
-            p.terminate()
-            self.state = "error"
-            self.error = (f"{cap['name']} runs at {int(cap['defaultSampleRate'])} Hz; set it to "
-                          f"48000 Hz in Windows sound settings")
-            log.error("music: %s", self.error)
-            return False
-        ch = min(2, int(cap["maxInputChannels"]) or 2)
-        self._ch = ch
-        self._pa_mod = pa                     # callbacks need paContinue before start_stream
-        try:
-            if out is not None:
-                self._keep = p.open(format=pa.paFloat32, channels=2, rate=SR, output=True,
-                                    output_device_index=out["index"],
-                                    frames_per_buffer=self.block,
-                                    stream_callback=self._cb_keepalive)
-                self._keep.start_stream()
-            self._cap = p.open(format=pa.paFloat32, channels=ch, rate=SR, input=True,
-                               input_device_index=cap["index"], frames_per_buffer=self.block,
-                               stream_callback=self._cb_capture)
-            self._cap.start_stream()
-        except Exception as e:
-            self.state, self.error = "error", f"could not open {cap['name']}: {e}"
-            log.error("music: %s", self.error)
-            self._close(p)
-            return False
-        self._pa = p
-        self.ring.clear()
-        self.ring_m.clear()
-        for _ in range(TARGET_FILL):
-            self.ring.write(self._mono * 0.0)
-            self.ring_m.write(self._mono * 0.0)
-        self.device_name = cap["name"].replace(" [Loopback]", "")
+        with self._lock:
+            self._tap = tap
         self.state, self.error = "running", ""
-        self.last_cb = time.monotonic()
-        log.info("music tap: capturing %s (loopback, %d ch), duck %s",
-                 self.device_name, ch,
+        log.info("music tap: recording the player (process %d), duck %s", pid,
                  f"{self.cfg['duck_db']:.0f} dB" if self.cfg["duck_enabled"] else "off")
         return True
 
-    def _close(self, p) -> None:
-        for s in (self._cap, self._keep):
-            if s is not None:
-                try:
-                    s.stop_stream()
-                    s.close()
-                except Exception:
-                    pass
-        self._cap = self._keep = None
-        if p is not None:
-            try:
-                p.terminate()
-            except Exception:
-                pass
-
     def stop(self) -> None:
         with self._lock:
-            p, self._pa = self._pa, None
-            self._close(p)
-            if self.state == "running":
-                self.state = "off"
+            tap, self._tap = self._tap, None
+        if tap is not None:
+            tap.close()
+        if self.state == "running":
+            self.state = "off"
 
     def alive(self) -> bool:
-        return self._cap is not None and (time.monotonic() - self.last_cb) < 2.0
+        """Recording, and recording the player there is now."""
+        tap = self._tap
+        return tap is not None and tap.alive and tap.pid == self.pid_of()
 
-    # ------------------------------------------------------------ callbacks (PortAudio threads)
+    # ------------------------------------------------------------ in (recording thread)
 
-    def _cb_keepalive(self, in_data, frames, t, status):
-        return (self._silence, 0)          # 0 == paContinue
-
-    def _cb_capture(self, in_data, frames, t, status):
-        try:
-            x = np.frombuffer(in_data, dtype=np.float32)
-            if self._ch == 2:
-                x = x.reshape(-1, 2)
-                n = min(len(x), self.block)
-                np.add(x[:n, 0], x[:n, 1], out=self._mono[:n])
-                self._mono[:n] *= 0.5
-                if self.stereo_on:
-                    self._stereo_write(x[:n])
-            else:
-                n = min(len(x), self.block)
-                self._mono[:n] = x[:n]
-                if self.stereo_on:
-                    self._stereo_write(np.repeat(x[:n, None], 2, axis=1))
-            if n < self.block:
-                self._mono[n:] = 0.0
-            if self.ring.fill > DROP_ABOVE:       # the two clocks drifted: skip one block
-                self.ring.drops += 1
-            else:
-                self.ring.write(self._mono)
-            if self.cfg["monitor"]:
-                if self.ring_m.fill > DROP_ABOVE:
-                    self.ring_m.drops += 1
-                else:
-                    self.ring_m.write(self._mono)
-            self.last_cb = time.monotonic()
-        except Exception:
-            pass
-        return (None, 0)                   # 0 == paContinue
-
-    # ------------------------------------------------------------ stereo FIFO (bot route)
-
-    def _stereo_write(self, frames: np.ndarray) -> None:
-        n = len(frames)
-        if self._st_w - self._st_r + n > self._st_cap:
-            self.st_drops += 1                  # bot fell behind or clocks drifted: skip
+    def hear(self, x: np.ndarray) -> None:
+        """Frames x 2, only good during the call."""
+        n = len(x)
+        was, self._comp_now = self._comp_now, self._undo()
+        if was != 1.0 or self._comp_now != 1.0:
+            x = x * np.linspace(was, self._comp_now, n, dtype=np.float32)[:, None]
+        self.level = math.sqrt(float(np.dot(x[:, 0], x[:, 0]) + np.dot(x[:, 1], x[:, 1])) / max(1, 2 * n))
+        if not self.stereo_on:
             return
-        w = self._st_w % self._st_cap
-        first = min(n, self._st_cap - w)
-        self._st[w:w + first] = frames[:first]
+        if self._w - self._r + n > self._cap - SR // 50:     # nobody reads; keep clear of what is being read
+            self.drops += 1
+            return
+        w = self._w % self._cap
+        first = min(n, self._cap - w)
+        self._buf[w:w + first] = x[:first]
         if first < n:
-            self._st[:n - first] = frames[first:]
-        self._st_w += n
+            self._buf[:n - first] = x[first:]
+        self._w += n                             # last: now it may be read
+
+    # ------------------------------------------------------------ out (bot player thread)
+
+    def _copy(self, at: int, out: np.ndarray) -> None:
+        r = at % self._cap
+        first = min(len(out), self._cap - r)
+        out[:first] = self._buf[r:r + first]
+        if first < len(out):
+            out[first:] = self._buf[:len(out) - first]
+
+    def _over(self, out: np.ndarray, at: int) -> None:
+        """`out` turns, over its whole length, into what is at `at`."""
+        b = np.empty_like(out)
+        self._copy(at, b)
+        up = np.linspace(0.0, 1.0, len(out), dtype=np.float32)[:, None]
+        out += (b - out) * up
 
     def stereo_read(self, out: np.ndarray) -> bool:
-        """Fill `out` (frames x 2) for the bot; silence + underrun when empty.
-        Applies the duck envelope (computed in the broadcast callback)."""
+        """Fill `out` (frames x 2) for the bot. False = there was nothing."""
         n = len(out)
-        avail = self._st_w - self._st_r
-        if avail < n:
+        there = self._w - self._r
+        if not self._flowing:
+            if there < TARGET + n:               # first a reserve
+                out[:] = 0.0
+                return False
+            self._flowing, self._fill = True, float(TARGET)
+            self._r = self._w - TARGET - n
+            there = TARGET + n
+            self._copy(self._r, out)
+            out *= np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
+        elif there < n:                          # it stopped: out with what is left, softly
+            self._flowing = False
+            self.underruns += 1
             out[:] = 0.0
-            self.st_underruns += 1
-            return False
-        if avail > self._st_cap // 2:           # ran ahead: let it catch up by a slice
-            self._st_r += n
-            self.st_drops += 1
-        r = self._st_r % self._st_cap
-        first = min(n, self._st_cap - r)
-        out[:first] = self._st[r:r + first]
-        if first < n:
-            out[first:] = self._st[:n - first]
-        self._st_r += n
-        out *= self.duck_gain * self.comp
+            if there > 0:
+                self._copy(self._r, out[:there])
+                out[:there] *= np.linspace(1.0, 0.0, there, dtype=np.float32)[:, None]
+            self._r += there
+            out *= self.duck_gain
+            return there > 0
+        else:
+            self._copy(self._r, out)
+        left = there - n
+        self._fill += 0.02 * (left - self._fill)
+        jump = 0
+        if left > self._cap // 3:                # the bot stood still for a moment: catch up at once
+            jump = left - TARGET
+        elif self._fill - TARGET > SLIP_AT and left > SLIP:
+            jump = SLIP
+        elif self._fill - TARGET < -SLIP_AT and self._r >= SLIP:
+            jump = -SLIP
+        if jump:
+            self._over(out, self._r + jump)
+            self._fill = self._fill - jump if abs(jump) == SLIP else float(TARGET)
+            self.slips += 1
+        self._r += n + jump
+        out *= self.duck_gain
         return True
 
     def stereo_reset(self) -> None:
-        self._st_r = self._st_w
+        self._r = self._w
+        self._flowing = False
 
-    # ------------------------------------------------------------ mixing (broadcast callback)
+    # ------------------------------------------------------------ ducking (broadcast callback)
 
-    def mix_into(self, out: np.ndarray, voice: np.ndarray) -> None:
-        """The duck envelope from `voice` (the voice-only signal in `out`); the
-        bot applies it. Nothing is added to `out`: the music never rides the mic."""
-        if self._cap is None:
+    def duck(self, voice: np.ndarray) -> None:
+        """Move the duck envelope along by one block of the voice. The bot
+        applies it; the music itself never comes near the microphone."""
+        if not self.stereo_on:
             return
-        if self.ring.fill <= 0:
-            self.ring.underruns += 1
-            return
-        self.ring.read_into(self._blk)
-        b = self._blk
-        # sidechain: block RMS of the voice
         v = math.sqrt(float(np.dot(voice, voice)) / max(1, len(voice)))
         now = time.monotonic()
         if v >= self.duck_thr:
@@ -348,28 +257,12 @@ class MusicTap:
             target = 1.0
         c = self._ca if target < self.duck_gain else self._cr
         self.duck_gain = target + (self.duck_gain - target) * c
-        self.level = math.sqrt(float(np.dot(b, b)) / max(1, len(b)))
-
-    def mix_into_monitor(self, out: np.ndarray) -> None:
-        """out += music * monitor gain (no ducking: it is for the DM's own ears)."""
-        if self._cap is None or not self.cfg["monitor"]:
-            return
-        if self.ring_m.fill <= 0:
-            self.ring_m.underruns += 1
-            return
-        self.ring_m.read_into(self._blk_m)
-        if self.mon_gain <= 0.0:
-            return
-        np.multiply(self._blk_m, self.mon_gain * self.comp, out=self._blk_m)
-        out += self._blk_m
 
     def snapshot(self) -> dict:
         return {
-            "state": self.state, "error": self.error, "device": self.device_name,
-            "level": round(self.level, 5),
+            "state": self.state, "error": self.error,
+            "level": round(self.level, 5) if self._tap is not None else 0.0,
             "duck_db": round(20.0 * math.log10(max(self.duck_gain, 1e-6)), 1),
-            "drops": self.ring.drops, "underruns": self.ring.underruns,
             "comp_db": round(20.0 * math.log10(self.comp), 1),
-            "source_volume": self.source_volume, "source_muted": self.source_muted,
-            "bot_underruns": self.st_underruns, "bot_drops": self.st_drops,
+            "underruns": self.underruns, "slips": self.slips, "drops": self.drops,
         }

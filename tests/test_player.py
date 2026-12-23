@@ -127,7 +127,7 @@ def test_knows_its_device_before_the_first_song(desk):
     p.start()
     assert until(lambda: any("changeVideo" in x for x in desk.heard()))
     said = [json.loads(x[5:])["cmd"] for x in desk.heard() if x.startswith("page ")]
-    assert said[:2] == ["output", "changeVideo"]
+    assert said[:3] == ["level", "output", "changeVideo"]
 
 
 def test_a_page_that_hangs_is_started_again(desk, monkeypatch):
@@ -159,8 +159,7 @@ def test_what_the_rest_of_hellrider_sees_of_it(desk, tmp_path):
     assert s["source"] == "builtin" and s["connected"] and s["track"] is None
     assert m.play("PLx") is None and until(lambda: m.snapshot()["player"]["playing"])
     assert m.snapshot()["playlistId"] == "PLx" and m.command("next") == "No next song"
-    m.pin_volume = 100                                      # monitor mode: put back by itself
-    m.command("setVolume", 40)
+    m.command("setVolume", 40)                              # the page's own volume is always put back
     assert until(lambda: m.snapshot()["player"]["volume"] == 100)
     v = m.version
     m.player.stop()
@@ -208,6 +207,63 @@ def test_the_mixer_gives_it_a_device(desk, tmp_path, monkeypatch):
     assert M.Mixer(player=p2).rules()[M.PLAYER]["output"] == "{m}" and p2.output == "Music (GoXLR)"
     x.set_rule(M.PLAYER, remove=True)
     assert p.output == "Game" and M.PLAYER not in x.rules()
+
+
+class Goxlr:
+    """Of a GoXLR link, what the music's level needs."""
+    connected = True
+
+    def __init__(self):
+        self.levels, self.on_fader = {"Music": [40, False], "Game": [70, False]}, True
+
+    def level(self, ch):
+        return tuple(self.levels[ch]) if self.connected and ch in self.levels else None
+
+    def set_level(self, ch, v):
+        self.levels[ch][0] = v
+
+    def set_muted(self, ch, on):
+        if self.on_fader:
+            self.levels[ch][1] = on
+        return self.on_fader
+
+
+def test_the_users_own_level(desk):
+    from app.engine.music import MusicTap
+    from app.ownlevel import HOME, OwnLevel
+    m, tap, gx = desk.music(), MusicTap(256), Goxlr()
+    p = m.player
+    p.set_home(HOME)
+    own = m.own = OwnLevel(p, lambda: tap, {"level": 30}, gx)
+    own.keep()
+    sent = lambda: [o["data"] for o in orders(desk) if o["cmd"] == "level"]
+    assert m.snapshot()["player"]["on"] == "Music" and m.snapshot()["player"]["volume"] == 40
+    assert m.command("setVolume", 65) is None and gx.levels["Music"] == [65, False]      # the GoXLR's, not the page's
+    assert m.command("mute") is None and m.snapshot()["player"]["muted"] and m.command("toggleMute") is None
+    assert gx.levels["Music"] == [65, False] and tap.comp == 1.0 and set(sent()) == {1.0}
+    gx.on_fader = False                                       # no mute button: down to nothing, and back to where it was
+    assert m.command("mute") is None and gx.levels["Music"][0] == 0 and m.snapshot()["player"]["muted"]
+    assert m.command("unmute") is None and gx.levels["Music"][0] == 65
+    p.choose("Game (TC-HELICON GoXLR Mini)")                  # moved in the Mixer: that channel's fader now
+    assert own.get() == {"volume": 70, "muted": False, "on": "Game"}
+    p.choose("Speakers (Realtek)")
+    own.keep()
+    assert own.get() == {"volume": 30, "muted": False, "on": ""} and until(lambda: sent()[-1] == .3)
+    m.command("setVolume", 2)
+    assert until(lambda: sent()[-1] == .02) and round(tap.comp) == 50 and own.saved() == {"level": 2, "muted": False}
+    m.command("mute")
+    assert until(lambda: sent()[-1] == 1e-4) and own.get()["muted"]      # inaudible, and still whole for the listeners
+    m.command("volumeUp")
+    assert own.get() == {"volume": 12, "muted": False, "on": ""}
+    p.choose("")
+    gx.connected = False                                      # the GoXLR is gone: Windows' default device plays it
+    own.keep()
+    assert own.get()["on"] == ""
+    gx.connected = True
+    own.keep()
+    assert until(lambda: sent()[-1] == 1.0) and own.get()["on"] == "Music"
+    p.missing = True
+    assert own.get()["on"] == ""
 
 
 # ---------------------------------------------------------------- getting up again

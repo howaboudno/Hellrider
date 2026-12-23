@@ -67,7 +67,7 @@ class Music(ytmusic.YTMusic):
             while not self._stop.wait(0.05):
                 with self.page.lock:
                     st, loaded = self.page.state, self.page.loaded
-                self._apply({"player": {"trackState": st, "videoProgress": 0, "volume": 30},
+                self._apply({"player": {"trackState": st, "videoProgress": 0, "volume": 100},
                              "video": {"id": "x", "title": "ATONEMENT"} if loaded else None,
                              "playlistId": "PLx" if loaded else None})
                 self.connected = True

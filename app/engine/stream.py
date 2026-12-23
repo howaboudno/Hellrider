@@ -37,8 +37,10 @@ class StreamSet:
         self.mode = {"capture": "-", "broadcast": "-", "monitor": "-"}
         b = engine.block
         self._in_mono = np.zeros(b, dtype=np.float32)
-        self._b_buf = np.zeros(b, dtype=np.float32)
+        self._b_buf = np.zeros(b, dtype=np.float32)          # the voice: one channel
         self._m_buf = np.zeros(b, dtype=np.float32)
+        self._b_out = np.zeros((b, 2), dtype=np.float32)     # with the sounds: two
+        self._m_out = np.zeros((b, 2), dtype=np.float32)
         self.cb_errors = 0
 
     # ------------------------------------------------------------ callbacks
@@ -58,13 +60,16 @@ class StreamSet:
         buf = self._b_buf
         self.e.b_ring.read_into(buf)
         buf *= self.e.g_broadcast_voice
-        self.e.music.mix_into(buf, buf)      # music under the voice (ducked); never to monitor
-        self.e.pool_b.mix_into(buf, self.e.g_broadcast_sounds)
-        np.clip(buf, -0.985, 0.985, out=buf)
+        self.e.music.duck(buf)               # the bot's music dips under the voice
+        out = self._b_out
+        out[:, 0] = out[:, 1] = buf
+        self.e.pool_b.mix_into(out, self.e.g_broadcast_sounds)
+        np.clip(out, -0.985, 0.985, out=out)
+        np.add(out[:, 0], out[:, 1], out=buf)
+        buf *= 0.5
         self.e.meter_out.update(buf)
         n = min(frames, len(buf))
-        outdata[:n, 0] = buf[:n]
-        outdata[:n, 1] = buf[:n]
+        outdata[:n] = out[:n]
         self.last_cb["broadcast"] = time.monotonic()
 
     def _cb_monitor(self, outdata, frames, t, status):
@@ -73,12 +78,12 @@ class StreamSet:
         buf = self._m_buf
         self.e.m_ring.read_into(buf)
         buf *= self.e.g_monitor_voice
-        self.e.music.mix_into_monitor(buf)   # only in monitor mode (Game -> Headphones unticked)
-        self.e.pool_m.mix_into(buf, self.e.g_monitor_sounds)
-        np.clip(buf, -0.985, 0.985, out=buf)
+        out = self._m_out
+        out[:, 0] = out[:, 1] = buf
+        self.e.pool_m.mix_into(out, self.e.g_monitor_sounds)
+        np.clip(out, -0.985, 0.985, out=out)
         n = min(frames, len(buf))
-        outdata[:n, 0] = buf[:n]
-        outdata[:n, 1] = buf[:n]
+        outdata[:n] = out[:n]
         self.last_cb["monitor"] = time.monotonic()
 
     # ------------------------------------------------------------ open/close

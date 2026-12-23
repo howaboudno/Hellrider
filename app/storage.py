@@ -69,16 +69,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "hold_ms": 120.0, "release_ms": 150.0, "floor_db": -80.0,
     },
     "music": {                  # YouTube Music -> the music bot (engine/music.py, player.py)
-        "device": "Game",
+        "level": 60, "muted": False,      # the user's own, where no GoXLR channel is it (ownlevel.py)
         "duck_enabled": True, "duck_db": -8.0, "duck_threshold_db": -42.0,
-        "monitor": False, "monitor_db": 0.0, "monitor_mute": False,
     },
     "discord": {                # music bot (discordbot.py)
         "token": None, "enabled": False, "gain_db": 0.0,
         "follow_user_id": None, "channel_id": None, "bitrate_kbps": 0,
     },
-    "goxlr": {                  # GoXLR Utility link (goxlr.py): fader -> YouTube Music volume
-        "enabled": True, "fader_channel": "Music", "sync_volume": True, "sync_mute": True,
+    "goxlr": {
         "native": True,         # Hellrider runs the GoXLR itself; False: the GoXLR Utility does (needs a restart)
     },
     "launcher": {               # startup manager (launcher.py)
@@ -103,7 +101,9 @@ def _merge_defaults(data: dict, defaults: dict) -> dict:
 
 
 # up to 4.2 the YouTube Music Desktop app could play the music
-GONE = (("music", "token"), ("music", "player"), ("launcher", "ytmusic"), ("launcher", "ytmusic_path"))
+GONE = (("music", "token"), ("music", "player"), ("launcher", "ytmusic"), ("launcher", "ytmusic_path"),
+        ("music", "device"), ("music", "monitor"), ("music", "monitor_db"), ("music", "monitor_mute"),
+        ("goxlr", "enabled"), ("goxlr", "fader_channel"), ("goxlr", "sync_volume"), ("goxlr", "sync_mute"))
 
 
 def drop_old(settings: dict) -> None:

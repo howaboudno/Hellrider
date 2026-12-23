@@ -24,7 +24,7 @@ from pathlib import Path
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-from . import APP_NAME, VERSION, deckplugin, guard, oldgoogle, paths, storage
+from . import APP_NAME, VERSION, deckplugin, guard, oldgoogle, ownlevel, paths, storage
 from .logging_setup import attach_ring_log, has_console, setup_logging
 
 log = logging.getLogger("main")
@@ -301,6 +301,7 @@ def main():
             apply_autostart(True)        # replace the old batch file: no prompt at the next boot
         except Exception as e:
             log.warning("could not update the autostart entry: %s", e)
+    moved = "device" in (settings.get("music") or {})       # from before 4.6: the music leaves the Game channel
     storage.drop_old(settings)
     storage.write_settings(paths.SETTINGS_JSON, settings)   # fill in new defaults, encrypt the token
     if not plain:                    # else after the update has proved itself (updater.py)
@@ -312,7 +313,6 @@ def main():
                 or (paths.ROOT / "lite.flag").exists())
 
     # The GoXLR first: its sound only fully works once something talks to it.
-    # (What its Music fader does to YouTube Music is filled in further down.)
     goxlr, native = None, False
     if not lite:
         from .goxlr_native.link import NativeLink, full_size_only, sim_folder, use_native
@@ -349,50 +349,34 @@ def main():
     if not lite:
         from .player import HostedMusic, PageAccount, Player
         player = Player(paths.DATA)
-        player.set_home(engine.music.cfg["device"])       # where the bot listens
+        player.set_home(ownlevel.HOME)       # the GoXLR's Music channel; without one, Windows' default
         ytm = HostedMusic(player, on_change=engine._bump,
                           resume_file=str(paths.DATA / "ytm_resume.json"))       # the song a play resumes
         engine.ytm = ytm
-        ytm.on_volume = lambda vol, muted: engine.music.set_source_volume(vol, muted)
-        ytm.pin_volume = 100 if settings.get("music", {}).get("monitor") else None
+        engine.music.pid_of = lambda: player.process      # what the bot's copy is recorded from
+        player.on_browser = lambda: threading.Thread(target=engine.follow_music, name="music-follow", daemon=True).start()
 
         from .discordbot import DiscordMusicBot
         bot = DiscordMusicBot(engine, settings.get("discord"), on_change=engine._bump,
                               resume=take_resume().get("bot"))
         engine.bot = bot
 
-        # GoXLR Utility: the Music fader / its mute button drive YouTube Music
-        from .goxlr import GoXLRLink
-        _vol_last = {"t": 0.0, "pending": None, "timer": None}
+        if not native:
+            from .goxlr import GoXLRLink
+            goxlr = GoXLRLink(settings.get("goxlr"))
+        ytm.own = own = ownlevel.OwnLevel(player, lambda: engine.music, settings.get("music"), goxlr)
 
-        def fader_volume(pct: int):
-            """Coalesce fader moves: a hand sends more than the page needs."""
-            _vol_last["pending"] = pct
-            if _vol_last["timer"] is not None:
-                return
-            wait = max(0.0, 0.05 - (time.monotonic() - _vol_last["t"]))
+        def level_saved():
+            engine.settings["music"] = {**engine.settings["music"], **own.saved()}
+            engine._bump()
+        own.on_change = level_saved
 
-            def fire():
-                _vol_last["timer"] = None
-                _vol_last["t"] = time.monotonic()
-                v = _vol_last["pending"]
-                _vol_last["pending"] = None
-                if v is not None:
-                    ytm.command("setVolume", int(v))
-            _vol_last["timer"] = threading.Timer(wait, fire)
-            _vol_last["timer"].daemon = True
-            _vol_last["timer"].start()
-
-        def fader_mute(muted: bool):
-            # not on the GoXLR's own thread: the answer can take a while
-            threading.Thread(target=ytm.command, args=("mute" if muted else "unmute",), daemon=True).start()
-
-        if native:
-            goxlr.on_volume, goxlr.on_mute, goxlr.on_change = fader_volume, fader_mute, engine._bump
-            goxlr.configure({})          # have it report where the fader is
-        else:
-            goxlr = GoXLRLink(settings.get("goxlr"), on_volume=fader_volume, on_mute=fader_mute,
-                              on_change=engine._bump)
+        def goxlr_moved():
+            own.keep()
+            ytm._touch()                 # the fader is the music's level: the player shows it
+            engine._bump()
+        goxlr.on_change = goxlr_moved
+        own.keep()
         engine.goxlr = goxlr
 
         # v2.0: search + recents, session routines, startup manager
@@ -416,8 +400,10 @@ def main():
         if not os.environ.get("HELLRIDER_NO_AUDIO"):
             launcher.start_all()
 
-    from .mixer import Mixer
-    mixer = Mixer(player=getattr(ytm, "player", None))        # both editions: the Windows mixer
+    from .mixer import PLAYER, Mixer
+    mixer = Mixer(player=getattr(ytm, "player", None), own=getattr(ytm, "own", None))        # both editions
+    if moved and (mixer.rules().get(PLAYER) or {}).get("output_name", "").startswith("Game ("):
+        mixer.set_rule(PLAYER, remove=True)
 
     from .updater import Updater
     updater = Updater(on_change=engine._bump)

@@ -96,11 +96,8 @@ class SimGoXLR:
 class NativeLink:
     native = True
 
-    def __init__(self, cfg=None, on_volume=None, on_mute=None, on_change=None, base=None, opener=None,
-                 start=True):
+    def __init__(self, cfg=None, on_change=None, base=None, opener=None, start=True):
         self.cfg = clean(cfg)
-        self.on_volume = on_volume            # fn(percent 0-100)
-        self.on_mute = on_mute                # fn(bool muted)
         self.on_change = on_change or (lambda: None)
         sim = sim_folder()
         self.base = Path(base) if base else home(sim)
@@ -110,8 +107,6 @@ class NativeLink:
         self.connected = False
         self.error = "Looking for the GoXLR…"
         self.version = 0
-        self.fader_value = self.fader_muted = None
-        self._last_sent_pct = None
         self._api = None
         self._backed_up = set()
         self._kick = threading.Event()
@@ -124,7 +119,6 @@ class NativeLink:
 
     def configure(self, cfg: dict) -> dict:
         self.cfg = clean({**self.cfg, **(cfg or {})})
-        self._last_sent_pct = self.fader_value = self.fader_muted = None
         self._kick.set()
         return self.cfg
 
@@ -146,15 +140,47 @@ class NativeLink:
         """Part of every state push: reads, never waits for the device."""
         live = self.live
         d = {"native": True, "connected": self.connected, "error": self.error, "serial": self.serial,
-             "rev": self.version, "enabled": self.cfg["enabled"], "fader_channel": self.cfg["fader_channel"],
-             "fader": None, "fader_value": self.fader_value, "fader_muted": self.fader_muted,
-             "percent": None if self.fader_value is None else round(self.fader_value * 100 / 255),
+             "rev": self.version, "levels": {},
              "device": "Mini", "profile": None, "mic_profile": None, "gate": None, "compressor": None, "faders": {}}
         if live is not None:
             p = live.profile
-            d.update(profile=p.name, mic_profile=live.mic.name, fader=p.fader_of(self.cfg["fader_channel"]),
+            d.update(profile=p.name, mic_profile=live.mic.name, levels=self.levels(),
                      faders={f: p.fader_channel(f) for f in "ABCD"})
         return d
+
+    def levels(self) -> dict:
+        """{channel: [percent, muted, fader or None]}"""
+        live, out = self.live, {}
+        if live is None:
+            return out
+        p = live.profile
+        for ch in FADER_CHANNELS:
+            f = p.fader_of(ch)
+            out[ch] = [round(p.volume(ch) * 100 / 255), bool(f) and p.fully_muted(p.mute_state(f)), f]
+        return out
+
+    def level(self, channel: str) -> tuple[int, bool] | None:
+        got = self.levels().get(channel) if self.connected else None
+        return (got[0], got[1]) if got else None
+
+    def set_level(self, channel: str, percent: int) -> None:
+        self.do({"do": "volume", "channel": channel, "value": round(percent * 255 / 100)})
+
+    def set_muted(self, channel: str, on: bool) -> bool:
+        """False: that channel is on no fader, so there is no mute button to press."""
+        live = self.live
+        if live is None:
+            raise RuntimeError(self.error or "The GoXLR is not connected.")
+        with live.lock:
+            fader = live.profile.fader_of(channel)
+            if fader is None:
+                return False
+            if on:
+                live.mute_fader_to_all(fader, True)      # as holding its button: to everything
+            else:
+                live.unmute_fader(fader)
+        self._kick.set()
+        return True
 
     # ------------------------------------------------------------ keeping hold of it
 
@@ -223,7 +249,7 @@ class NativeLink:
                     if self._owner():
                         raise RuntimeError("The GoXLR Utility was started, so Hellrider let go of the GoXLR.")
                 if kicked:
-                    self._sync()
+                    self._touch()
         finally:
             self.live, self.connected = None, False
             if live is not None:
@@ -240,32 +266,6 @@ class NativeLink:
             self.on_change()
         except Exception:
             pass
-
-    def _sync(self):
-        """The followed fader -> YouTube Music, then the interface."""
-        live = self.live
-        if live is None:
-            return
-        p, ch = live.profile, self.cfg["fader_channel"]
-        vol, fader = p.volume(ch), p.fader_of(ch)
-        muted = (lambda s: s[0] or s[1])(p.mute_state(fader)) if fader else None
-        if vol != self.fader_value:
-            self.fader_value = vol
-            pct = round(vol * 100 / 255)
-            if self.cfg["enabled"] and self.cfg["sync_volume"] and self.on_volume and pct != self._last_sent_pct:
-                self._last_sent_pct = pct
-                try:
-                    self.on_volume(pct)
-                except Exception as e:
-                    log.debug("on_volume: %s", e)
-        if muted is not None and muted != self.fader_muted:
-            self.fader_muted = muted
-            if self.cfg["enabled"] and self.cfg["sync_mute"] and self.on_mute:
-                try:
-                    self.on_mute(muted)
-                except Exception as e:
-                    log.debug("on_mute: %s", e)
-        self._touch()
 
     # ------------------------------------------------------------ profile files (the Utility's own folder)
 

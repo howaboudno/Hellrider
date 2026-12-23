@@ -548,22 +548,25 @@ def until(cond, seconds=4):
 
 @pytest.fixture
 def link(tmp_path):
-    seen = {"vol": [], "mute": []}
-    lk = L.NativeLink(base=utility_folder(tmp_path), opener=L.SimGoXLR,
-                      on_volume=seen["vol"].append, on_mute=seen["mute"].append)
-    lk.seen = seen
-    until(lambda: lk.connected and seen["mute"])
+    told = []
+    lk = L.NativeLink(base=utility_folder(tmp_path), opener=L.SimGoXLR, on_change=lambda: told.append(1))
+    lk.told = told
+    until(lambda: lk.connected and told)
     yield lk
     lk.stop()
 
 
-def test_the_music_fader_drives_youtube_music(link):
-    assert link.seen["vol"] == [40] and link.seen["mute"] == [False]      # 102/255, at connect
-    link.do({"do": "volume", "channel": "Music", "value": 255})
-    until(lambda: link.seen["vol"][-1] == 100)
-    link.do({"do": "mute", "fader": "C"})
-    until(lambda: link.seen["mute"][-1] is True)
-    assert link.snapshot()["native"] and link.snapshot()["fader"] == "C"
+def test_the_levels_of_the_channels_and_setting_one(link):
+    assert link.level("Music") == (40, False) and link.snapshot()["levels"]["Music"] == [40, False, "C"]     # 102/255
+    n = len(link.told)
+    link.set_level("Music", 100)
+    assert link.level("Music") == (100, False) and link.live.profile.volume("Music") == 255
+    assert link.set_muted("Music", True) and link.level("Music") == (100, True)
+    assert link.set_muted("Music", False) and link.level("Music") == (100, False)
+    link.do({"do": "mute", "fader": "C"})                     # by its own button, and back on from the screen
+    assert link.level("Music")[1] and link.set_muted("Music", False) and not link.level("Music")[1]
+    assert not link.set_muted("LineIn", True)                 # on no fader: no mute button
+    until(lambda: len(link.told) > n)
 
 
 def test_the_panel_is_json_and_complete(link):
