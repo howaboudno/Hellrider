@@ -196,12 +196,13 @@ def test_nothing_in_the_top_bar_overlaps_or_is_cut_off(app_url, cdp, width):
 def test_the_page_moves_down_when_the_top_bar_grows(app_url, cdp):
     out = cdp.run(app_url + "/", PAGE_READY + """.then(async () => {
       onState = () => {};
-      const bar = document.querySelector('#topbar'), top = () => document.querySelector('.apppage.on').getBoundingClientRect().top + scrollY, was = top();
-      bar.style.minHeight = bar.offsetHeight + 80 + 'px';
-      await until(() => top() > was + 70);
-      return { moved: Math.round(top() - was), below: top() >= bar.offsetHeight };
+      const bar = document.querySelector('#topbar'), gap = () => document.querySelector('.apppage.on').getBoundingClientRect().top + scrollY - bar.offsetHeight;
+      const before = await until(() => gap() >= 0 && gap() < 40), h = bar.offsetHeight;
+      bar.style.minHeight = h + 80 + 'px';
+      const covered = gap() < 0, after = await until(() => gap() >= 0 && gap() < 40);
+      return { before, covered, grew: bar.offsetHeight - h, after };
     })""")
-    assert out["moved"] == 80 and out["below"]
+    assert out == {"before": True, "covered": True, "grew": 80, "after": True}
 
 
 def test_switch_voice_and_bypass_via_ui(app_url, cdp):
