@@ -1,10 +1,15 @@
 """One Hellrider at a time. A start takes a while before its window shows (the
 first after installing took 16 s), and a second click in that time used to
-start a second Hellrider: both on the GoXLR, both with a music player."""
+start a second Hellrider: both on the GoXLR, both with a music player.
+
+Another version on the same port (a test version beside the normal one) is not
+"already running": the one that was clicked takes its place. tools/boot.pyw does
+that when the other is up; here it is one that was still starting then."""
 
 import json
 import logging
 import os
+import subprocess
 import tempfile
 import time
 import urllib.request
@@ -57,20 +62,37 @@ def _ask(port: int, path: str, post: bool = False) -> dict | None:
         return None
 
 
+def _stop_other(port: int) -> None:
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                        str(paths.ROOT / "tools" / "stop.ps1"), "-Port", str(port), "-Root", str(paths.HOME), "-PortOnly"],
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.warning("could not stop the other version: %s", e)
+
+
 def first(port: int, show: bool = False, wait: float = WAIT_S) -> bool:
     """Is this the Hellrider to go on? Waits while another one is still
-    quitting (then: yes) or still starting (then: no, and its window shows)."""
+    quitting (then: yes) or still starting (then: no, and its window shows).
+    `show`: somebody clicked, so another version makes way for this one."""
     try:
         lock = _Lock(port)
     except OSError as e:
         log.warning("cannot tell whether Hellrider already runs: %s", e)
         return True
-    end, said = time.monotonic() + wait, False
+    end, said, stopped = time.monotonic() + wait, False, False
+    mine = paths.build()
     while not lock.take():
         if not said:
             said = True
             log.info("another Hellrider is starting or quitting: waiting for it")
-        if _ask(port, "/api/app/version") is not None:
+        there = None if stopped else _ask(port, "/api/app/version")
+        if there is not None and show and any(there.get(k) != mine.get(k) for k in ("build", "channel")):
+            log.info("another version runs (%s, build %s): taking its place", there.get("channel"), there.get("build"))
+            _stop_other(port)
+            stopped = True
+            continue
+        if there is not None:
             if show:
                 _ask(port, "/api/app/show", post=True)
             log.info("Hellrider already runs: this second one stops here")

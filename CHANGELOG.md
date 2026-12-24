@@ -3,6 +3,14 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.14.1 — 2026-12-24 — The normal Hellrider replaces a running test version
+
+- Opening the normal Hellrider while a test version runs closes the test version, its window
+  included, and starts the normal one with a fresh engine. Before, a window could stay behind
+  with nothing running in it, and clicking its taskbar button only showed that dead window.
+- The same when the other one is still starting: the one you click last wins.
+- Hellrider pinned to the taskbar from its own window now starts Hellrider.
+
 ## v4.14.0 — 2026-12-24 — Routines as boxes, and your Hue lights
 
 - **Session**: every step of a routine is a box you fill in from lists of your own voices,

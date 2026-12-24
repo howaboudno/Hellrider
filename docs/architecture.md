@@ -94,7 +94,8 @@ ytmusicapi, pycaw, psutil, pytest.
 1. reads the port from `data\settings.json` (default 8787);
 2. runs `tools\stop.ps1`: kills python processes running `app.main` from
    *this* folder (and their children), and anything of ours listening on
-   the port; waits for the port to free and WASAPI to release the devices;
+   the port, with its windows if it is another version (a test version beside
+   the normal one); waits for the port to free and WASAPI to release the devices;
 3. starts the **base install's** `pythonw.exe` with
    `__PYVENV_LAUNCHER__` pointing at the venv (the venv's own
    `pythonw.exe` launcher in Python 3.13.0 starts the *console*

@@ -70,3 +70,37 @@ def test_takes_over_when_the_first_quits_or_dies(other):
 
 def test_one_that_hangs_does_not_block_forever(other):
     assert single.first(other[0], wait=0.6)
+
+
+def answer_as(port, about):
+    class Up(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps(about).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Up)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+@pytest.mark.parametrize("clicked", [True, False])
+def test_the_clicked_one_takes_the_place_of_another_version(other, monkeypatch, clicked):
+    port, p = other
+    srv, stopped = answer_as(port, {"build": 44, "channel": "test-x"}), []
+
+    def stop(at):
+        stopped.append(at)
+        p.kill()
+    monkeypatch.setattr(single, "_stop_other", stop)
+    monkeypatch.setattr(single.paths, "build", lambda: {"build": 48, "channel": "stable"})
+    try:
+        assert single.first(port, show=clicked, wait=20) is clicked     # at logon nobody chose: the one that runs stays
+        assert stopped == ([port] if clicked else [])
+    finally:
+        srv.shutdown()
+        srv.server_close()

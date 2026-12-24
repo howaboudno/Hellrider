@@ -75,6 +75,7 @@ static class Program
         }
         if (Options.ContainsKey("library")) return Hosted(new string[] { "data", "out", "script" });
         if (Options.ContainsKey("player")) return Hosted(new string[] { "data", "script" });
+        if (args.Length == 0) return StartHellrider();
         if (!Options.ContainsKey("state")) return 64;
 
         bool first;
@@ -93,6 +94,17 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new Shell());
+        return 0;
+    }
+
+    // Pinned to the taskbar from its window, Windows starts this program with
+    // nothing said: then the click means Hellrider itself.
+    static int StartHellrider()
+    {
+        string home = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        string exe = Path.Combine(home, "Hellrider.exe");
+        if (!File.Exists(exe)) return 64;
+        Process.Start(exe);
         return 0;
     }
 

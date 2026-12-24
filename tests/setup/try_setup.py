@@ -120,6 +120,55 @@ def release(folder, build, broken=False, damaged=False):
         {"name": M["runtime"]["name"], "browser_download_url": url + M["runtime"]["name"]}]})
 
 
+def windows(home):
+    return int(ps("@(Get-CimInstance Win32_Process -Filter \"Name='HellriderWindow.exe'\" | "
+                  f"Where-Object {{ $_.ExecutablePath -like '{home}\\*' }}).Count"))
+
+
+def show_window(home, program):
+    """This test runs Hellrider without its window; open one as Hellrider would."""
+    subprocess.Popen([str(home / "versions" / program / "bin" / "HellriderWindow.exe"), "--url", URL,
+                      "--state", str(home / "data" / "window.state"), "--data", str(home / "data" / "webview-try")])
+    wait("a window", 30, lambda: windows(home))
+
+
+def two_versions():
+    """A test version and the normal one, side by side on one port: the one
+    that is clicked closes the other, window and all."""
+    program = M["program"]["folder"]
+    other, theirs = HOME.parent / "Hellrider Other", {"build": M["build"] + 100, "channel": "other"}
+    shutil.copytree(HOME, other, ignore=shutil.ignore_patterns("webview*", "keys.json", "logs"))
+    info = other / "versions" / program / "build.json"
+    info.write_text(json.dumps({**json.loads(info.read_text(encoding="utf-8")), **theirs}), encoding="utf-8")
+
+    def runs(build):
+        return wait(f"build {build} runs", 90, lambda: call("/api/app/version")["build"] == build)
+
+    show_window(HOME, program)
+    subprocess.Popen([str(other / "Hellrider.exe")])
+    runs(theirs["build"])
+    assert windows(HOME) == 0, "the window of the one that was replaced is still there"
+    assert pythons() == 1, pythons()
+
+    show_window(other, program)
+    pinned = HOME / "versions" / program / "bin" / "HellriderWindow.exe"
+    subprocess.Popen([str(pinned)])                       # as from a pinned taskbar button
+    runs(M["build"])
+    assert windows(other) == 0 and pythons() == 1, (windows(other), pythons())
+
+    step("another version that is still starting")
+    log = other / "logs" / "hellrider.log"
+    subprocess.run(["powershell", "-NoProfile", "-File", str(ROOT / "tools" / "stop.ps1"), "-Port", str(PORT), "-Root", str(HOME)])
+    before = log.read_text(encoding="utf-8").count(" starting")
+    subprocess.Popen([str(other / "Hellrider.exe")])
+    wait("it is starting", 60, lambda: log.read_text(encoding="utf-8").count(" starting") > before)
+    subprocess.Popen([str(HOME / "Hellrider.exe")])
+    runs(M["build"])
+    time.sleep(8)
+    assert call("/api/app/version")["build"] == M["build"] and pythons() == 1, pythons()
+    shutil.rmtree(other, ignore_errors=True)
+
+
 def main():
     tmp = Path(tempfile.mkdtemp())
     step("an older Hellrider to copy from")
@@ -191,6 +240,9 @@ def main():
     call("/api/app/restart", post=True)
     time.sleep(3)
     wait("restarted", 60, lambda: call("/api/app/version"))
+
+    step("another version beside it")
+    two_versions()
 
     step("update")
     Releases.folder = tmp / "web"
