@@ -55,9 +55,12 @@ def wait(what, seconds, fn):
         except (OSError, ValueError):
             pass
         time.sleep(0.25)
-    for log in ("logs/update.log", "logs/hellrider.log"):
-        if (HOME / log).exists():
-            print(f"--- {log}\n" + (HOME / log).read_text(encoding="utf-8", errors="replace")[-4000:])
+    for home in (HOME, HOME.parent / "Hellrider Other"):
+        for log in ("logs/update.log", "logs/hellrider.log"):
+            if (home / log).exists():
+                print(f"--- {home / log}\n" + (home / log).read_text(encoding="utf-8", errors="replace")[-4000:])
+    print(ps("Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(python|hellrider|powershell)' } | "
+             "ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"))
     raise SystemExit(f"FAILED: {what} (waited {seconds} s)")
 
 
@@ -137,7 +140,8 @@ def two_versions():
     that is clicked closes the other, window and all."""
     program = M["program"]["folder"]
     other, theirs = HOME.parent / "Hellrider Other", {"build": M["build"] + 100, "channel": "other"}
-    shutil.copytree(HOME, other, ignore=shutil.ignore_patterns("webview*", "keys.json", "logs"))
+    shutil.copytree(HOME, other, ignore=lambda at, names:            # it has a key and a log of its own
+                    {"webview", "webview-try", "keys.json", "logs"} & set(names) if Path(at) in (HOME, HOME / "data") else ())
     info = other / "versions" / program / "build.json"
     info.write_text(json.dumps({**json.loads(info.read_text(encoding="utf-8")), **theirs}), encoding="utf-8")
 
