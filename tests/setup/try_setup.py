@@ -217,7 +217,7 @@ def main():
     assert call("/api/update/install", post=True)["ok"]
     print(wait("refused", 60, lambda: call("/api/update")["error"]))
     assert call("/api/app/version")["build"] == good and not list((HOME / "versions").glob(f"*b{bad}*"))
-    assert str(bad) not in (HOME / "current.txt").read_text()
+    assert f"-b{bad}" not in (HOME / "current.txt").read_text()
     bad += 1
 
     step("a broken update goes back")
