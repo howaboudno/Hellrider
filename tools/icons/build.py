@@ -47,6 +47,7 @@ CONTENT = {
     "siren": ("Alarm", "siren", "urgent"), "speaker": ("Loud", "megaphone", "speakerphone"), "theater": ("Theatre", "drama", "masks-theater"),
     "guitar": ("Guitar", "guitar", "guitar-pick"), "smile": ("Smile", "smile", "mood-smile"),
     "sad": ("Sad", "frown", "mood-sad"), "city": ("City", "building-2", "buildings"), "church": ("Temple, church", "church", "building-church"),
+    "lamp": ("Lamp, light", "lightbulb", "bulb"),
 }
 # The keys on the deck: name -> (Lucide, Tabler), and what it turns into when on, where that says more than colour.
 KEYS = {

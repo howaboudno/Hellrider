@@ -58,7 +58,7 @@ def test_every_address_the_interface_uses_has_an_answer():
     def fits(asked, there):                              # a part filled in later fits anything
         return len(asked) == len(there) and all("$" in a or t.startswith(":") or a == t for a, t in zip(asked, there))
     missing, n = [], 0
-    for f in ("app.js", "music.js", "goxlr.js"):
+    for f in ("app.js", "music.js", "goxlr.js", "session.js"):
         js = (ROOT / "static" / f).read_text(encoding="utf-8")
         js = re.sub(r'\$\{on \? [^}]*\}', "${on}", js)
         for path, method in re.findall(r'\b(?:api|fetch)\(["`](/[^"`]+)["`](?:, (?:\{ method: )?"(\w+)")?', js):
@@ -246,6 +246,40 @@ def test_the_queue_playlists_and_search(page, cdp):  # noqa: F811
     assert a[:5] == [b[0], b[3], b[1], b[2], b[4]] and len(a) == len(b) and out["plays"], out        # dragged, and not also clicked
     assert "Tonight" in out["mine"] and out["pinned"] == ["Tonight"] and out["narrowed"] == 1 and out["covers"], out
     assert out["heads"][0] == "Best match" and {"Albums", "Artists"} <= set(out["heads"]), out
+
+
+@browser
+def test_a_routine_as_boxes(page, cdp):  # noqa: F811
+    lines = ["bot join", "bot off", 'music search "a b"', "music volume 40", "music next", 'music playlist "Rainy Sunday"', 'voice "Goblin"', "voice dry", 'sound "Bell"', 'scene "Storm"', "preview off",
+             "morph on", 'goxlr profile "Evening"', "open https://example.com/a?b=1#c", 'open "Obsidian"', "close urls", 'close "obsidian"', "wait 2.5", 'say "Hi there"', 'hue scene "Study" "Relax"', "hue back",
+             'hue room "Living room" on', 'hue lamp "Desk" off', "hue all brightness 40", 'hue lamp "Ceiling" color ff8800']
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), $1 = s => document.querySelector(s), rows = () => [...document.querySelectorAll('#rt-steps-start .rt-step')], ta = $1('#rt-start'), r = {}, lines = %s;
+      setAppTab('session'); await wait(200);
+      r.kinds = lines.map(l => (readStep(l) || {}).kind); r.back = lines.filter(l => STEPS[readStep(l).kind].write(readStep(l).v) !== l); r.wrong = lines.filter(l => { const x = readStep(l), s = STEPS[x.kind]; return s.wrong && s.wrong(x.v); });
+      r.fresh = Object.entries(STEPS).filter(([k, s]) => { const v = s.fresh(), t = s.write(v), x = readStep(t); return x && x.kind !== k; }).map(x => x[0]);
+      const odd = "\\n  voice  Goblin   # mine\\n\\n#bot join\\n# hello there\\nfoo 'bar\\nwait 5\\n"; r.odd = readRoutine(odd).map(x => [x.kind, !!x.off]); r.kept = writeRoutine(readRoutine(odd)) === odd.replace('  voice', 'voice');
+      r.unknown = ['voice "Nobody"', 'sound "x"', 'open "C:/x.exe"', 'hue scene "Study" "x"', 'hue room "x" on', 'hue lamp "Desk" color ff0000', 'say ""', 'open http://'].map(l => STEPS[readStep(l).kind].wrong(readStep(l).v)).filter(x => !x).length;
+      r.none = ['hue lamp Desk brightness 0', 'hue all blink', 'music volume 200', 'bot dance', 'run "calc"', 'wait x'].filter(l => readStep(l)).length;
+      ta.value = 'bot join\\nwait 1\\nhue lamp "Desk" brightness 25\\npreview on\\n'; drawSteps('start'); const names = () => rows().map(x => x.querySelector('.rt-name').textContent);
+      const mid = x => { const b = x.getBoundingClientRect(); return b.top + b.height / 2; }, at = rows(), ev = (t, on, y) => on.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, clientX: 100, clientY: y }));
+      ev('pointerdown', at[2].querySelector('.rt-name'), mid(at[2])); ev('pointermove', window, mid(at[1])); ev('pointermove', window, mid(at[0]) - 5); ev('pointerup', window, mid(at[0]) - 5); r.dragged = names(); await wait(20);
+      const grip = rows()[0].querySelector('.rt-grip'); grip.focus(); grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); r.keyed = names(); r.focus = rows().indexOf(document.activeElement.closest('.rt-step'));
+      const s = rows()[1].querySelector('input[type=range]'); s.value = 70; s.onchange(); rows()[0].querySelector('.switch input').click(); rows()[3].querySelector('[aria-label^=Remove]').click(); r.text = ta.value;
+      for (let i = 0; i < 9; i++) $1('#rt-undo-start').click(); r.undone = ta.value;
+      const room = () => rows()[0].querySelectorAll('select'); ta.value = 'hue scene "Living room" "Camp fire"\\n'; drawSteps('start'); room()[0].value = 'Study'; room()[0].onchange(); r.room = ta.value;
+      prefs.set('hr.settingsTab', 'system'); openSheet('settings'); await wait(500); const b = t => [...document.querySelectorAll('#hue-section button')].find(x => x.textContent === t);
+      b('Disconnect').click(); await wait(200); $1('#hue-section input').value = '192.0.2.5'; $1('#hue-section form').requestSubmit(); await wait(300); r.press = $1('#hue-section .phone-say').textContent; b('Cancel').click(); await wait(200); r.form = !!$1('#hue-section form'); closeSheets();
+      r.missing = HR_PREVIEW.unknown; return r;
+    })()""" % json.dumps(lines))
+    assert None not in out["kinds"] and set(out["kinds"]) == set(STEPS_ALL) and out["back"] == [] and out["wrong"] == [] and out["fresh"] == [], out
+    assert out["odd"] == [["voice", False], ["bot", True], ["note", False], ["text", False], ["wait", False]] and out["kept"] and out["unknown"] == 0 and out["none"] == 0, out
+    assert out["dragged"] == ["Lights", "Music bot", "Wait", "PREVIEW"] and out["keyed"] == ["Music bot", "Lights", "Wait", "PREVIEW"] and out["focus"] == 1, out
+    assert out["text"] == '# bot join\nhue lamp "Desk" brightness 70\nwait 1\n' and out["undone"].startswith("bot join\nwait 1"), out
+    assert out["room"].startswith('hue scene "Study" "') and "button" in out["press"] and out["form"] and out["missing"] == [], out
+
+
+STEPS_ALL = re.findall(r"^  (\w+): \{ name:", (ROOT / "static" / "session.js").read_text(encoding="utf-8"), re.M)
 
 
 @browser

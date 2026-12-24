@@ -697,13 +697,15 @@ async function moveSong(from, to) {
   const r = await api("/api/music/queue", "POST", { op: "move", from, to, videoId: it.videoId });
   if (!r || !r.ok) { const d = await api("/api/music"); if (d && d.ytm) onMusic({ ...d.ytm, bot: d.bot }); }
 }
-/* a mouse drags the whole row, a finger its handle (the rest scrolls) */
-function initQueueDrag(q) {
+/* Sorting a list: a mouse drags the whole row, a finger its handle (the rest scrolls). `o`: selectors of a row
+   and its handle, move(from, to), redraw() when it was not moved after all, busy(on) while it is dragged. */
+function initSort(q, o) {
+  let dragging = false; const busy = on => { dragging = on; if (o.busy) o.busy(on); };
   q.addEventListener("pointerdown", e => {
-    const row = e.target.closest(".pl-row"); if (!row || e.button || e.target.closest("button")) return;
-    if (e.pointerType !== "mouse" && !e.target.closest(".mu-grip")) return;
-    const rows = [...q.querySelectorAll(".pl-row")], from = rows.indexOf(row), z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    const scroller = q.scrollHeight > q.clientHeight + 2 ? q : document.scrollingElement, start = e.clientY, scroll0 = scroller.scrollTop, step = (rows[1] || row).offsetTop - rows[0].offsetTop || row.offsetHeight;
+    const row = e.target.closest(o.row), grip = e.target.closest(o.grip); if (!row || e.button || !grip && e.target.closest("button, input, select, label")) return;
+    if (e.pointerType !== "mouse" && !grip) return;
+    const rows = [...q.querySelectorAll(o.row)], from = rows.indexOf(row), z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+    const scroller = q.scrollHeight > q.clientHeight + 2 ? q : document.scrollingElement, start = e.clientY, scroll0 = scroller.scrollTop, step = row.offsetHeight + (rows[1] ? rows[1].offsetTop - rows[0].offsetTop - rows[0].offsetHeight : 0);
     const mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
     let to = from, y = start, frame = 0;
     const paint = () => {
@@ -719,16 +721,16 @@ function initQueueDrag(q) {
     const move = ev => {
       if (ev.pointerId !== e.pointerId) return;
       y = ev.clientY;
-      if (!mpage.dragging) { if (Math.abs(y - start) < 6) return; mpage.dragging = true; q.classList.add("sorting"); row.classList.add("lifted"); frame = requestAnimationFrame(edge); }
+      if (!dragging) { if (Math.abs(y - start) < 6) return; busy(true); q.classList.add("sorting"); row.classList.add("lifted"); frame = requestAnimationFrame(edge); }
       ev.preventDefault(); paint();
     };
     const end = ev => {
       if (ev.pointerId !== e.pointerId) return;
       removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); cancelAnimationFrame(frame);
-      if (!mpage.dragging) return;
-      mpage.dragging = false; q.classList.remove("sorting"); row.classList.remove("lifted"); rows.forEach(r => { r.style.transform = ""; });
+      if (!dragging) return;
+      busy(false); q.classList.remove("sorting"); row.classList.remove("lifted"); rows.forEach(r => { r.style.transform = ""; });
       addEventListener("click", stopClick, true); setTimeout(() => removeEventListener("click", stopClick, true));       // letting go is not a click on the song
-      if (ev.type === "pointerup") moveSong(from, to); else renderMusicPage(false, false);
+      if (ev.type === "pointerup") o.move(from, to); else o.redraw();
     };
     addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
   });
@@ -750,7 +752,7 @@ function initMusic() {
   $("#mu-search").onsubmit = e => { e.preventDefault(); doSearch(); };
   $("#mu-q").addEventListener("search", () => { if (!$("#mu-q").value) doSearch(); });
   $("#mu-q").addEventListener("input", () => { clearTimeout(mpage.wait); const n = $("#mu-q").value.trim().length; if (!n || n > 1) mpage.wait = setTimeout(doSearch, 250, true); });
-  initQueueDrag($("#mu-queue")); $("#mu-save").onclick = () => openSaveQueue($("#mu-save"));
+  initSort($("#mu-queue"), { row: ".pl-row", grip: ".mu-grip", move: moveSong, redraw: () => renderMusicPage(false, false), busy: on => { mpage.dragging = on; } }); $("#mu-save").onclick = () => openSaveQueue($("#mu-save"));
   $("#mu-back").onclick = goBack;
   $$("#mu-kinds .radio-pill").forEach(b => b.onclick = () => setKind(b.dataset.kind));
 }

@@ -3,6 +3,19 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.14.0 — 2026-12-24 — Routines as boxes, and your Hue lights
+
+- **Session**: every step of a routine is a box you fill in from lists of your own voices,
+  sounds, scenes, playlists and programs. Drag it to another place, switch it off for now, or
+  test it alone. A box turns red when what it needs is not there any more. **Undo** takes back
+  the last changes, and **Edit as text** shows the routine as the lines it always was.
+- **Philips Hue**: a routine can start a scene in a room, and switch, dim or colour a room, one
+  lamp or every lamp. **Lights back** puts them as they were before a routine changed them.
+  Pair the bridge once under Settings > System > Philips Hue. Needs the square Hue Bridge.
+- Hellrider talks to the bridge itself on your home network, never over the internet, and only
+  to the bridge you paired. Its key is encrypted and is in no backup.
+- A `#` inside quotes is part of the name: `sound "Hit #2"` works.
+
 ## v4.13.0 — 2026-12-23 — Safer, better sound, and the phone is back
 
 Everything new since 4.2.1; the versions in between were test versions.

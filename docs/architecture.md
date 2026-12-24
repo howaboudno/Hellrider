@@ -68,6 +68,7 @@ app/
   appdevices.py    one app's own output / input (undocumented AudioPolicyConfig)
   dial.py          a knob's value while it is turned: every detent added to the last value asked for, writes coalesced; logs/dial.log
   programs.py      the programs a routine may open, each approved in Windows' own file window
+  hue.py           the Philips Hue Bridge: pairing, its certificate, the lights of a routine
   routines.py      Start/End session routines: parser, runner, actions
   launcher.py      startup manager: GoXLR Utility service
   winutil.py       process/window helpers (psutil, user32), default browser
@@ -535,12 +536,13 @@ others work.
 ## 9. Session routines
 
 `routines.py` — `parse(text)`: per line, strip, skip blanks and `#`
-comments (a `#` after `open` belongs to the line), `shlex` in
-non-POSIX mode, quotes stripped. `RoutineStore` keeps `start`/`end` in
+comments, words by the regular expression `WORD`, quotes stripped.
+`static/session.js` reads a line the same way and shows it as a box; the text
+stays what is stored, and a line nobody edits keeps every character. `RoutineStore` keeps `start`/`end` in
 `data\routines.json` (defaults on first run; the v2.0 default End that
 said `bot leave` is upgraded once to `bot off`). `Runner.run(name,
 text)` refuses while one is running, otherwise executes on a thread:
-each step becomes `{line, status: running|ok|failed, detail}` in
+each step becomes `{n, line, status: running|ok|failed, detail}` in
 `state`, bumping the engine's state version so every UI shows progress;
 exceptions become `failed` with the message and the run continues; the
 end is logged as a session event.
@@ -549,6 +551,12 @@ end is logged as a session event.
 only through Windows' file window, opened by Hellrider itself (`POST /api/programs` takes
 no body), so holding the key is not enough to approve one. `.exe` and `.lnk` on this PC's
 own drives, started without parameters. `data\programs.json` is in no backup.
+
+`hue.py` is the only part that connects to something on the home network. An address
+must be a private IPv4 one; before anything is sent, the certificate must be signed by
+Philips (or, for a bridge that signed its own, be the very one seen when pairing) and
+carry the paired bridge's number. The key is in `data\hue.json`, sealed by `dpapi.py`,
+in no backup and in no answer of the API.
 
 Actions are dispatched in `_do()` (see `user-guide.md` §8 for the
 language). Bot power goes through `_bot_power()` →
@@ -610,6 +618,7 @@ are used, and the UI warns once (D57).
 | `data\scenes.json` | scenes |
 | `data\routines.json` | Start / End routine text |
 | `data\programs.json` | the programs a routine may open (not in backups) |
+| `data\hue.json` | the Hue Bridge's address, number and encrypted key, and how the lamps were (not in backups) |
 | `data\mixer.json` | volume rules, the groups and the order of the rows |
 | `data\music_recent.json` | recently played |
 | `data\keys.json` | the three keys of `guard.py` (not in backups) |
@@ -651,6 +660,7 @@ touch `data\` or `logs\`, and provides `spawn_app()` — a real
 | `test_lite.py` | the Lite edition answers instead of crashing where a part is missing, still plays voices and sounds, and the full edition beside it is unchanged |
 | `test_deck_plugin.py` | the UlanziDeck plugin package holds together: manifest rules, every file it names, every action the main service handles |
 | `test_deck_live.py` | stands in for UlanziDeck — serves the plugin, opens it in a headless browser, speaks the deck's websocket protocol, and checks a press and a release against a real Hellrider |
+| `test_hue.py` | a pretend Hue Bridge over real HTTPS: forged, foreign and self-made certificates, pairing, every step, the lights going back |
 | `test_routines.py` | parsing, execution against the real engine; approved programs: everything that is not one refused, a backup brings none, and on Windows the real file window |
 | `test_settings.py` | defaults stay in step with each module's `DEFAULTS`, merge/recovery, mixer queue |
 | `test_guard.py` | nobody gets in without a key: every route by itself, wrong keys, tickets, foreign addresses and origins, sizes, headers, backup and restore, and `attack.html` in a real browser that holds the cookie |

@@ -68,6 +68,7 @@ def create_app(engine, extras: dict) -> Guard:
     routines = extras.get("routines")
     runner = extras.get("runner")
     programs = extras.get("programs")
+    hue = extras.get("hue")
     launcher = extras.get("launcher")
     account = extras.get("account")
     updater = extras.get("updater")
@@ -795,6 +796,52 @@ def create_app(engine, extras: dict) -> Guard:
         if not programs or not programs.remove(pid):
             return JSONResponse({"ok": False, "error": "that program is not in the list any more"}, 404)
         return {"ok": True, "programs": programs.snapshot()}
+
+    # ------------------------------------------------------------ Philips Hue (hue.py)
+
+    def _hue(do) -> JSONResponse | dict:
+        if not hue:
+            return JSONResponse({"ok": False, "error": "session routines are off"}, 503)
+        try:
+            do()
+        except ValueError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, 409)
+        return {"ok": True, **hue.snapshot()}
+
+    @app.get("/api/hue")
+    def get_hue():
+        """{"paired", "address", "pairing": {"state": press|done|over, "left", "why"} | null, ...}"""
+        return hue.snapshot() if hue else {"paired": False, "pairing": None}
+
+    @app.get("/api/hue/things")
+    def get_hue_things():
+        """The rooms with their scenes, and the lamps, asked of the bridge now."""
+        if not hue or not hue.key:
+            return {"ok": False, "paired": False, "rooms": [], "lamps": []}
+        try:
+            return {"ok": True, "paired": True, **hue.things()}
+        except RuntimeError as e:
+            return {"ok": False, "paired": True, "why": str(e), "rooms": [], "lamps": []}
+
+    @app.post("/api/hue/pair")
+    async def post_hue_pair(req: Request):
+        """{"address"}: looks for the bridge there and waits for its button."""
+        body = await req.json()
+        return await asyncio.to_thread(_hue, lambda: hue.pair(body.get("address")))
+
+    @app.post("/api/hue/cancel")
+    def post_hue_cancel():
+        return _hue(lambda: hue.cancel())
+
+    @app.put("/api/hue")
+    async def put_hue(req: Request):
+        """{"address"}: the paired bridge has another address now."""
+        body = await req.json()
+        return await asyncio.to_thread(_hue, lambda: hue.move(body.get("address")))
+
+    @app.delete("/api/hue")
+    def delete_hue():
+        return _hue(lambda: hue.forget())
 
     # ------------------------------------------------------------ startup manager / GoXLR tab
 
@@ -1728,7 +1775,7 @@ def create_app(engine, extras: dict) -> Guard:
     @app.head("/")
     def index(request: Request):
         html = (paths.STATIC / "index.html").read_text(encoding="utf-8")
-        for name in ("style.css", "app.js", "music.js", "boot.js", "phone.js", "icons.js", "goxlr.js", "themes.css"):
+        for name in ("style.css", "app.js", "music.js", "boot.js", "phone.js", "session.js", "icons.js", "goxlr.js", "themes.css"):
             v = int((paths.STATIC / name).stat().st_mtime)
             html = html.replace(f"/static/{name}\"", f"/static/{name}?v={v}\"")
         if request.scope.get("hellrider.who") == "phone":

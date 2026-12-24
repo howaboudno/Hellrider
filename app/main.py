@@ -338,7 +338,7 @@ def main():
         return f"{local_url}/enter?t={keys.ticket()}"
 
     equalizer = None
-    ytm = bot = search = routines = programs = runner = launcher = account = None
+    ytm = bot = search = routines = programs = hue = runner = launcher = account = None
 
     if not lite:
         from .player import HostedMusic, PageAccount, Player
@@ -380,6 +380,7 @@ def main():
 
         # v2.0: search + recents, session routines, startup manager
         from .ytsearch import Search
+        from .hue import Hue
         from .programs import Programs
         from .routines import RoutineStore, Runner
         from .launcher import Launcher
@@ -393,8 +394,8 @@ def main():
         ytm.library = Library(paths.DATA, on_change=ytm._touch, player=player)
         if not os.environ.get("HELLRIDER_NO_AUDIO"):
             ytm.library.start()
-        routines, programs = RoutineStore(), Programs()
-        runner = Runner(engine, ytm=ytm, bot=bot, goxlr=goxlr, search=search, programs=programs)
+        routines, programs, hue = RoutineStore(), Programs(), Hue()
+        runner = Runner(engine, ytm=ytm, bot=bot, goxlr=goxlr, search=search, programs=programs, hue=hue)
         launcher = Launcher(settings.get("launcher"), native_goxlr=native)
         engine.state_extras["routine"] = runner.snapshot
         engine.state_extras["launcher"] = launcher.snapshot
@@ -439,7 +440,7 @@ def main():
         "ytm": ytm,
         "bot": bot,
         "goxlr": goxlr,
-        "search": search, "mixer": mixer, "listening": listening, "equalizer": equalizer, "routines": routines, "runner": runner, "programs": programs,
+        "search": search, "mixer": mixer, "listening": listening, "equalizer": equalizer, "routines": routines, "runner": runner, "programs": programs, "hue": hue,
         "launcher": launcher, "account": account,
     }
     app = create_app(engine, extras)

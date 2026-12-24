@@ -76,6 +76,12 @@
 
   const CONTENT = { presets: copy(R.presets.presets), groups: copy(R.presets.groups), sounds: copy(R.sounds.sounds), scenes: copy(R.scenes.scenes) };
   const routines = copy(R.routines);
+  const HUE = { rooms: [{ name: "Living room", scenes: ["Bright", "Camp fire", "Relax"] }, { name: "Study", scenes: ["Concentrate", "Relax"] }, { name: "Table", scenes: ["Dungeon"] }],
+    lamps: [{ name: "Ceiling", color: true }, { name: "Corner lamp", color: true }, { name: "Desk", color: false }] };
+  let hue = { paired: true, address: "192.0.2.20", pairing: null }, hueUntil = 0;
+  const hueNow = () => { if (hue.pairing && hue.pairing.state === "press") { hue.pairing.left = Math.max(0, Math.round((hueUntil - Date.now()) / 1000)); if (hue.pairing.left < 56) hue = { ...hue, paired: true, pairing: { state: "done", why: "", left: 0 } }; } return hue; };
+  routines.start = 'bot join\nhue scene "Living room" "Camp fire"\nhue lamp "Desk" brightness 25\nmusic playlist "Rainy Sunday"\nvoice "Goblin"\n# preview on\n# Tell everybody to roll initiative\nopen "Obsidian"\nwait 2\nsound "Old door"\n';
+  routines.end = 'hue back\nmusic pause\nvoice "dry"\nbot off\nclose urls\n';
   let programs = [{ id: "g1", name: "Obsidian", path: "C:\\Program Files\\Obsidian\\Obsidian.exe", there: true }, { id: "g2", name: "Sample map tool", path: "C:\\Sample\\Map tool.lnk", there: false }];
   const events = [];
 
@@ -457,12 +463,18 @@
 
     ["GET /api/routines", () => routines],
     ["GET /api/programs", () => ({ programs })],
+    ["GET /api/hue", hueNow],
+    ["GET /api/hue/things", () => hue.paired ? { ok: true, paired: true, ...HUE } : { ok: false, paired: false, rooms: [], lamps: [] }],
+    ["POST /api/hue/pair", b => { if (!/^[\d.]{7,15}$/.test(b.address || "")) return sorry("That is not an IP address, like 192.168.1.20. The Hue app shows it at the bridge's settings"); hueUntil = Date.now() + 60000; hue = { paired: false, address: b.address, pairing: { state: "press", why: "", left: 60 } }; return ok(hue); }],
+    ["POST /api/hue/cancel", () => { hue = { ...hue, pairing: null }; return ok(hue); }],
+    ["PUT /api/hue", b => { hue = { ...hue, address: b.address }; return ok(hue); }],
+    ["DELETE /api/hue", () => { hue = { paired: false, address: "", pairing: null }; return ok(hue); }],
     ["POST /api/programs", () => { const n = programs.length + 1; programs = [...programs, { id: "g" + Date.now(), name: `Sample program ${n}`, path: `C:\\Sample\\Program ${n}.exe`, there: true }]; return ok({ added: `Sample program ${n}`, programs }); }],
     ["DELETE /api/programs/:id", id => { programs = programs.filter(p => p.id !== id); return ok({ programs }); }],
     ["PUT /api/routines", b => { Object.assign(routines, b); return ok(); }],
     ["POST /api/routines/run", b => {
-      const lines = String(b.text ?? routines[b.name]).split("\n").map(x => x.trim()).filter(x => x && !x.startsWith("#")), r = S.routine = { running: true, name: b.name, steps: [] };
-      const next = () => { const last = r.steps[r.steps.length - 1]; if (last) { last.status = "ok"; last.detail = "preview"; } if (lines.length) { r.steps.push({ line: lines.shift(), status: "running", detail: "" }); setTimeout(next, 350); } else r.running = false; pushState(); };
+      const lines = String(b.text ?? routines[b.name]).split("\n").map((x, n) => ({ n, line: stepWords(x).words.join(" ") })).filter(x => x.line), r = S.routine = { running: true, name: b.name, steps: [] };
+      const next = () => { const last = r.steps[r.steps.length - 1]; if (last) { last.status = last.line.startsWith("sound Old door") ? "failed" : "ok"; last.detail = last.status === "ok" ? "" : "no sound called 'Old door'"; } if (lines.length) { r.steps.push({ ...lines.shift(), status: "running", detail: "" }); setTimeout(next, 350); } else r.running = false; pushState(); };
       next(); return ok();
     }],
 

@@ -34,6 +34,22 @@ wait 2
                      ["wait", "2"]]
 
 
+def test_words_are_read_the_way_the_boxes_write_them():
+    from app.routines import numbered, words
+    assert words("sound \"Hit #2\"  # the second") == ["sound", "Hit #2"] and words("voice Dragon's roar") == ["voice", "Dragon's", "roar"]
+    assert words("say 'he said \"no\"'") == ["say", 'he said "no"'] and words('say "open quote') == ["say", '"open', "quote"]
+    assert words("#only") == words("  ") == [] and words('voice ""') == ["voice", ""]
+    assert numbered("a\n\n# b\nc d") == [(0, ["a"]), (3, ["c", "d"])]
+
+
+def run_all(r, text) -> list[dict]:
+    assert r.run("start", text)
+    end = time.time() + 20
+    while r.state["running"] and time.time() < end:
+        time.sleep(0.02)
+    return r.state["steps"]
+
+
 def test_runner_executes_engine_actions_and_reports_failures():
     s = copy.deepcopy(storage.DEFAULT_SETTINGS)
     s["block_size"] = 256

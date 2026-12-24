@@ -366,7 +366,6 @@ body.offline #main, body.offline .tb-row2 { opacity: .55; filter: saturate(.6); 
 .icon-btn.mxmute.on { color: var(--err); }
 .rt-body { gap: 10px; }
 .rt-text { width: 100%; min-height: 220px; resize: vertical; font: 13px/1.6 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--text); background: var(--well);  border-radius: var(--r-soft); padding: 10px 12px; }
-.rt-pick { max-width: 260px; }
 .rt-log { display: flex; flex-direction: column; gap: 3px; font: 12.5px/1.5 "Cascadia Mono", Consolas, ui-monospace, monospace; padding: 8px 10px; border-radius: var(--r-soft); background: var(--well);  }
 .rt-log .ok { color: var(--ok); } .rt-log .failed { color: var(--err); } .rt-log .running { color: var(--warn); }
 .rt-help { grid-column: 1 / -1; }
@@ -1265,3 +1264,30 @@ body.no-voice .tb-row2 { display: none; }
 .phone-row.blocked .phone-who b { text-decoration: line-through; opacity: .7; }
 .phone-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; } .phone-form input { flex: 1 1 140px; min-width: 0; }
 .phone-form .phone-code { font-size: 22px; font-weight: 700; letter-spacing: .08em; text-align: center; }
+
+/* ============================================================ Session: a routine as boxes, or as text */
+#page-session:not(.as-text) :is(.rt-text, .rt-lines), #page-session.as-text :is(.rt-steps, .rt-add) { display: none; }
+.rt-steps { display: flex; flex-direction: column; gap: 8px; }
+.rt-step { position: relative; display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 8px 8px 8px 4px; border-radius: 26px; background: var(--row); color: var(--on-ctl); box-shadow: var(--row-sh);
+  --text: var(--on-ctl); --text2: var(--on-ctl2); --dim: var(--on-ctl3); }
+.rt-grip { flex: none; display: grid; place-items: center; width: 28px; align-self: stretch; color: var(--dim); cursor: grab; touch-action: none; border-radius: 14px; }
+.rt-ico { position: relative; flex: none; display: grid; place-items: center; width: 26px; } .rt-ico svg { width: 24px; height: 24px; }
+.rt-mark { position: absolute; right: -9px; bottom: -10px; min-width: 19px; height: 19px; border-radius: 10px; display: grid; place-items: center; font: 800 12px/1 var(--chunky); background: var(--ok); color: #06120c; } .rt-mark:empty { display: none; }
+.rt-step.failed .rt-mark { background: var(--mute-fill); color: var(--on-mute); } .rt-step.running .rt-mark { background: var(--live); color: var(--on-live); }
+.rt-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.rt-name { flex: none; min-width: 104px; font: 700 15px var(--chunky); }
+.rt-fields { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.rt-fields :is(select, input) { min-height: 40px; padding: 6px 12px; border-radius: 18px; }
+.rt-fields :is(select, input[type="text"]) { flex: 1 1 130px; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.rt-fields input[type="range"] { flex: 1 1 120px; min-width: 90px; min-height: 30px; padding: 0; }
+.rt-fields input[type="number"] { width: 84px; } .rt-fields .gx-colour { width: 64px; padding: 6px; }
+.rt-unit { min-width: 46px; font-variant-numeric: tabular-nums; } .rt-about { color: var(--text2); font-size: 14px; }
+.rt-said { flex: 1 0 100%; font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .rt-said:empty { display: none; }
+.rt-tools { flex: none; display: flex; align-items: center; gap: 2px; } .rt-tools .icon-btn { width: 38px; height: 38px; color: var(--text2); } .rt-tools .icon-btn:hover { color: var(--text); background: var(--hover); }
+.rt-tools .switch { margin-right: 4px; }
+.rt-step.off :is(.rt-ico, .rt-main) { opacity: .5; } .rt-step.note { min-height: 50px; box-shadow: none; background: var(--well); --text2: var(--p-text2); --dim: var(--p-text2); color: var(--p-text); }
+.rt-step.failed, .rt-step.wrong:not(.ok, .running) { outline: 3px solid var(--mute-fill); outline-offset: -3px; }
+.rt-step.running { outline: 3px solid var(--live); outline-offset: -3px; }
+.sorting .rt-step { transition: transform var(--fast); } .sorting .rt-step.lifted { transition: none; z-index: 5; cursor: grabbing; box-shadow: 0 10px 28px rgb(0 0 0 / .45); }
+.rt-new { align-self: center; font-size: 14px; font-weight: 600; color: var(--warn); }
+@media (max-width: 560px) { .rt-step { flex-wrap: wrap; } .rt-tools { margin-left: auto; } .rt-main { flex-basis: calc(100% - 84px); } }

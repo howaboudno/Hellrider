@@ -204,16 +204,18 @@
   <div class="panel">
     <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Start D&amp;D session</h2><button id="rt-run-start" class="mini-pill primary">Run</button></div>
     <div class="page-body rt-body">
-      <textarea id="rt-start" class="rt-text" spellcheck="false" rows="12"></textarea>
-      <div class="ed-actions"><select id="rt-pick-start" class="rt-pick"></select><button id="rt-save-start" class="mini-pill">Save</button><button id="rt-test-start" class="mini-pill">Test run (unsaved)</button></div>
+      <div id="rt-steps-start" class="rt-steps"></div>
+      <textarea id="rt-start" class="rt-text" spellcheck="false" rows="12" aria-label="Start D&amp;D session as text"></textarea>
+      <div class="ed-actions"><button id="rt-add-start" class="mini-pill primary rt-add">Add step</button><button id="rt-save-start" class="mini-pill">Save</button><button id="rt-test-start" class="mini-pill" title="Runs it as it is here, without saving">Test all</button><button id="rt-undo-start" class="mini-pill" disabled>Undo</button><button id="rt-mode-start" class="mini-pill">Edit as text</button><span id="rt-new-start" class="rt-new hidden" role="status">Not saved yet</span></div>
       <div id="rt-log-start" class="rt-log hidden"></div>
     </div>
   </div>
   <div class="panel">
     <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>End D&amp;D session</h2><button id="rt-run-end" class="mini-pill primary">Run</button></div>
     <div class="page-body rt-body">
-      <textarea id="rt-end" class="rt-text" spellcheck="false" rows="12"></textarea>
-      <div class="ed-actions"><select id="rt-pick-end" class="rt-pick"></select><button id="rt-save-end" class="mini-pill">Save</button><button id="rt-test-end" class="mini-pill">Test run (unsaved)</button></div>
+      <div id="rt-steps-end" class="rt-steps"></div>
+      <textarea id="rt-end" class="rt-text" spellcheck="false" rows="12" aria-label="End D&amp;D session as text"></textarea>
+      <div class="ed-actions"><button id="rt-add-end" class="mini-pill primary rt-add">Add step</button><button id="rt-save-end" class="mini-pill">Save</button><button id="rt-test-end" class="mini-pill" title="Runs it as it is here, without saving">Test all</button><button id="rt-undo-end" class="mini-pill" disabled>Undo</button><button id="rt-mode-end" class="mini-pill">Edit as text</button><span id="rt-new-end" class="rt-new hidden" role="status">Not saved yet</span></div>
       <div id="rt-log-end" class="rt-log hidden"></div>
     </div>
   </div>
@@ -221,7 +223,7 @@
     <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Programs</h2><span class="panel-hint">a routine can open only these</span><button id="rt-approve" class="mini-pill primary">Approve a program…</button></div>
     <div class="page-body"><div id="rt-programs"></div></div>
   </div>
-  <div class="panel rt-help">
+  <div class="panel rt-help rt-lines">
     <div class="panel-head"><span class="panel-rail" aria-hidden="true"></span><h2>Actions</h2><span class="panel-hint">one per line · # starts a comment · quotes around names with spaces</span></div>
     <div class="page-body"><div id="rt-actions" class="rt-actions"></div></div>
   </div>
@@ -254,6 +256,7 @@
 <script src="/static/icons.js"></script>
 <script src="/static/goxlr.js"></script>
 <script src="/static/music.js"></script>
+<script src="/static/session.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -334,25 +334,36 @@ def test_scene_create_trigger_delete(app_url, cdp):
     assert out["found"] and out["hears"] == "Devil" and out["gone"]
 
 
-def test_session_tab_picker_and_security(app_url, cdp):
+def test_session_boxes_and_security(app_url, cdp):
+    """The boxes write the text that the server keeps and runs, and show what came of each step."""
     out = cdp.run(app_url + "/", PAGE_READY + """.then(async () => {
-      setAppTab('session');
-      await until(() => document.querySelector('#rt-pick-start').options.length > 5);
-      const pick = document.querySelector('#rt-pick-start'), ta = document.querySelector('#rt-start');
-      const before = ta.value;
-      pick.value = 'say "Roll initiative"'; pick.dispatchEvent(new Event('change'));
-      const added = ta.value.slice(before.length);
-      const endText = document.querySelector('#rt-end').value;
-      document.querySelector('#gear').click();
-      await new Promise(r => setTimeout(r, 900));
+      const $1 = s => document.querySelector(s), rows = () => [...document.querySelectorAll('#rt-steps-start .rt-step')], r = {};
+      setAppTab('session'); await until(() => rows().length > 3 && rt.hue);
+      const ta = $1('#rt-start'); r.before = ta.value; r.same = writeRoutine(readRoutine(ta.value)) === ta.value; r.end = $1('#rt-end').value; r.hidden = !ta.getClientRects().length;
+      $1('#rt-add-start').click(); [...document.querySelectorAll('.pop-item')].find(b => b.textContent === 'Show a message').click();
+      const f = document.activeElement; f.value = 'Roll "initiative"'; f.dispatchEvent(new Event('change'));
+      $1('#rt-add-start').click(); [...document.querySelectorAll('.pop-item')].find(b => b.textContent === 'Voice').click();
+      const v = document.activeElement; v.value = state.presets[0].name; v.dispatchEvent(new Event('change'));
+      r.added = ta.value.slice(r.before.length); r.unsaved = !$1('#rt-new-start').classList.contains('hidden');
+      $1('#rt-save-start').click(); await until(() => $1('#rt-new-start').classList.contains('hidden')); r.kept = (await api('/api/routines')).start === ta.value;
+      const last = () => rows().at(-1); last().querySelector('.rt-tools [aria-label^="Test only"]').click(); await until(() => last().classList.contains('ok'));
+      r.one = [last().className, state.engine.routine.steps.length, $1('#hears-text').textContent === state.presets[0].name];
+      await api('/api/bypass', 'POST'); r.first = state.presets[0].name;
+      ta.onfocus(); ta.value = 'say "hi"\\nfrobnicate\\nhue all off\\n# hue back\\n'; ta.dispatchEvent(new Event('change')); drawSteps('start'); $1('#rt-test-start').click();
+      await until(() => rows()[2].classList.contains('failed')); r.marks = rows().map(x => [x.querySelector('.rt-name').textContent, x.querySelector('.rt-mark').textContent, x.querySelector('.rt-said').textContent]);
+      $1('#rt-undo-start').click(); r.undone = ta.value === (await api('/api/routines')).start;
+      $1('#rt-mode-start').click(); r.text = !!ta.getClientRects().length && !rows()[0].getClientRects().length; $1('#rt-mode-start').click();
+      $1('#gear').click(); await until(() => $1('#hue-section form'));
       [...document.querySelectorAll('#settings-body .set-tab')].find(b => b.dataset.tab === 'system').click();
-      const text = document.querySelector('#security-section').textContent;
-      closeSheets();
-      return { added, endText, text };
+      $1('#hue-section input').value = '8.8.8.8'; $1('#hue-section form').requestSubmit(); await until(() => $1('.toast.error')); r.hue = $1('.toast.error').textContent;
+      r.security = $1('#security-section').textContent; closeSheets(); return r;
     })""")
-    assert out["added"] == 'say "Roll initiative"\n'
-    assert "bot off" in out["endText"]
-    assert "this PC only" in out["text"] and "Make new keys" in out["text"]
+    assert out["same"] and out["hidden"] and "bot off" in out["end"] and out["unsaved"] and out["kept"] and out["undone"] and out["text"], out
+    assert out["added"] == f"""say 'Roll "initiative"'\nvoice "{out['first']}"\n""", out
+    assert "ok" in out["one"][0] and out["one"][1:] == [1, True], out
+    assert out["marks"] == [["Show a message", "✓", ""], ["Text", "✗", "unknown action 'frobnicate'"], ["Lights", "✗", "no Hue Bridge is paired yet (Settings > System > Philips Hue)"], ["Lights back", "", ""]]
+    assert out["hue"] == "That address is not on a home network"
+    assert "this PC only" in out["security"] and "Make new keys" in out["security"]
 
 
 @pytest.mark.parametrize("width,mode", [(960, "wide"), (1100, "wide"), (1280, "wide-scenes"), (1600, "wide-scenes"), (430, "phone")])

@@ -57,7 +57,7 @@ leaves through the cable, so Discord sees one microphone. The headphones
 get their own mix so you can hear a voice before the table does.
 
 Nothing leaves the PC except the Discord bot's audio (if you use it) and
-YouTube Music searches. No accounts, no telemetry.
+YouTube Music. With a Hue Bridge paired, Hellrider also talks to that bridge, inside your home. No accounts, no telemetry.
 
 ## 2. The window
 
@@ -342,12 +342,24 @@ This is the "Valorant at 100 %, other games at 60 %" habit done for you.
 ## 8. Session tab
 
 Two routines, **Start D&D session** and **End D&D session**. Each is a
-text box: one action per line, `#` starts a comment, quotes go around
-names with spaces. **Insert an action…** appends a template line, **Save**
-stores the text, **Run** saves and runs it, **Test run (unsaved)** runs
-the text as it is in the box. The log under the box shows every step
-with ✓ / ✗ and the reason; **a failed step never stops the rest** (the
-point is to get to the table). Only one routine runs at a time.
+list of steps, and every step is a box: **Add step**, choose what it does,
+then choose from your own voices, sounds, scenes, playlists, programs and lights.
+
+- **Drag** a box to another place, or press the up and down arrow keys on its handle.
+- The **switch** skips a step for now, **▶** tests that one step, **✕** removes it.
+- A **red** box says what is wrong: its voice, sound or lamp does not exist any more.
+- **Undo** takes back the last changes, one at a time.
+- **Save** stores the routine, **Run** saves and runs it, **Test all** runs it as it
+  is on the screen without saving.
+
+While it runs, each step gets ✓ or ✗ on its icon, with the reason when it fails;
+**a failed step never stops the rest** (the point is to get to the table). Only one
+routine runs at a time.
+
+**Edit as text** shows the same routine as text: one action per line, `#` starts a
+comment, quotes go around names with spaces. The boxes read and write that text, so
+you can go back and forth. A comment is a *Note*, a comment that is exactly an action
+is a step that is switched off, and a line Hellrider does not know stays as it is.
 
 Stream Deck: `GET /trigger/session/start` and `/trigger/session/end` run
 the saved routines (see `stream-deck.md`).
@@ -375,12 +387,17 @@ the saved routines (see `stream-deck.md`).
 | `open "Obsidian"` | opens a program you approved, by its name in the **Programs** list below the routines |
 | `close urls` | closes the browser window(s) this routine (or an earlier one this run) opened |
 | `close "obsidian"` | closes a program's windows politely; if it is still running after 8 s, kills it |
+| `hue scene "Living room" "Relax"` | starts a scene of the Hue app in a room or zone |
+| `hue room "Living room" on` | also `off`, `brightness 40` (1 to 100) or `color ff8800`; a zone is called a room here |
+| `hue lamp "Desk" off` | the same for one lamp |
+| `hue all off` | the same for every lamp |
+| `hue back` | every lamp as it was before a routine changed it |
 | `wait 2` | seconds (at most 60) |
 | `say "Roll initiative"` | shows a toast on every screen |
 
 **Programs** lists what `open "…"` may start. **Approve a program…** opens Windows'
 own file window at the Start menu's shortcuts; choose the program or its shortcut
-once, and *Insert an action…* offers it from then on. **Remove** takes it away again.
+once, and *Open a program* offers it from then on. **Remove** takes it away again.
 The approval is made in that window only, so no text, backup, website or phone can
 add a program. Anything else after `open` fails with a reason in the log, and nothing
 can be added to the program's command line. If an update moves the program, approve it
@@ -391,8 +408,28 @@ A routine cannot open files or run commands since v4.4. A `run` line from an old
 version turns into a comment that begins with `# no longer possible:`. The `open` lines
 that 4.4 to 4.12 switched off that way come back, and work once the program is approved.
 
-A `#` after `open` is part of the line (URLs have fragments); everywhere
-else it starts a comment.
+A `#` starts a comment at the beginning of a word; inside quotes or in the middle of
+an address it belongs to the line.
+
+### Philips Hue
+
+Pair once: Settings → System → **Philips Hue**. Type the IP address of the bridge (the
+Hue app shows it in its settings, at your bridge), press **Find the bridge**, then the
+round button on the bridge. You need the square Hue Bridge; lamps on Bluetooth only and
+the old round bridge do not work. Rooms, zones and scenes are made in the Hue app, and
+their names must be the same as there.
+
+- **Lights back** remembers each lamp as it was before the first routine that touched it,
+  for at most 12 hours, also when Hellrider restarts. A lamp that was off only goes off
+  again. A moving scene or an effect does not start again: its colours stand still.
+- The bridge takes about one command a second for a room and ten for lamps, so **Lights
+  back** with many lamps takes a moment.
+- Gets the bridge another address from your router? **Other address** in the same place,
+  no new pairing. A fixed address in the router prevents it.
+- Hellrider connects to the bridge itself, never over the internet, and sends its key only
+  after the bridge has proved with its certificate that it is the one you paired.
+  **Disconnect** throws the key away on this PC; the bridge itself keeps an
+  entry for Hellrider, which nobody can use without that key.
 
 Defaults (pre-filled on first run; edit freely):
 
@@ -522,6 +559,8 @@ and in the tray menu.
   logs, backups, routines or this list, nor edit voices and sounds. The connection
   is signed but not encrypted: somebody on your own Wi-Fi could read along with what
   the phone shows, so use it at home and not on a shared network.
+- **Philips Hue** — pairs the Hue Bridge for the Session tab (§8). **Test** counts what the
+  bridge knows, **Other address** and **Disconnect** do what they say.
 - **Security** — **Make new keys** shuts out every other window and every
   button link copied before. If an older version opened Windows' firewall for
   the phone, a button closes it again.

@@ -229,8 +229,13 @@ of its own.
 | `GET /api/programs` | — | `{programs: [{id, name, path, there}]}`: what `open "name"` may start |
 | `POST /api/programs` | — | opens Windows' file window on the PC and answers when the user has chosen: `{ok, added, programs}`, `added` null when cancelled |
 | `DELETE /api/programs/{id}` | — | a routine can no longer open it |
+| `GET /api/hue` | — | `{paired, lost, address, own_certificate, pairing: {state: press\|done\|over, left, why} \| null}` |
+| `GET /api/hue/things` | — | asks the bridge: `{ok, paired, rooms: [{name, scenes}], lamps: [{name, color}]}`; `ok: false` with `why` when it does not answer |
+| `POST /api/hue/pair` | `{address}` | checks that a Hue Bridge is there, then waits 60 s for its button (`GET /api/hue`); 409 with the reason. `POST /api/hue/cancel` stops waiting |
+| `PUT /api/hue` | `{address}` | the paired bridge has another address |
+| `DELETE /api/hue` | — | forgets the bridge and its key |
 
-Progress is in `state.routine` (pushed over the socket).
+Progress is in `state.routine` (pushed over the socket); a step's `n` is the number of its line, from 0.
 
 ## Startup manager and GoXLR
 

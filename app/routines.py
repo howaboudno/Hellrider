@@ -1,7 +1,8 @@
 """Session routines: "Start D&D session" / "End D&D session".
 
-A routine is plain text, one action per line, edited in the Session tab
-(a picker inserts lines; hand-editing works too). Comments start with #.
+A routine is plain text, one action per line, edited in the Session tab: as boxes
+(static/session.js, which reads and writes these lines) or as the text itself.
+Comments start with #.
 
     bot join                # switches the bot on if needed, then joins the channel YOU
                             # are in (Settings -> Music -> tap your name), else its home channel
@@ -21,6 +22,10 @@ A routine is plain text, one action per line, edited in the Session tab
     open "Obsidian"                      # a program you approved (Session tab > Programs)
     close urls                           # closes the browser window(s) this routine opened
     close "obsidian"                     # closes windows of that program (WM_CLOSE, then kill after 8 s)
+    hue scene "Living room" "Relax"      # a scene from the Hue app (hue.py)
+    hue room "Living room" on            # on | off | brightness 40 | color ff8800
+    hue lamp "Desk" off                  # the same for one lamp, and `hue all off` for every one
+    hue back                             # every lamp as it was before a routine changed it
     wait 2                               # seconds
     say "Toast text"
 
@@ -34,7 +39,7 @@ do anything on this PC.
 
 import logging
 import os
-import shlex
+import re
 import subprocess
 import threading
 import time
@@ -86,27 +91,35 @@ ACTIONS = [
     ('open "Obsidian"', "Open a program you approved in the Programs list (its name there)"),
     ("close urls", "Close the browser window(s) this routine opened"),
     ('close "obsidian"', "Close a program's windows (kill after 8 s)"),
+    ('hue scene "Living room" "Relax"', "Start a Philips Hue scene in a room (its names in the Hue app)"),
+    ('hue room "Living room" on', "also: off · brightness 40 · color ff8800"),
+    ('hue lamp "Desk" off', "The same for one lamp; hue all off is every lamp"),
+    ("hue back", "The lights as they were before a routine changed them"),
     ("wait 2", "Seconds"),
     ('say "Roll initiative"', "Show a toast on every screen"),
 ]
 
 
+# a name in quotes, a word, or where a comment begins; static/session.js reads a line the same way
+WORD = re.compile(r'''"([^"]*)"(?!\S)|'([^']*)'(?!\S)|(#).*|(\S+)''')
+
+
+def words(line: str) -> list[str]:
+    out = []
+    for m in WORD.finditer(line):
+        if m[3]:
+            break
+        out.append(next(x for x in (m[1], m[2], m[4]) if x is not None))
+    return out
+
+
+def numbered(text: str) -> list[tuple[int, list[str]]]:
+    """The steps, each with the number of its line (from 0)."""
+    return [(n, p) for n, p in enumerate(map(words, (text or "").splitlines())) if p]
+
+
 def parse(text: str) -> list[list[str]]:
-    steps = []
-    for raw in (text or "").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "#" in line and not line.startswith("open "):
-            line = line.split("#", 1)[0].strip()
-        try:
-            parts = shlex.split(line, posix=False)
-        except ValueError:
-            parts = line.split()
-        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
-        if parts:
-            steps.append(parts)
-    return steps
+    return [p for _, p in numbered(text)]
 
 
 WEB = ("http://", "https://")
@@ -161,13 +174,14 @@ class RoutineStore:
 class Runner:
     """Executes a routine on its own thread; `state` is polled by the UI."""
 
-    def __init__(self, engine, ytm=None, bot=None, goxlr=None, search=None, programs=None):
+    def __init__(self, engine, ytm=None, bot=None, goxlr=None, search=None, programs=None, hue=None):
         self.engine = engine
         self.ytm = ytm
         self.bot = bot
         self.goxlr = goxlr
         self.search = search              # ytsearch.Search
         self.programs = programs          # programs.Programs: what `open "name"` may start
+        self.hue = hue                    # hue.Hue: the lights
         self.opened_windows: list[int] = []   # browser HWNDs opened by `open <url>`
         self.state = {"running": False, "name": "", "steps": []}
         self.version = 0
@@ -201,10 +215,10 @@ class Runner:
         return self._do(line.split()) or "OK"
 
     def _run(self, name, text):
-        steps = parse(text)
+        steps = numbered(text)
         log.info("routine %s: %d steps", name, len(steps))
-        for parts in steps:
-            entry = {"line": " ".join(parts), "status": "running", "detail": ""}
+        for n, parts in steps:
+            entry = {"n": n, "line": " ".join(parts), "status": "running", "detail": ""}
             self.state["steps"].append(entry)
             self.version += 1
             self.engine._bump()
@@ -321,6 +335,11 @@ class Runner:
                 self.goxlr.load_profile(" ".join(p[2:]))
                 return None
             raise RuntimeError('goxlr profile "…"')
+
+        if cmd == "hue":
+            if self.hue is None:
+                raise RuntimeError("Hellrider controls no lights here")
+            return self.hue.do(p[1:])
 
         if cmd == "open":
             return self._open(rest)

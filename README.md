@@ -39,7 +39,7 @@ How a release is made: [docs/releasing.md](docs/releasing.md).
 | **Music** | YouTube Music search, recently played, your playlists, the queue — the strip above every section has transport, *You hear* and the duck lamp |
 | **GoXLR** | the GoXLR's faders, routing, lights and profiles |
 | **Mixer** | every app playing audio, per GoXLR channel, with a meter, volume, mute and *Remember* rules — plus the devices themselves: what Windows plays to, records from and gives to calls |
-| **Session** | *Start D&D session* / *End D&D session* routines (plain text, one action per line), and the programs they may open |
+| **Session** | *Start D&D session* / *End D&D session* routines: steps you put together from boxes (or write as text), the programs they may open, and your Philips Hue lights |
 
 Top bar: engine status and health, **Discord hears** (what is going out
 right now), NO FILTER / MORPH / PREVIEW / STOP ALL, meters, latency,

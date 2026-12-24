@@ -9,7 +9,7 @@ ICONS = ("grin", "boulder", "horns", "flame", "ghost", "cog", "eye", "sprout", "
          "bone", "headset", "knight", "robot", "storm", "rain", "snow", "fire", "clap", "swords", "axe", "hammer", "castle",
          "beer", "tent", "tree", "ship", "anchor", "book", "key", "gem", "map", "dice", "wand", "sparkles", "star", "cat",
          "paw", "fish", "steps", "clock", "hourglass", "bomb", "car", "phone", "siren", "speaker", "theater", "guitar",
-         "smile", "sad", "city", "church")
+         "smile", "sad", "city", "church", "lamp")
 
 # What a name says, in English and Dutch: the first line that fits. A word fits as the start of a word in the name;
 # one with a $ only as the whole word.
@@ -72,6 +72,7 @@ WORDS = [(icon, words.split()) for icon, words in {
     "robot": "robot android cyborg droid",
     "cog": "machine engine$ motor gear construct mechanic",
     "car": "car$ auto$ truck race$ drive",
+    "lamp": "lamp light$ lights$ licht$ lichten",
     "city": "city stad$ town market markt street straat",
     "map": "travel reis journey map$ quest",
     "book": "book boek$ library bibliothe story verhaal",
