@@ -63,8 +63,6 @@ const STEPS = {
     fresh: () => { const r = rt.hue && rt.hue.rooms.find(r => r.scenes.length); return { room: r ? r.name : "", name: r ? r.scenes[0] : "" }; },
     fields: () => rt.hue && rt.hue.ok ? [{ ...pick("room", "rooms", "Room"), then: v => { const s = RT_FROM.hueScenes(v); if (!s.some(x => same(x.v, v.name))) v.name = s.length ? s[0].v : ""; } }, pick("name", "hueScenes", "Scene")] : [],
     wrong: v => hueWrong() || (!v.room ? "Choose a room" : !rt.hue.rooms.some(r => same(r.name, v.room)) ? `There is no room called “${v.room}”` : RT_FROM.hueScenes(v).some(x => same(x.v, v.name)) ? "" : `${v.room} has no scene called “${v.name}”`) },
-  hueBack: { name: "Lights back", icon: "lamp", word: "hue", group: "Philips Hue", about: "as they were before a routine changed them", read: w => w.length === 2 && same(w[1], "back") && {}, write: () => "hue back", fresh: () => ({}), fields: () => [],
-    wrong: () => rt.hue && rt.hue.paired ? "" : hueWrong() },
   hueLight: { name: "Lights", icon: "lamp", word: "hue", group: "Philips Hue", read: w => {
       const kind = oneOf(w[1], ["room", "lamp", "all"]); if (!kind) return null;
       const [to, n, more] = kind === "all" ? w.slice(2) : w.slice(3), what = oneOf(to, HUE_DO.map(x => x[0]));
@@ -76,6 +74,8 @@ const STEPS = {
     fields: v => [...(rt.hue && rt.hue.ok ? [pick("who", "lights", "Which lights")] : []), choice("do", HUE_DO, "What they do"),
       ...(v.do === "brightness" ? [{ k: "n", type: "range", min: 1, max: 100, unit: " %", label: "Brightness" }] : v.do === "color" ? [{ k: "color", type: "color", label: "Colour" }] : [])],
     wrong: v => hueWrong() || (!RT_FROM.lights().some(x => same(x.v, v.who)) ? `There is no ${v.who.startsWith("room:") ? "room" : "lamp"} called “${v.who.slice(5)}”` : v.do === "color" && v.who.startsWith("lamp:") && !rt.hue.lamps.find(l => same("lamp:" + l.name, v.who)).color ? "This lamp has no colours" : "") },
+  hueBack: { name: "Lights back", icon: "lamp", word: "hue", group: "Philips Hue", about: "as they were before a routine changed them", read: w => w.length === 2 && same(w[1], "back") && {}, write: () => "hue back", fresh: () => ({}), fields: () => [],
+    wrong: () => rt.hue && rt.hue.paired ? "" : hueWrong() },
   voice: { name: "Voice", icon: "k:voice", group: "Voice changer", ...named("voice", "voices"), write: v => `voice ${v.name === "dry" ? "dry" : quoted(v.name)}`, fresh: () => ({ name: "dry" }),
     wrong: v => !v.name.trim() ? "Choose a voice" : oneOf(v.name, ["dry", "off", "none"]) || state.presets.some(p => p.id === v.name.toLowerCase()) || partly(v.name, state.presets.map(p => p.name)) ? "" : `There is no voice called “${v.name}” any more` },
   sound: { name: "Sound", icon: "k:sound", group: "Voice changer", ...named("sound", "sounds") },
