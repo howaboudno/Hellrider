@@ -69,6 +69,11 @@ class CDP:
                 await asyncio.sleep(0.5)
             await self._call(ws, "Page.navigate", url=url)
             await asyncio.sleep(1.5)
+            for _ in range(60):                   # a busy PC needs longer than that to run the page's scripts
+                r = await self._call(ws, "Runtime.evaluate", expression="document.readyState", returnByValue=True)
+                if r.get("result", {}).get("value") == "complete":
+                    break
+                await asyncio.sleep(0.25)
             r = await self._call(ws, "Runtime.evaluate", expression=script,
                                  awaitPromise=True, returnByValue=True, timeout=20000)
             res = r.get("result", {})

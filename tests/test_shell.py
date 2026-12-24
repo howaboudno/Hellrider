@@ -148,7 +148,7 @@ def test_the_frame_is_the_operating_systems(shell):
 def test_the_page_runs_inside_it_with_no_drawn_title_bar(shell):
     def there():
         try:
-            return json.loads(evaluate(shell.debug_port, "JSON.stringify(!!document.querySelector('#topbar'))"))
+            return json.loads(evaluate(shell.debug_port, "JSON.stringify(document.readyState === 'complete' && !!document.querySelector('#topbar'))"))
         except (OSError, StopIteration, RuntimeError):      # the browser part takes a moment on a slow PC
             return False
     until(there, 40)
