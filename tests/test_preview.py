@@ -331,3 +331,33 @@ def test_it_cannot_reach_anything(page, cdp):  # noqa: F811
     finally:
         server.shutdown()
     assert hits == []
+
+
+@browser
+@pytest.mark.parametrize("width", [1280, 390])
+def test_from_the_player_to_the_artist_and_the_album(page, cdp, width):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), links = () => [...document.querySelectorAll('.mu-artist .mu-link')], tr = music.data.track;
+      const hero = () => { const h = document.querySelector('.mu-hero-title'); return h && h.getClientRects().length ? h.textContent : null; }, out = { artist: tr.artist, album: tr.album, links: links().map(x => x.textContent) };
+      setAppTab('mixer'); links()[0].click(); await wait(400); out.first = hero(); out.tab = document.body.dataset.app;
+      links()[1].click(); await wait(400); out.second = hero(); const n = mpage.views.length; links()[1].click(); await wait(300); out.once = mpage.views.length === n;
+      const other = music.data.queue.items.find(i => i.videoId !== tr.id);                 // a row does not say it: it is asked
+      songMenu(document.querySelector('#mu-queue .more'), other); [...document.querySelectorAll('.pop-item')].find(x => x.textContent === 'Go to artist').click(); await wait(400);
+      out.third = hero() === other.author; return out; })()""", width)
+    assert out["links"] == [out["artist"], out["album"]] and out["tab"] == "music", out
+    assert out["first"] == out["artist"] and out["second"] == out["album"] and out["once"] and out["third"], out
+
+
+@browser
+def test_only_the_player_in_a_small_window(page, cdp):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), said = [], vis = q => { const x = document.querySelector(q); return !!x && x.getClientRects().length > 0; };
+      const out = { browser: vis('.mu-ends .small') };                                     // no such button outside Hellrider's own window
+      window.hellriderShell = true; window.chrome = window.chrome || {}; Object.defineProperty(window.chrome, 'webview', { configurable: true, value: { postMessage: m => said.push(m) } });
+      document.querySelector('#music').textContent = ''; music.el = null; setAppTab('mixer'); renderMusic();
+      out.shell = vis('.mu-ends .small'); music.el.small.click(); await wait(200);
+      const b = document.querySelector('#music').getBoundingClientRect(); out.fills = b.left === 0 && b.top === 0 && b.width === innerWidth && b.height === innerHeight;
+      out.rest = ['#topbar', '#mixer', '.fold', '.mu-bot'].filter(vis); out.kept = sessionStorage.getItem('hr.small'); out.play = vis('.mu-ctl .big') && vis('.mu-ends .small');
+      document.querySelector('.mu-artist .mu-link').click(); await wait(400);
+      out.back = !smallWindow() && vis('#topbar') && vis('.mu-hero-title') && !sessionStorage.getItem('hr.small'); out.said = said.filter(m => m.startsWith('mini')); return out; })()""", 1280)
+    assert out == {"browser": False, "shell": True, "fills": True, "rest": [], "kept": "1", "play": True, "back": True, "said": ["mini 1", "mini 0"]}

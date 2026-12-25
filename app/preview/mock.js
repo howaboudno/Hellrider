@@ -134,7 +134,7 @@
     bot.joined = joined && { guild: guilds[0].name, channel: joined.name, channel_id: joined.id, bitrate: S.settings.discord.bitrate_kbps || joined.bitrate / 1000 };
     Object.assign(bot, { gain_db: S.settings.discord.gain_db, bitrate_kbps: S.settings.discord.bitrate_kbps, channel_id: S.settings.discord.channel_id, follow_user_id: S.settings.discord.follow_user_id });
     return { ...M, bot, playlists: PLAYLISTS.map(({ songs, ...p }) => p),
-      track: s ? { id: s.id, title: s.title, artist: s.artist, album: s.album, duration: s.duration, thumb: s.thumb, like: likes.get(s.id) ? 2 : 1 } : null,
+      track: s ? { id: s.id, title: s.title, artist: s.artist, album: s.album, artists: [{ name: s.artist, id: slug(s.artist) }], album_id: slug(s.album), duration: s.duration, thumb: s.thumb, like: likes.get(s.id) ? 2 : 1 } : null,
       player: { ...M.player, playing: play.playing, state: play.playing ? 1 : 0, progress: position(), volume: percent("Music"), muted: !!(faderOf("Music") || {}).muted, on: "Music", repeat: play.repeat },
       queue: { index: play.at, items: play.queue.map((id, i) => { const x = song(id); return { i, title: x.title, author: x.artist, duration: time(x.duration), videoId: id, selected: i === play.at }; }) } };
   }
@@ -391,6 +391,7 @@
       const hit = all.filter(x => `${x.title} ${x.subtitle}`.toLowerCase().includes(words));
       return { results: hit.length ? hit : all, error: "" };                 // whatever you type, there is something to look at
     }],
+    ["GET /api/music/about", (b, q) => { const s = song(q.get("id")); return s ? ok({ artists: [{ name: s.artist, id: slug(s.artist) }], album: { name: s.album, id: slug(s.album) } }) : sorry("no such song"); }],
     ["GET /api/music/open", (b, q) => {
       const id = q.get("id"), pl = PLAYLISTS.find(p => p.id === bare(id));
       if (pl) return ok({ title: pl.title, subtitle: pl.followed ? "Someone else" : "your playlist", thumb: pl.thumb, playlistId: pl.id, tracks: pl.songs.map(i => asSong(SONGS[i])), albums: [] });

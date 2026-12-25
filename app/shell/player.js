@@ -82,12 +82,15 @@
     try { look(st.playerPage.playerOverlay, 0); } catch { /* not there */ }
     return hit === null ? (signKey() ? 1 : -1) : hit;
   }
-  function album(song) {
+  /* the line under a song says who made it and what it is on, with a link to each */
+  function links(song) {
+    const out = { artists: [], album: null, albumId: null };
     for (const r of ((song && song.longBylineText) || {}).runs || []) {
-      const b = (r.navigationEndpoint || {}).browseEndpoint;
-      if (b && String(b.browseId || "").startsWith("MPRE")) return r.text;
+      const id = String(((r.navigationEndpoint || {}).browseEndpoint || {}).browseId || "");
+      if (id.startsWith("MPRE")) { out.album = r.text; out.albumId = id; }
+      else if (id.startsWith("UC")) out.artists.push({ name: r.text, id });
     }
-    return null;
+    return out;
   }
 
   let output = { wanted: "", state: "default", error: "" };
@@ -114,7 +117,7 @@
       const more = (((p.getPlayerResponse && p.getPlayerResponse()) || {}).videoDetails) || {};
       const thumbs = ((here && here.thumbnail) || more.thumbnail || {}).thumbnails || [];
       video = { id, title: (here && text(here.title)) || d.title || "", author: (here && text(here.shortBylineText)) || String(d.author || "").replace(/ - Topic$/, ""),
-                album: album(here), likeStatus: likeOf(st, id), thumbnails: thumbs,
+                ...links(here), likeStatus: likeOf(st, id), thumbnails: thumbs,
                 durationSeconds: Math.round((p.getDuration && p.getDuration()) || 0) || seconds(here && text(here.lengthText)) || parseInt(more.lengthSeconds, 10) || 0 };
     }
     /* a song YouTube will not play says why: age, country, "sign in" */

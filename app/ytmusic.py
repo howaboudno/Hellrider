@@ -282,6 +282,7 @@ class YTMusic:
             "track": {
                 "title": video.get("title"), "artist": video.get("author"),
                 "album": video.get("album"), "id": video.get("id"),
+                "artists": video.get("artists") or [], "album_id": video.get("albumId"),      # to go to
                 "duration": video.get("durationSeconds") or 0,
                 "thumb": _thumb(video.get("thumbnails")),
                 "like": video.get("likeStatus"),

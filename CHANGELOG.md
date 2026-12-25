@@ -3,6 +3,14 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.15.0 — 2026-12-25 — Only the player, and on to the artist
+
+- **Small window**: the new button at the right end of the player turns Hellrider's window into
+  just the player, small and on top of your other windows. Drag it higher for a big cover. The
+  same button brings the whole window back where it was. It remembers its own place and size.
+- **Artist and album**: click the artist or the album under the song to go there. Every song's
+  menu has **Go to artist** and **Go to album** too, on the phone as well.
+
 ## v4.14.2 — 2026-12-25 — Hellrider stays pinned to the taskbar
 
 - Pinned to the taskbar, Hellrider now keeps working after every update. The pin used to point

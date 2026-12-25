@@ -69,3 +69,16 @@ def test_only_the_newest_of_what_was_typed_is_looked_up(search):
     for t in threads:
         t.join(5)
     assert [q for q, _ in search.asked] == ["b", "band"]
+
+
+def test_where_a_song_is_from(search):
+    asked = []
+
+    def watch(videoId, limit):
+        asked.append(videoId)
+        return {"tracks": [{"videoId": videoId, "artists": [{"name": "The Band", "id": "UC1"}, {"name": "A guest", "id": None}],
+                            "album": {"name": "First", "id": "MPRE1"} if videoId == "v1" else None}]}
+    search._yt.get_watch_playlist = watch
+    assert search.about("v1") == {"artists": [{"name": "The Band", "id": "UC1"}], "album": {"name": "First", "id": "MPRE1"}}
+    search.about("v1")
+    assert search.about("v2")["album"] is None and asked == ["v1", "v2"]          # asked once per song

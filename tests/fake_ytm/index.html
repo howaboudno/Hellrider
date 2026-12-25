@@ -16,7 +16,7 @@
   window.ytcfg = { get: k => conf[k] };
   const runs = t => ({ runs: [{ text: t }] });
   const LIKE = id => fake.likes[id] || "INDIFFERENT";
-  const item = id => ({ playlistPanelVideoRenderer: { videoId: id, title: runs((SONGS[id] || [id])[0]), shortBylineText: runs((SONGS[id] || ["", "?"])[1]), longBylineText: { runs: [{ text: (SONGS[id] || ["", "?"])[1] }, { text: " • " }, { text: "The album", navigationEndpoint: { browseEndpoint: { browseId: "MPREb1" } } }] },
+  const item = id => ({ playlistPanelVideoRenderer: { videoId: id, title: runs((SONGS[id] || [id])[0]), shortBylineText: runs((SONGS[id] || ["", "?"])[1]), longBylineText: { runs: [{ text: (SONGS[id] || ["", "?"])[1], navigationEndpoint: { browseEndpoint: { browseId: "UCband" } } }, { text: " • " }, { text: "The album", navigationEndpoint: { browseEndpoint: { browseId: "MPREb1" } } }] },
     lengthText: runs(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`), selected: false, thumbnail: { thumbnails: [{ url: "https://i.ytimg.com/vi/x/default.jpg", width: 120 }] },
     navigationEndpoint: { watchEndpoint: { videoId: id } }, menu: { menuRenderer: { topLevelButtons: [{ likeButtonRenderer: { likeStatus: LIKE(id) } }] } } } });
 

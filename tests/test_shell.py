@@ -213,6 +213,36 @@ def test_always_on_top_lives_in_the_system_menu_and_is_remembered(shell):
     assert until(lambda: "on_top=0" in saved())
 
 
+def test_only_the_player_small_and_on_top_and_back(shell):
+    def ready():
+        try:
+            return evaluate(shell.debug_port, "typeof music === 'object' && !!music.el && !!music.data")
+        except (OSError, StopIteration, RuntimeError):
+            return False
+
+    def on_top():
+        return bool(u32.GetWindowLongPtrW(shell.hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
+
+    def saved():
+        return dict(line.split("=", 1) for line in shell.state.read_text().split() if "=" in line)
+    assert until(ready, 40)
+    was, top = rect(shell.hwnd), on_top()
+    evaluate(shell.debug_port, "setSmallWindow(true)")
+    assert until(lambda: rect(shell.hwnd)[3] < 520 and on_top()), rect(shell.hwnd)
+    small = rect(shell.hwnd)
+    assert small[2] < was[2] and u32.IsWindowVisible(shell.hwnd)
+    # the whole window's own place is what a new start gets
+    got = until(lambda: saved() if "mini_w" in saved() else None)
+    assert (int(got["x"]), int(got["y"]), int(got["w"]), int(got["h"])) == was and int(got["mini_w"]) == small[2]
+    u32.SetWindowPos(shell.hwnd, 0, small[0] - 60, small[1] - 40, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+    evaluate(shell.debug_port, "setSmallWindow(false)")
+    assert until(lambda: rect(shell.hwnd) == was and on_top() == top), rect(shell.hwnd)
+    evaluate(shell.debug_port, "setSmallWindow(true)")                          # it remembers its own place
+    assert until(lambda: rect(shell.hwnd) == (small[0] - 60, small[1] - 40, *small[2:]) and on_top()), rect(shell.hwnd)
+    evaluate(shell.debug_port, "setSmallWindow(false)")
+    assert until(lambda: rect(shell.hwnd) == was)
+
+
 def test_it_opens_where_it_was_and_never_off_screen(app, tmp_path):
     state = tmp_path / "window.state"
     state.write_text("x=140\ny=120\nw=900\nh=700\nmaximized=0\non_top=0\n")

@@ -66,6 +66,7 @@ class Search:
         self.error = ""
         self._turn = 0
         self._kept: dict[tuple, list] = {}       # the last searches: going back a letter asks nothing
+        self._about: dict[str, dict] = {}        # videoId -> its artists and album
         self.recent: list[dict] = []
         self._load_recent()
 
@@ -114,6 +115,18 @@ class Search:
             except Exception as e:
                 log.debug("album %s: %s", browse_id, e)
                 return None
+
+    def about(self, vid: str) -> dict:
+        """Whose song this is and what it is on, to go there. Raises when YouTube Music will not say."""
+        if vid not in self._about:
+            with self._lock:
+                rows = self._client().get_watch_playlist(videoId=vid, limit=1).get("tracks") or []
+            t = next((x for x in rows if x.get("videoId") == vid), rows[0] if rows else {})
+            album = t.get("album") or {}
+            self._about[vid] = {"artists": [{"name": a.get("name") or "", "id": a["id"]} for a in t.get("artists") or [] if a.get("id")],
+                                "album": {"name": album.get("name") or "", "id": album["id"]} if album.get("id") else None}
+            self._about = dict([*self._about.items()][-200:])
+        return self._about[vid]
 
     def playlist_head(self, pid: str) -> dict:
         """A playlist's name and cover. Raises when YouTube Music will not show it."""

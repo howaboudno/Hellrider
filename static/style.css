@@ -1042,7 +1042,10 @@ html[data-text="large"] .music { width: min(1320px, calc(100vw / 1.14 - 28px)); 
 .mu-sl { display: grid; grid-template-columns: 62px 104px 46px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text2); white-space: nowrap; }
 .mu-sl input { width: 100%; }
 .mu-sl .v { min-width: 0; }
-.mu-row .fold { color: var(--text2); }
+.mu-ends { display: flex; align-items: center; } .mu-ends .icon-btn { color: var(--text2); }
+.mu-title { display: block; max-width: 100%; text-align: inherit; } .mu-open .mu-art { cursor: pointer; }
+.mu-link { cursor: pointer; border-radius: 6px; } .mu-link:hover { color: var(--text); text-decoration: underline; }
+.music:not(.mini) .mu-artist { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }   /* the album too, to click */
 .mu-note { padding: 0 8px; } .music.bare .mu-note { padding: 4px 10px; justify-content: space-between; }
 .mu-note .mini-pill { min-height: 36px; }
 
@@ -1067,7 +1070,7 @@ html[data-text="large"] .music { width: min(1320px, calc(100vw / 1.14 - 28px)); 
   .music:not(.mini) .mu-row { grid-template-columns: minmax(0, 1fr) auto auto; }
   .music:not(.mini) .mu-side { grid-column: 1 / 3; grid-row: 2; justify-self: end; }
   .music:not(.mini) .mu-bot { grid-column: 3; grid-row: 2; }
-  .music:not(.mini) .fold { grid-column: 3; grid-row: 1; justify-self: end; }
+  .music:not(.mini) .mu-ends { grid-column: 3; grid-row: 1; justify-self: end; }
   .music:not(.mini) .mu-duck > span { display: inline; }
 }
 @media (max-width: 899px) {
@@ -1076,7 +1079,7 @@ html[data-text="large"] .music { width: min(1320px, calc(100vw / 1.14 - 28px)); 
   .music.mini .mu-meta { max-width: none; }
   .music:not(.mini) .mu-row { grid-template-columns: minmax(0, 1fr) auto; }
   .music:not(.mini) .mu-mid, .music:not(.mini) .mu-side { grid-column: 1 / -1; }
-  .music:not(.mini) .fold { grid-column: 2; grid-row: 1; }
+  .music:not(.mini) .mu-ends { grid-column: 2; grid-row: 1; }
   .music:not(.mini) .mu-side { order: 4; } .mu-sliders { flex: 1; }
   .music:not(.mini) .mu-bot { order: 5; grid-column: 1 / -1; flex-direction: row; gap: 8px; min-height: 44px; }
   .mu-bot-cap { display: inline; } .mu-bot-act::before { content: none; }   /* a whole row of its own again */
@@ -1197,7 +1200,7 @@ html[data-text="larger"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 
   body[data-player-view="find"] #page-music > .mu-next { display: none; }
   body[data-app="music"][data-player-view="now"] .music:not(.mini, .bare) { top: calc(var(--tb-h) + 74px); overflow: auto; padding: 14px 18px;
     & .mu-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 1; justify-content: space-evenly; }
-    & .fold { display: none; }
+    & .fold { display: none; } & .mu-ends { justify-content: center; }
     & .mu-top { display: grid; grid-template-columns: repeat(3, 1fr); justify-items: center; gap: 10px 0; }
     & .mu-open { grid-column: 1 / -1; flex-direction: column; gap: 16px; padding: 0; width: 100%; text-align: center; }
     & .mu-art { width: min(60vw, 23dvh); height: min(60vw, 23dvh); border-radius: 32px; }
@@ -1291,3 +1294,32 @@ body.no-voice .tb-row2 { display: none; }
 .sorting .rt-step { transition: transform var(--fast); } .sorting .rt-step.lifted { transition: none; z-index: 5; cursor: grabbing; box-shadow: 0 10px 28px rgb(0 0 0 / .45); }
 .rt-new { align-self: center; font-size: 14px; font-weight: 600; color: var(--warn); }
 @media (max-width: 560px) { .rt-step { flex-wrap: wrap; } .rt-tools { margin-left: auto; } .rt-main { flex-basis: calc(100% - 84px); } }
+
+/* ---- the small window: Hellrider's own window as nothing but the player, on top of the others.
+   Low: one block. Drag it higher: the cover grows. Lower than it opens: the volume goes first, then the time. */
+body.small-window { overflow: hidden; background: var(--card); }
+body.small-window > :not(#music, #toasts, .pop) { display: none !important; }
+body.small-window #music { inset: 0; width: auto; max-width: none; transform: none; padding: 8px 14px 10px; border-radius: 0; box-shadow: none; justify-content: center; overflow: hidden;
+  & .mu-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 4px; flex: none; }
+  & .mu-top { display: flex; } & .mu-open { flex: 1; flex-direction: row; gap: 12px; padding: 0; text-align: left; }
+  & .mu-art { width: 54px; height: 54px; border-radius: 16px; } & .mu-art img { width: 100%; height: 100%; object-fit: cover; }
+  & .mu-meta { max-width: none; } & .mu-title { font-size: 15px; } & .mu-artist { font-size: 13px; }
+  & :is(.add-btn, .mix-btn, .mu-bot, .fold, .mu-duck, .mu-sl + .mu-sl) { display: none; }
+  & .mu-ends { grid-column: 2; grid-row: 1; } & .mu-top .icon-btn, & .mu-ends .icon-btn { width: 38px; height: 38px; }
+  & .mu-mid, & .mu-side { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; }
+  & .mu-ctl { gap: 8px; margin: 0; } & .mu-ctl .icon-btn { width: 38px; height: 38px; } & .mu-ctl .big { width: 44px; height: 44px; }
+  & .mu-sliders { flex: 1; } & .mu-sl { grid-template-columns: auto minmax(0, 1fr) 40px; font-size: 12.5px; } & .mu-side .icon-btn { width: 34px; height: 34px; }
+  & .mu-note { flex: none; max-height: 34px; overflow: hidden; font-size: 12px; justify-content: flex-start; text-align: left; }
+}
+body.small-window.offline #music::before { content: "Hellrider does not answer. Reconnecting…"; font-size: 12.5px; color: var(--err); text-align: center; }
+body.small-window #toasts { inset: auto 8px 8px; width: auto; }
+body.small-window .pop { max-width: calc(100vw - 24px); max-height: calc(100vh - 16px); overflow: auto; }
+@media (max-height: 184px) { body.small-window #music .mu-side { display: none; } }
+@media (max-height: 150px) { body.small-window #music .mu-time { display: none; } }
+@media (min-height: 330px) {
+  body.small-window #music { padding-bottom: 18px;
+    & .mu-row { gap: 12px 4px; } & .mu-top { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    & .mu-open { display: contents; } & .mu-art { grid-column: 1 / -1; justify-self: center; width: min(100vw - 100px, 100vh - 236px); height: min(100vw - 100px, 100vh - 236px); border-radius: 26px; }
+    & .mu-title { font-size: 18px; } & .mu-artist { font-size: 14px; }
+    & .mu-ends { position: absolute; top: 8px; right: 8px; } }
+}

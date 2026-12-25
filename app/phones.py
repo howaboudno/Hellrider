@@ -49,7 +49,7 @@ WINDOW = 256                    # requests may overtake each other by this much
 BODY = 64 * 1024
 
 ALLOWED = [(m, re.compile(p)) for m, p in (
-    ("GET", r"/api/(presets|sounds|scenes|music|mixer)|/api/music/(search|home|recent|playlists|open)|/api/goxlr/(ui|panel|mic-level)"),
+    ("GET", r"/api/(presets|sounds|scenes|music|mixer)|/api/music/(search|home|recent|playlists|open|about)|/api/goxlr/(ui|panel|mic-level)"),
     ("POST", r"/api/(bypass|morph|preview)|/api/preset/[^/]+/(activate|deactivate)|/api/sound/[^/]+/(play|stop)|/api/voice/[^/]+/stop"),
     ("POST", r"/api/sounds/stop-all|/api/scene/[^/]+/trigger|/api/discord/(join|leave)|/api/goxlr/do"),
     ("POST", r"/api/music/(cmd|play|play-item|queue|like|liked|playlist-add)|/api/music/playlists/(refresh|follow|unfollow|pin)"),

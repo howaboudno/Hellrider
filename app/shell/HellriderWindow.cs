@@ -206,12 +206,17 @@ class Shell : Form
     FormWindowState lastState = FormWindowState.Normal;
     bool quitting;
 
+    // the player alone, small and on top of the others: the page asks for it ("mini 1")
+    static readonly Size FullLeast = new Size(380, 520);
+    bool mini, miniTop = true, fullTop, fullMaximized;
+    Rectangle miniBounds, fullBounds;                       // empty: not known yet
+
     public Shell()
     {
         Text = Program.Name;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.FromArgb(0x0f, 0x11, 0x15);
-        MinimumSize = new Size(380, 520);
+        MinimumSize = FullLeast;
         StartPosition = FormStartPosition.Manual;
         Restore();
 
@@ -266,6 +271,61 @@ class Shell : Form
     {
         Identity.Tell(Handle, false);
         base.OnHandleDestroyed(e);
+    }
+
+    [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr hwnd);
+
+    float Scale()
+    {
+        try { return Math.Max(1f, GetDpiForWindow(Handle) / 96f); }
+        catch (EntryPointNotFoundException) { return 1f; }                  // before Windows 10 1607
+    }
+
+    void Mini(bool on)
+    {
+        if (on == mini) return;
+        if (on)
+        {
+            fullMaximized = lastState == FormWindowState.Maximized;
+            fullBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            fullTop = TopMost;
+            Rectangle work = Screen.FromHandle(Handle).WorkingArea;
+            float s = Scale();
+            mini = true;
+            WindowState = FormWindowState.Normal;
+            MaximizeBox = false;
+            MinimumSize = new Size((int)(300 * s), (int)(150 * s));
+            if (miniBounds.Width <= 0 || !OnScreen(miniBounds))
+            {
+                int w = (int)(420 * s), h = (int)(248 * s), gap = (int)(16 * s);
+                miniBounds = new Rectangle(work.Right - w - gap, work.Bottom - h - gap, w, h);
+            }
+            Bounds = miniBounds;
+            TopMost = miniTop;
+        }
+        else
+        {
+            miniBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            miniTop = TopMost;
+            mini = false;
+            WindowState = FormWindowState.Normal;
+            MaximizeBox = true;
+            MinimumSize = FullLeast;
+            Bounds = fullBounds;
+            if (fullMaximized) WindowState = FormWindowState.Maximized;
+            TopMost = fullTop;
+        }
+        CheckMenuItem(GetSystemMenu(Handle, false), CMD_ON_TOP, TopMost ? MF_CHECKED : 0);
+        Save();
+    }
+
+    // the title bar can be taken hold of on a monitor that is there
+    static bool OnScreen(Rectangle r)
+    {
+        Rectangle grip = new Rectangle(r.X, r.Y, r.Width, 40);
+        foreach (Screen screen in Screen.AllScreens)
+            if (screen.WorkingArea.IntersectsWith(grip)) return true;
+        return false;
     }
 
     void Caption(Color c)
@@ -407,6 +467,7 @@ class Shell : Form
             {
                 string said = e.TryGetWebMessageAsString();
                 int rgb;
+                if (said == "mini 1" || said == "mini 0") Mini(said == "mini 1");
                 if (said != null && said.Length == 15 && said.StartsWith("caption #", StringComparison.Ordinal)
                     && int.TryParse(said.Substring(9), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb))
                     Caption(Color.FromArgb(rgb >> 16, (rgb >> 8) & 255, rgb & 255));
@@ -499,16 +560,24 @@ class Shell : Form
         TopMost = Number(s, "on_top", 0) != 0;
         if (Number(s, "maximized", 0) != 0) WindowState = FormWindowState.Maximized;
         lastState = WindowState;
+        miniTop = Number(s, "mini_on_top", 1) != 0;
+        miniBounds = new Rectangle(Number(s, "mini_x", 0), Number(s, "mini_y", 0), Number(s, "mini_w", 0), Number(s, "mini_h", 0));
     }
 
     void Save()
     {
         Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         if (r.Width <= 0 || r.Height <= 0) return;
+        Rectangle small = mini ? r : miniBounds;
+        bool top = mini ? fullTop : TopMost, maximized = mini ? fullMaximized : lastState == FormWindowState.Maximized;
+        if (mini) r = fullBounds;
         string text = string.Format(CultureInfo.InvariantCulture,
             "x={0}\r\ny={1}\r\nw={2}\r\nh={3}\r\nmaximized={4}\r\non_top={5}\r\n",
-            r.X, r.Y, r.Width, r.Height,
-            lastState == FormWindowState.Maximized ? 1 : 0, TopMost ? 1 : 0);
+            r.X, r.Y, r.Width, r.Height, maximized ? 1 : 0, top ? 1 : 0);
+        if (small.Width > 0)
+            text += string.Format(CultureInfo.InvariantCulture,
+                "mini_x={0}\r\nmini_y={1}\r\nmini_w={2}\r\nmini_h={3}\r\nmini_on_top={4}\r\n",
+                small.X, small.Y, small.Width, small.Height, (mini ? TopMost : miniTop) ? 1 : 0);
         try
         {
             string fresh = statePath + ".new";

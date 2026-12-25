@@ -479,6 +479,17 @@ def create_app(engine, extras: dict) -> Guard:
             return JSONResponse({"ok": False, "error": err}, 409)
         return {"ok": True}
 
+    @app.get("/api/music/about")
+    async def music_about(id: str):
+        """Where a song's artists and album are: {"artists": [{"name", "id"}], "album": {"name", "id"} | null}."""
+        if not search or not re.fullmatch(r"[\w-]{1,32}", id):
+            return JSONResponse({"ok": False, "error": "no such song"}, 400)
+        try:
+            return {"ok": True, **await asyncio.to_thread(search.about, id)}
+        except Exception as e:
+            log.info("about %s: %s", id, e.__class__.__name__)
+            return JSONResponse({"ok": False, "error": "YouTube Music would not say where this song is from"}, 409)
+
     @app.get("/api/music/open")
     async def music_open(type: str, id: str):
         """The songs of an album, an artist or a playlist (the user's own private

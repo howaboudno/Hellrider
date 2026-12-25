@@ -23,6 +23,10 @@ const MU = {
   pin: stroke("M9 4h6 M10 4v5l-3 4h10l-3-4V4 M12 13v7"),
   grip: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M9 6v.01 M15 6v.01 M9 12v.01 M15 12v.01 M9 18v.01 M15 18v.01"/></svg>`,
   end: stroke("M4 6h16 M4 11h16 M4 16h9 M17 14v6 M14 17h6"),
+  person: stroke("M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M5 20c.6-3.4 3.3-5 7-5s6.4 1.6 7 5"),
+  disc: stroke("M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z M12 9.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"),
+  small: stroke("M20 10V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h4 M13.5 13.5H20V19h-6.5z"),
+  whole: stroke("M14.5 5H20v5.5 M20 5l-6.5 6.5 M9.5 19H4v-5.5 M4 19l6.5-6.5"),
 };
 
 /* ---------------------------------------------------------------- pop-overs */
@@ -179,6 +183,42 @@ function enqueue(it, op) {
 }
 const startMix = song => playItem(song, { mix: true });
 
+/* To the artist or the album of a song, on the Music tab. What plays often says
+   where they are; for the rest YouTube Music is asked. */
+async function goFrom(kind, song, name) {
+  let to = kind === "album" ? song.album_id && { id: song.album_id, name: song.album } : (song.artists || []).find(a => !name || a.name === name);
+  if (!to) {
+    const r = await api(`/api/music/about?id=${encodeURIComponent(song.videoId)}`);
+    if (!r || !r.ok) return;                                  // api() has said why
+    to = kind === "album" ? r.album : r.artists.find(a => a.name === name) || r.artists[0];
+  }
+  if (!to) { toast(kind === "album" ? "YouTube Music knows no album for this song" : "YouTube Music has no page for this artist", "warning"); return; }
+  setSmallWindow(false);
+  setAppTab("music"); if (!isDesktop()) setPlayerView("find");
+  const top = mpage.views[mpage.views.length - 1];
+  if (!top || top.id !== to.id) openItem({ type: kind, browseId: to.id, title: to.name });
+}
+/* "Artist & Artist · Album" with each of them to click */
+function paintByline(box, tr) {
+  const sig = JSON.stringify([tr.id, tr.artist, tr.album, tr.artists, tr.album_id]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig; box.textContent = ""; box.title = [tr.artist, tr.album].filter(Boolean).join(" · ");
+  const link = (text, kind, name) => {
+    const a = el("span", "mu-link", text); a.setAttribute("role", "link"); a.tabIndex = 0; a.title = `Go to ${kind === "album" ? "the album" : "the artist"} ${text}`;
+    a.onclick = () => goFrom(kind, { ...tr, videoId: tr.id }, name);
+    a.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); a.click(); } };
+    return a;
+  };
+  let rest = tr.artist || "", found = 0;
+  for (const { name } of tr.artists || []) {
+    const at = name ? rest.indexOf(name) : -1; if (at < 0) continue;
+    if (at) box.append(rest.slice(0, at));
+    box.append(link(name, "artist", name)); rest = rest.slice(at + name.length); found++;
+  }
+  if (rest) box.append(found || !tr.id ? rest : link(rest, "artist"));
+  if (tr.album) { if (tr.artist) box.append(" · "); box.append(tr.id ? link(tr.album, "album") : tr.album); }
+}
+
 /* everything you can do with a song, on its "more" button */
 function songMenu(anchor, it, opt = {}) {
   const song = it.videoId ? songOf(it) : null, items = [];
@@ -188,6 +228,8 @@ function songMenu(anchor, it, opt = {}) {
     items.push(menuItem(MU.mix, "Start a mix", () => startMix(song)));
     items.push(menuItem(isLiked(song.videoId) ? MU.hearted : MU.heart, isLiked(song.videoId) ? "Remove from liked songs" : "Like", () => toggleLike(song.videoId, anchor)));
     items.push(menuItem(MU.add, "Add to playlist…", () => openAddTo(anchor, song)));
+    items.push(menuItem(MU.person, "Go to artist", () => goFrom("artist", song)));
+    items.push(menuItem(MU.disc, "Go to album", () => goFrom("album", song)));
   }
   items.push(menuItem(MU.next, "Play next", () => enqueue(it, "next")));
   items.push(menuItem(MU.end, "Add to queue", () => enqueue(it, "end")));
@@ -229,7 +271,7 @@ setInterval(() => { if (!document.hidden && music.data && music.data.player && m
 
 /* Whole on the Music tab, small on every other one. The arrow changes that
    until the next change of tab. */
-const playerMini = () => !isDesktop() && document.body.dataset.app === "music" ? document.body.dataset.playerView !== "now"
+const playerMini = () => smallWindow() ? false : !isDesktop() && document.body.dataset.app === "music" ? document.body.dataset.playerView !== "now"
   : music.miniOverride ?? (document.body.dataset.app !== "music");
 /* a narrow window has room for one of three: what plays (the whole screen), what is next, finding something */
 function setPlayerView(v) {
@@ -238,6 +280,18 @@ function setPlayerView(v) {
   window.scrollTo(0, 0); if (music.data) renderMusic();
 }
 function setPlayerMini(on) { music.miniOverride = on; renderMusic(); }
+/* Hellrider's own window as nothing but the player, small and on top of the
+   others (app/shell/HellriderWindow.cs does the window). It lasts through a
+   reload, not through a new start. */
+const smallWindow = () => document.body.classList.contains("small-window");
+function setSmallWindow(on) {
+  if (!window.hellriderShell) return;
+  if (on) { closePop(); closeSheets(); }
+  document.body.classList.toggle("small-window", on);
+  try { sessionStorage.setItem("hr.small", on ? "1" : ""); } catch { /* then a reload is whole again */ }
+  try { window.chrome?.webview?.postMessage(on ? "mini 1" : "mini 0"); } catch {}
+  renderMusic();
+}
 function syncPlayerHeight() {
   const box = $("#music"), gone = box.classList.contains("hidden");
   document.documentElement.style.setProperty("--player-h", gone ? "0px" : `${box.offsetHeight + 14}px`);
@@ -248,9 +302,9 @@ function buildPlayer(box) {
   const row = el("div", "mu-row");
 
   const top = el("div", "mu-top");
-  const open = el("button", "mu-open"); open.title = "Show the Music tab"; open.onclick = () => { setAppTab("music"); if (!isDesktop()) setPlayerView("now"); };
-  const art = el("div", "mu-art"); art.innerHTML = UI.music;
-  const meta = el("div", "mu-meta"), title = el("div", "mu-title", "—"), artist = el("div", "mu-artist", "");
+  const open = el("div", "mu-open"), toTab = () => { setSmallWindow(false); setAppTab("music"); if (!isDesktop()) setPlayerView("now"); };
+  const art = el("button", "mu-art"); art.innerHTML = UI.music; art.title = "Show the Music tab"; art.setAttribute("aria-label", art.title); art.onclick = toTab;
+  const meta = el("div", "mu-meta"), title = el("button", "mu-title", "—"), artist = el("div", "mu-artist", ""); title.onclick = toTab;
   meta.append(title, artist); open.append(art, meta);
   const like = iconBtn("like-btn", "", "Like", () => { const s = nowSong(); if (s) toggleLike(s.videoId, like); });
   const add = iconBtn("add-btn", MU.add, "Add this song to a playlist", () => { const s = nowSong(); if (s) openAddTo(add, s); });
@@ -309,10 +363,12 @@ function buildPlayer(box) {
   const bot = el("button", "mini-pill mu-bot"), botCap = el("span", "mu-bot-cap", "music bot"), botAct = el("span", "mu-bot-act", "Join");
   bot.append(botCap, botAct);
   bot.onclick = () => botJoinLeave();
-  row.append(top, mid, side, bot, fold);
+  const small = iconBtn("small", MU.small, "", () => setSmallWindow(!smallWindow()));
+  const ends = el("div", "mu-ends"); if (window.hellriderShell) ends.append(small); ends.append(fold);
+  row.append(top, mid, side, bot, ends);
   const note = el("div", "mu-note hidden");
   box.append(note, row);
-  music.el = { row, art, title, artist, like, add, mix, t0, t1, seek, pp, rep, vr, vv, vFill, dr, dv, dFill, duck, note, mute, vol, fold, bot, botCap, botAct };
+  music.el = { row, art, title, artist, like, add, mix, t0, t1, seek, pp, rep, vr, vv, vFill, dr, dv, dFill, duck, note, mute, vol, fold, small, bot, botCap, botAct };
   new ResizeObserver(syncPlayerHeight).observe(box);
 }
 function playPause() {
@@ -327,12 +383,14 @@ function renderMusic() {
   const tap = state.engine && state.engine.music_tap;
   const live = !!(d && d.connected);
   // on every tab while YouTube Music is there; what to do about it when not, on the Music tab only
-  const show = !isLite() && (live || (document.body.dataset.app === "music" && !!d));
+  const show = !isLite() && (live || smallWindow() || (document.body.dataset.app === "music" && !!d));
   box.classList.toggle("hidden", !show);
   if (!music.el) buildPlayer(box);           // once, then updated in place: a push must not rebuild a slider mid-drag
   const e = music.el, mini = live && playerMini();
   box.classList.toggle("mini", mini); box.classList.toggle("bare", !live);
   if (!show) { syncPlayerHeight(); return; }
+  swapIcon(e.small, smallWindow() ? MU.whole : MU.small);
+  const st = smallWindow() ? "Back to the whole window" : "Only the player: a small window on top of the others"; e.small.title = st; e.small.setAttribute("aria-label", st);
   swapIcon(e.fold, mini ? MU.up : MU.down);
   const ft = mini ? "Show the whole player" : "Make the player small"; e.fold.title = ft; e.fold.setAttribute("aria-label", ft);
 
@@ -367,7 +425,7 @@ function renderMusic() {
   }
   e.note.textContent = "";
   e.note.classList.toggle("err", bad);
-  e.note.classList.toggle("hidden", !notes.length || (mini && !bad));
+  e.note.classList.toggle("hidden", !notes.length || ((mini || smallWindow()) && !bad));
   if (notes.length) e.note.append(el("span", "", notes.join("  ·  ")));
   paintBotButton();
 
@@ -378,7 +436,7 @@ function renderMusic() {
   if (tr && tr.thumb) { if (e.art.dataset.src !== tr.thumb) { e.art.dataset.src = tr.thumb; e.art.innerHTML = ""; const img = document.createElement("img"); img.src = tr.thumb; img.alt = ""; e.art.appendChild(img); } }
   else if (e.art.dataset.src) { e.art.dataset.src = ""; e.art.innerHTML = UI.music; }
   e.title.textContent = tr ? (tr.title || "—") : "Nothing playing"; e.title.title = e.title.textContent;
-  e.artist.textContent = tr ? [tr.artist, tr.album].filter(Boolean).join(" · ") : "pick something to play";
+  if (tr) paintByline(e.artist, tr); else { e.artist.dataset.sig = ""; e.artist.title = ""; e.artist.textContent = "pick something to play"; }
   for (const b of [e.like, e.add, e.mix]) b.disabled = !song;
   paintLike(e.like, song ? song.videoId : "");
   paintProgress();
@@ -605,7 +663,7 @@ async function doSearch(typing = false) {
 }
 async function openItem(it) {
   const id = it.type === "playlist" ? it.playlistId || it.browseId : it.browseId;
-  const v = { kind: "inside", data: null, draw(box) {
+  const v = { kind: "inside", id, data: null, draw(box) {
     const d = this.data || {}, whole = { ...it, title: it.title || d.title, playlistId: d.playlistId || it.playlistId || null };
     const head = el("div", "mu-hero"), wrap = el("div", "mu-meta"), acts = el("div", "mu-acts");
     wrap.append(el("div", "mu-hero-title", whole.title || "—"), el("div", "pl-sub", d.subtitle || it.subtitle || ""));

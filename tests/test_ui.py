@@ -513,7 +513,7 @@ def test_the_player_is_on_every_tab(app_url, cdp):
     assert out["seen"] == [True, True, True] and out["mini"] and out["inside"]
     assert out["small"] == [False, True, True]        # whole on the Music tab, small elsewhere
     assert "sign in to YouTube Music" in out["needs"] and out["lists"] == ["Crypt"]
-    assert out["menu"] == ["Play now", "Start a mix", "Like", "Add to playlist…", "Play next", "Add to queue", "Remove from queue"]
+    assert out["menu"] == ["Play now", "Start a mix", "Like", "Add to playlist…", "Go to artist", "Go to album", "Play next", "Add to queue", "Remove from queue"]
     assert out["time"] == "0:30"
     # the bot button: on the whole player only, and only for a bot that is set up
     assert out["bot"] == {"join": "Join", "whole": True, "mini": False, "leave": "Leave", "where": "in Crypt Hall", "none": False}

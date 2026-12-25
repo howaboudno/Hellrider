@@ -2468,6 +2468,8 @@ function init() {
   initMusic();
   setAppTab(prefs.get("hr.app", "music"));
   applyEdition();
+  let small = ""; try { small = sessionStorage.getItem("hr.small"); } catch {}
+  setSmallWindow(!!small && !isLite());                    // the window hears it either way
   setScenesOpen(prefs.get("hr.scenesOpen", "0") === "1");
   initUpload();
   initKeys();

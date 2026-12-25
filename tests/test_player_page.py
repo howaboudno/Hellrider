@@ -73,6 +73,7 @@ def test_plays_and_every_button(cdp, site):  # noqa: F811
     assert out["ready"] == 1 and out["empty"] is None
     a = out["a"]
     assert a["video"]["id"] == "s1" and a["video"]["author"] == "Band A" and a["video"]["album"] == "The album"
+    assert a["video"]["artists"] == [{"name": "Band A", "id": "UCband"}] and a["video"]["albumId"] == "MPREb1"
     assert a["playlistId"] == "PLown" and a["signedIn"] is True and a["player"]["trackState"] == 1
     assert (out["paused"], out["playing"]) == (0, 1)
     assert (out["second"], out["first"], out["third"]) == ("Second song", "First song", "Third song")
