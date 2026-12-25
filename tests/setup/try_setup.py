@@ -135,6 +135,38 @@ def show_window(home, program):
     wait("a window", 30, lambda: windows(home))
 
 
+PINS = Path(os.environ["APPDATA"]) / "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar"
+
+
+def shell(*args):
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                        str(ROOT / "tests" / "setup" / "shellprops.ps1"), *args], capture_output=True, text=True)
+    assert r.returncode == 0 and not r.stderr.strip(), r.stderr
+    return r.stdout.strip()
+
+
+def target(name):
+    return ps(f"$l = (New-Object -ComObject WScript.Shell).CreateShortcut('{PINS / name}'); $l.TargetPath + '|' + $l.IconLocation")
+
+
+def old_pins():
+    """Pins as an older version's window left them: into a version's folder, one of them deleted since."""
+    PINS.mkdir(parents=True, exist_ok=True)
+    elsewhere = HOME.parent / "Hellrider Other" / "versions" / "1" / "bin" / "HellriderWindow.exe"
+    for name, to in (("HellriderWindow.lnk", HOME / "versions" / M["program"]["folder"] / "bin" / "HellriderWindow.exe"),
+                     ("Gone.lnk", HOME / "versions" / "4.2.1-b27" / "bin" / "HellriderWindow.exe"), ("Other.lnk", elsewhere)):
+        ps(f"$l = (New-Object -ComObject WScript.Shell).CreateShortcut('{PINS / name}'); $l.TargetPath = '{to}'; $l.Save()")
+        assert target(name).startswith(str(to)), target(name)
+    assert shell("-Link", str(PINS / "HellriderWindow.lnk"), "-SetId", "Hellrider.App") == "Hellrider.App"
+
+
+def pins_are_right():
+    good = f"{HOME}\\Hellrider.exe|{HOME}\\Hellrider.exe,0"
+    wait("the pins are repaired", 40, lambda: target("HellriderWindow.lnk") == good and target("Gone.lnk") == good)
+    assert "Hellrider Other" in target("Other.lnk"), "another Hellrider's pin is none of ours"
+    assert shell("-Link", str(PINS / "HellriderWindow.lnk")) == "Hellrider.App", "the pin forgot whose window it is"
+
+
 def two_versions():
     """A test version and the normal one, side by side on one port: the one
     that is clicked closes the other, window and all."""
@@ -149,6 +181,10 @@ def two_versions():
         return wait(f"build {build} runs", 90, lambda: call("/api/app/version")["build"] == build)
 
     show_window(HOME, program)
+    pid = ps(f"(Get-CimInstance Win32_Process -Filter \"Name='HellriderWindow.exe'\" | "
+             f"Where-Object {{ $_.ExecutablePath -like '{HOME}\\*' }}).ProcessId")
+    told = wait("the window says what to pin", 15, lambda: shell("-WindowOf", pid))
+    assert told == f'"{HOME}\\Hellrider.exe"|Hellrider|{HOME}\\Hellrider.exe,0|Hellrider.App', told
     subprocess.Popen([str(other / "Hellrider.exe")])
     runs(theirs["build"])
     assert windows(HOME) == 0, "the window of the one that was replaced is still there"
@@ -241,9 +277,11 @@ def main():
     assert window.exists()
 
     step("a restart, and how long a warm start takes")
+    old_pins()
     call("/api/app/restart", post=True)
     time.sleep(3)
     wait("restarted", 60, lambda: call("/api/app/version"))
+    pins_are_right()
 
     step("another version beside it")
     two_versions()

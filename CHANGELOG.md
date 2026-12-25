@@ -3,6 +3,13 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.14.2 — 2026-12-25 — Hellrider stays pinned to the taskbar
+
+- Pinned to the taskbar, Hellrider now keeps working after every update. The pin used to point
+  into the folder of the version it was made with. In versions before 4.14.1 a click on it did
+  nothing, and a later update deleted that folder, so the pin lost its icon.
+- A pin you already have is repaired by itself, shortly after this version starts.
+
 ## v4.14.1 — 2026-12-24 — The normal Hellrider replaces a running test version
 
 - Opening the normal Hellrider while a test version runs closes the test version, its window

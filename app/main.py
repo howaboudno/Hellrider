@@ -467,6 +467,10 @@ def main():
         deckplugin.give_key(keys["deck"], port)
         deckplugin.give_look(settings.get("deck"))
         oldgoogle.later(paths.DATA, revoke=not is_test_version())
+        from . import pins
+        tidy_pins = threading.Timer(10.0, pins.repair)      # not while everything starts
+        tidy_pins.daemon = True
+        tidy_pins.start()
     (paths.DATA / "qr.png").unlink(missing_ok=True)      # the phone's address, up to 4.2
 
     from . import window as appwindow

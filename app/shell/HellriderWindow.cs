@@ -101,11 +101,19 @@ static class Program
     // nothing said: then the click means Hellrider itself.
     static int StartHellrider()
     {
-        string home = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
-        string exe = Path.Combine(home, "Hellrider.exe");
-        if (!File.Exists(exe)) return 64;
+        string exe = Installed();
+        if (exe == null) return 64;
         Process.Start(exe);
         return 0;
+    }
+
+    // Hellrider.exe, which an update leaves where it is; this program sits in
+    // versions\<version>\bin. null for a checkout.
+    public static string Installed()
+    {
+        string home = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        string exe = Path.Combine(home, "Hellrider.exe");
+        return File.Exists(exe) ? exe : null;
     }
 
     static int Hosted(string[] needs)
@@ -118,6 +126,61 @@ static class Program
         if (Options.ContainsKey("player")) Application.Run(new PlayerForm());
         else Application.Run(new LibraryForm());
         return Environment.ExitCode;
+    }
+}
+
+// What Windows pins when this window is pinned to the taskbar: Hellrider.exe.
+// Left to itself it pins this very program, whose folder a later update deletes.
+static class Identity
+{
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    struct PropertyKey { public Guid Set; public uint Id; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PropVariant { public ushort Type, R1, R2, R3; public IntPtr Value, More; }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        void GetCount(out uint count);
+        void GetAt(uint index, out PropertyKey key);
+        void GetValue(ref PropertyKey key, out PropVariant value);
+        void SetValue(ref PropertyKey key, ref PropVariant value);
+        void Commit();
+    }
+
+    [DllImport("shell32.dll", PreserveSig = false)]
+    static extern void SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, out IPropertyStore store);
+
+    const uint COMMAND = 2, ICON = 3, NAME = 4, ID = 5;     // System.AppUserModel.Relaunch*, .ID
+
+    static void Set(IPropertyStore store, uint id, string text)     // null takes it away
+    {
+        PropertyKey key = new PropertyKey { Set = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = id };
+        PropVariant v = new PropVariant();
+        if (text != null) { v.Type = 31; v.Value = Marshal.StringToCoTaskMemUni(text); }        // VT_LPWSTR
+        try { store.SetValue(ref key, ref v); }
+        finally { if (text != null) Marshal.FreeCoTaskMem(v.Value); }
+    }
+
+    // on: when the window is made; off: before it goes, as Windows asks
+    public static void Tell(IntPtr hwnd, bool on)
+    {
+        string exe = Program.Installed();
+        if (exe == null) return;
+        try
+        {
+            Guid iid = typeof(IPropertyStore).GUID;
+            IPropertyStore store;
+            SHGetPropertyStoreForWindow(hwnd, ref iid, out store);
+            Set(store, COMMAND, on ? "\"" + exe + "\"" : null);
+            Set(store, NAME, on ? Program.Name : null);
+            Set(store, ICON, on ? exe + ",0" : null);
+            Set(store, ID, on ? Program.Name.Replace(" ", "") + ".App" : null);
+            store.Commit();
+            Marshal.ReleaseComObject(store);
+        }
+        catch (Exception e) { Shell.Log("taskbar: " + e.Message); }     // the window works without it
     }
 }
 
@@ -191,11 +254,18 @@ class Shell : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        Identity.Tell(Handle, true);
         Caption(Color.FromArgb(0x0f, 0x11, 0x15));
         IntPtr menu = GetSystemMenu(Handle, false);
         AppendMenu(menu, MF_SEPARATOR, 0, null);
         AppendMenu(menu, TopMost ? MF_CHECKED : 0, CMD_ON_TOP, "Always on top");
         AppendMenu(menu, 0, CMD_RELOAD, "Reload interface");
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        Identity.Tell(Handle, false);
+        base.OnHandleDestroyed(e);
     }
 
     void Caption(Color c)
