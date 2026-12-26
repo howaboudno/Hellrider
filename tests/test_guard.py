@@ -415,13 +415,13 @@ def test_the_old_google_key_is_handed_back(tmp_path, monkeypatch):
     class Done:
         def close(self):
             pass
-    monkeypatch.setattr(oldgoogle.urllib.request, "urlopen", lambda r, timeout: sent.append(r.data) or Done())
+    monkeypatch.setattr(oldgoogle.urllib.request, "urlopen", lambda r, timeout, context=None: sent.append(r.data) or Done())
     f = tmp_path / "google.json"
     f.write_text('{"refresh_token": "abc"}')
     assert oldgoogle.clean_up(tmp_path, revoke=False) and not sent and not f.exists()     # a test version's copy
     f.write_text('{"refresh_token": "abc"}')
 
-    def offline(r, timeout):
+    def offline(r, timeout, context=None):
         raise OSError("no internet")
     good = oldgoogle.urllib.request.urlopen
     monkeypatch.setattr(oldgoogle.urllib.request, "urlopen", offline)
@@ -439,7 +439,7 @@ def test_an_update_from_elsewhere_is_refused(monkeypatch):
         def close(self): pass
     for url, ok in (("https://objects.githubusercontent.com/x", True), ("https://github.com/x", True), ("http://github.com/x", False),
                     ("https://evilgithub.com/x", False), ("https://github.com.evil.example/x", False)):
-        monkeypatch.setattr(updater.urllib.request, "urlopen", lambda r, timeout, u=url: R(u))
+        monkeypatch.setattr(updater.urllib.request, "urlopen", lambda r, timeout, context=None, u=url: R(u))
         if ok:
             updater._open("https://api.github.com/x")
         else:

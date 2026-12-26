@@ -11,7 +11,6 @@ import re
 import threading
 import time
 import urllib.parse
-import urllib.request
 import zipfile
 from contextlib import asynccontextmanager
 
@@ -22,7 +21,7 @@ from fastapi.responses import (HTMLResponse, JSONResponse,
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import UploadFile
 
-from . import VERSION, deckplugin, paths, preview, storage, ytfollowed
+from . import VERSION, deckplugin, net, paths, preview, storage, ytfollowed
 from .engine.soundboard import MAX_BYTES
 from .dial import Dial, DialError, setup_dial_log
 from .guard import Guard, Keys
@@ -399,7 +398,7 @@ def create_app(engine, extras: dict) -> Guard:
             if not url.startswith("https://") or not host.endswith(ART_HOSTS):
                 return Response(status_code=404)
             try:
-                with urllib.request.urlopen(url, timeout=5) as r:
+                with net.urlopen(url, timeout=5) as r:
                     kind = r.headers.get_content_type()
                     if not kind.startswith("image/") or not (urllib.parse.urlparse(r.geturl()).hostname or "").endswith(ART_HOSTS):
                         return Response(status_code=404)

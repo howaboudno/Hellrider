@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import net
+
 log = logging.getLogger("oldgoogle")
 
 REVOKE = "https://oauth2.googleapis.com/revoke"
@@ -29,7 +31,7 @@ def clean_up(data: Path, revoke: bool = True) -> bool:
             key = None
         if key and revoke:
             try:
-                urllib.request.urlopen(urllib.request.Request(
+                net.urlopen(urllib.request.Request(
                     REVOKE, data=urllib.parse.urlencode({"token": key}).encode()), timeout=10).close()
             except urllib.error.HTTPError:
                 pass                                  # Google no longer knows it: as good as handed back

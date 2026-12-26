@@ -3,7 +3,7 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
-## v4.15.0 — 2026-12-25 — Only the player, and on to the artist
+## v4.15.1 — 2026-12-26 — Only the player, and on to the artist
 
 - **Small window**: the new button at the right end of the player turns Hellrider's window into
   just the player, small and on top of your other windows. Drag it higher for a big cover, or
@@ -13,6 +13,8 @@ any of them (your `data\` is never touched).
   menu has **Go to artist** and **Go to album** too, on the phone as well.
 - **Updates**: Hellrider looks for a new version a minute after it starts and once a day after
   that, and tells you when there is one. It installs nothing until you press the button.
+- **"Could not reach GitHub to look for an update"** no longer appears when the PC
+  has an expired certificate: Hellrider brings its own list of trusted ones.
 
 ## v4.14.2 — 2026-12-25 — Hellrider stays pinned to the taskbar
 

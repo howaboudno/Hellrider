@@ -36,7 +36,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import VERSION, paths, storage
+from . import VERSION, net, paths, storage
 
 log = logging.getLogger("update")
 
@@ -58,7 +58,7 @@ def _open(url: str, timeout: float = 20.0):
         raise UpdateError("The update has an address Hellrider does not trust.")
     req = urllib.request.Request(url, headers={"User-Agent": "Hellrider", "Accept": "application/octet-stream"
                                                if "/releases/assets/" in url else "application/vnd.github+json"})
-    r = urllib.request.urlopen(req, timeout=timeout)
+    r = net.urlopen(req, timeout=timeout)
     u = urllib.parse.urlsplit(r.geturl())                 # GitHub passes a download on to another of its own
     if not (u.scheme == "https" and ("." + (u.hostname or "")).endswith(HOSTS)) \
             and not (api and r.geturl().startswith(api)):
@@ -185,7 +185,9 @@ class Updater:
                 self.error = self.error if quiet else str(e)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log.info("update check: %s", e)
-                self.error = self.error if quiet else "Could not reach GitHub to look for an update."
+                if not quiet:
+                    self.error = ("Something answered that could not prove it is GitHub, so Hellrider did not look any further. "
+                                  "Is the date of this PC right?" if net.unverified(e) else "Could not reach GitHub to look for an update.")
             self._set(status="idle")
         return self.snapshot()
 
