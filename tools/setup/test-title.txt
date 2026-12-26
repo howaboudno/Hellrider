@@ -1,1 +1,1 @@
-Small player window, artist and album links
+Small player with queue and search, artist and album links

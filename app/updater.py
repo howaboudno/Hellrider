@@ -1,5 +1,6 @@
-"""The Update button: looks for a newer Hellrider on GitHub, when asked to, and
-installs it. Nothing looks by itself.
+"""The Update button: looks for a newer Hellrider on GitHub, soon after a start,
+once a day after that and when asked to. It only looks: nothing is downloaded or
+installed until the button is pressed.
 
 Only a Hellrider that came from Hellrider-Setup.exe updates itself. It lives in
 
@@ -42,6 +43,8 @@ log = logging.getLogger("update")
 HOSTS = (".github.com", ".githubusercontent.com")
 RESULT = "update-result.json"
 RESULT_WAIT_S = 120
+FIRST_LOOK_S = 60             # after a start: the voice and the music go first
+EVERY_S, AGAIN_S = 24 * 3600, 3600      # again when GitHub could not be reached
 _SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\Z")
 
 
@@ -148,6 +151,14 @@ class Updater:
     def start(self):
         if self.supported:
             threading.Thread(target=self._await_result, name="update-result", daemon=True).start()
+            threading.Thread(target=self._daily, name="update-look", daemon=True).start()
+
+    def _daily(self):
+        wait = FIRST_LOOK_S
+        while not self._stop.wait(wait):
+            before = self.checked_at
+            self.check(quiet=True)
+            wait = EVERY_S if self.checked_at != before else AGAIN_S
 
     def stop(self):
         self._stop.set()
@@ -156,24 +167,25 @@ class Updater:
         base = os.environ.get("HELLRIDER_UPDATE_API") or "https://api.github.com"
         return f"{base}/repos/{self.build['repo']}/releases"
 
-    def check(self) -> dict:
-        """Ask GitHub."""
+    def check(self, quiet: bool = False) -> dict:
+        """Ask GitHub. `quiet`: nobody asked, so nobody hears that it failed."""
         if not self.supported:
             return self.snapshot()
         with self._lock:
             if self.status not in ("idle",):
                 return self.snapshot()
-            self._set(status="checking", error="")
+            self._set(status="checking", error=self.error if quiet else "")
             try:
                 self.found = self._look()
                 self.checked_at = time.time()
                 if self.found:
                     log.info("update available: %s (build %s)", self.found["version"], self.found["build"])
             except UpdateError as e:
-                self.error = str(e)
+                log.info("update check: %s", e)
+                self.error = self.error if quiet else str(e)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log.info("update check: %s", e)
-                self.error = "Could not reach GitHub to look for an update."
+                self.error = self.error if quiet else "Could not reach GitHub to look for an update."
             self._set(status="idle")
         return self.snapshot()
 

@@ -683,7 +683,8 @@ voice samples the tests use, `tools\stop.ps1` is run.bat's failsafe,
   key needs, nothing else. A new route is closed until a key is sent;
   `test_guard.py` finds it by itself.
 - What goes out: the YouTube Music page and search, Discord (the bot), and
-  GitHub when you press *Check for updates*. Nothing on its own accord.
+  GitHub (is there a newer version: a minute after a start, once a day and when
+  you press *Check for updates*). Installing one always takes your click.
 - Every control endpoint is idempotent and safe to hammer (D51);
   `/trigger/*` are GET aliases for controllers that can only fetch a URL
   (D52).

@@ -81,6 +81,32 @@ def test_a_newer_build_is_offered_and_an_older_one_is_not(tmp_path, github):
     assert u.check()["available"] is None
 
 
+def test_it_looks_by_itself_and_installs_nothing(tmp_path, github, monkeypatch):
+    monkeypatch.setattr(updater, "FIRST_LOOK_S", 0.05)
+    monkeypatch.setattr(updater, "EVERY_S", 0.2)
+    monkeypatch.setattr(updater, "AGAIN_S", 0.1)
+    u = install(tmp_path)
+    before = sorted(p.name for p in u.home.rglob("*"))
+    looks, look = [], u._look
+
+    def once_offline():
+        looks.append(1)
+        if len(looks) == 1:
+            raise OSError("no network yet")
+        return look()
+    monkeypatch.setattr(u, "_look", once_offline)
+    github(tmp_path, 6)
+    u.start()
+    try:
+        end = time.time() + 10
+        while (len(looks) < 3 or not u.snapshot()["available"]) and time.time() < end:
+            time.sleep(0.02)
+        assert u.snapshot()["available"]["build"] == 6 and not u.error       # the failed look stays quiet
+        assert len(looks) >= 3 and sorted(p.name for p in u.home.rglob("*") if p.name not in ("program-6.zip",)) == before
+    finally:
+        u.stop()
+
+
 def test_nothing_published_yet_is_not_an_error(tmp_path, github):
     r = install(tmp_path).check()
     assert r["available"] is None and r["error"] == ""

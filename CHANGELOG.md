@@ -6,10 +6,13 @@ any of them (your `data\` is never touched).
 ## v4.15.0 — 2026-12-25 — Only the player, and on to the artist
 
 - **Small window**: the new button at the right end of the player turns Hellrider's window into
-  just the player, small and on top of your other windows. Drag it higher for a big cover. The
-  same button brings the whole window back where it was. It remembers its own place and size.
+  just the player, small and on top of your other windows. Drag it higher for a big cover, or
+  fold out the queue and the search with the list button. The button with the arrows brings the
+  whole window back where it was. It remembers its own place and size.
 - **Artist and album**: click the artist or the album under the song to go there. Every song's
   menu has **Go to artist** and **Go to album** too, on the phone as well.
+- **Updates**: Hellrider looks for a new version a minute after it starts and once a day after
+  that, and tells you when there is one. It installs nothing until you press the button.
 
 ## v4.14.2 — 2026-12-25 — Hellrider stays pinned to the taskbar
 

@@ -193,8 +193,8 @@ async function goFrom(kind, song, name) {
     to = kind === "album" ? r.album : r.artists.find(a => a.name === name) || r.artists[0];
   }
   if (!to) { toast(kind === "album" ? "YouTube Music knows no album for this song" : "YouTube Music has no page for this artist", "warning"); return; }
-  setSmallWindow(false);
-  setAppTab("music"); if (!isDesktop()) setPlayerView("find");
+  if (smallWindow()) setSmallList("find");
+  else { setAppTab("music"); if (!isDesktop()) setPlayerView("find"); }
   const top = mpage.views[mpage.views.length - 1];
   if (!top || top.id !== to.id) openItem({ type: kind, browseId: to.id, title: to.name });
 }
@@ -254,7 +254,7 @@ function onMusic(d) {
   music.data = d; music.at = performance.now();
   renderMusic(); updateLinks();
   if (d.account && d.account.connected && !was) { likes.clear(); mpage.sig = {}; if (!$("#settings").classList.contains("hidden")) renderSettings(); }
-  if (document.body.dataset.app === "music") renderMusicPage(false, before !== (d.track && d.track.id));
+  if (musicListsShown()) renderMusicPage(false, before !== (d.track && d.track.id));
 }
 const progressNow = () => {
   const p = music.data && music.data.player; if (!p) return 0;
@@ -286,11 +286,25 @@ function setPlayerMini(on) { music.miniOverride = on; renderMusic(); }
 const smallWindow = () => document.body.classList.contains("small-window");
 function setSmallWindow(on) {
   if (!window.hellriderShell) return;
-  if (on) { closePop(); closeSheets(); }
+  if (on) { closePop(); closeSheets(); } else delete document.body.dataset.small;
   document.body.classList.toggle("small-window", on);
   try { sessionStorage.setItem("hr.small", on ? "1" : ""); } catch { /* then a reload is whole again */ }
   try { window.chrome?.webview?.postMessage(on ? "mini 1" : "mini 0"); } catch {}
-  renderMusic();
+  if (on && prefs.get("hr.smallList", "0") === "1") setSmallList("next"); else renderMusic();
+}
+/* under the small player, folded out: "next" (the queue), "find" (search and your playlists), "" folds it in.
+   The same two lists as on the Music tab; the window grows and shrinks with it. */
+const smallList = () => (smallWindow() && document.body.dataset.small) || "";
+const musicListsShown = () => smallWindow() ? !!smallList() : document.body.dataset.app === "music";
+function setSmallList(what) {
+  const was = smallList(); closePop();
+  if (what) document.body.dataset.small = what; else delete document.body.dataset.small;
+  $$("#mu-small-views .seg").forEach(b => { const on = b.dataset.list === what; b.classList.toggle("seg-on", on); b.setAttribute("aria-pressed", on); });
+  if (!!was !== !!what) {
+    prefs.set("hr.smallList", what ? "1" : "0");
+    try { window.chrome?.webview?.postMessage(what ? "mini 2" : "mini 1"); } catch {}
+  }
+  renderMusic(); if (what) renderMusicPage(!was);
 }
 function syncPlayerHeight() {
   const box = $("#music"), gone = box.classList.contains("hidden");
@@ -333,7 +347,7 @@ function buildPlayer(box) {
   const side = el("div", "mu-side");
   const vol = el("label", "mu-sl"), vr = document.createElement("input"), vv = el("span", "v", "");
   vr.type = "range"; vr.min = 0; vr.max = 100; vr.step = 1; vr.title = "How loud you hear the music. Discord does not change";
-  vol.append(el("span", "", "You hear"), vr, vv);
+  vr.setAttribute("aria-label", "How loud you hear the music"); vol.append(el("span", "", "You hear"), vr, vv);
   const vFill = () => vr.style.setProperty("--fill", `${(vr.value - vr.min) / (vr.max - vr.min) * 100}%`);
   /* not every pixel is a command, but the last one always is */
   let volLast = 0, volTimer = null, volPending = null;
@@ -364,11 +378,12 @@ function buildPlayer(box) {
   bot.append(botCap, botAct);
   bot.onclick = () => botJoinLeave();
   const small = iconBtn("small", MU.small, "", () => setSmallWindow(!smallWindow()));
-  const ends = el("div", "mu-ends"); if (window.hellriderShell) ends.append(small); ends.append(fold);
+  const lists = iconBtn("lists", UI.list, "", () => setSmallList(smallList() ? "" : "next"));       // in the small window only
+  const ends = el("div", "mu-ends"); if (window.hellriderShell) ends.append(lists, small); ends.append(fold);
   row.append(top, mid, side, bot, ends);
   const note = el("div", "mu-note hidden");
   box.append(note, row);
-  music.el = { row, art, title, artist, like, add, mix, t0, t1, seek, pp, rep, vr, vv, vFill, dr, dv, dFill, duck, note, mute, vol, fold, small, bot, botCap, botAct };
+  music.el = { row, art, title, artist, like, add, mix, t0, t1, seek, pp, rep, vr, vv, vFill, dr, dv, dFill, duck, note, mute, vol, fold, small, lists, bot, botCap, botAct };
   new ResizeObserver(syncPlayerHeight).observe(box);
 }
 function playPause() {
@@ -391,6 +406,7 @@ function renderMusic() {
   if (!show) { syncPlayerHeight(); return; }
   swapIcon(e.small, smallWindow() ? MU.whole : MU.small);
   const st = smallWindow() ? "Back to the whole window" : "Only the player: a small window on top of the others"; e.small.title = st; e.small.setAttribute("aria-label", st);
+  const lt = smallList() ? "Hide the queue" : "Show the queue and search"; e.lists.title = lt; e.lists.setAttribute("aria-label", lt); e.lists.setAttribute("aria-expanded", !!smallList()); e.lists.classList.toggle("on", !!smallList());
   swapIcon(e.fold, mini ? MU.up : MU.down);
   const ft = mini ? "Show the whole player" : "Make the player small"; e.fold.title = ft; e.fold.setAttribute("aria-label", ft);
 
@@ -443,7 +459,7 @@ function renderMusic() {
   swapIcon(e.pp, pl.playing ? UI.pause : UI.play); const pt = pl.playing ? "Pause" : "Play"; e.pp.title = pt; e.pp.setAttribute("aria-label", pt);
   swapIcon(e.rep, pl.repeat === 2 ? MU.repeat1 : MU.repeat); e.rep.classList.toggle("on", pl.repeat === 1 || pl.repeat === 2);
   const rt = pl.repeat === 2 ? "Repeats this song" : pl.repeat === 1 ? "Repeats the queue" : "Repeat is off"; e.rep.title = rt; e.rep.setAttribute("aria-label", rt);
-  e.mute.classList.toggle("on", !!pl.muted);
+  e.mute.classList.toggle("on", !!pl.muted); swapIcon(e.mute, !smallWindow() ? UI.ear : pl.muted ? UI.volOff : UI.vol);       // small: in place of "You hear"
   const mt = pl.muted ? "Muted for you, Discord still hears it. Tap to unmute" : "Mute the music for you. Discord keeps hearing it"; e.mute.title = mt; e.mute.setAttribute("aria-label", mt);
   if (!music.seeking && pl.volume != null && document.activeElement !== e.vr) { e.vr.value = pl.volume; e.vv.textContent = pl.muted ? "muted" : pl.volume; e.vFill(); }
   e.vol.title = pl.on ? `The GoXLR's ${pl.on} channel: the same volume as its fader. Discord does not change` : "How loud you hear the music. Discord does not change";
@@ -812,6 +828,7 @@ function initMusic() {
   $("#mu-q").addEventListener("input", () => { clearTimeout(mpage.wait); const n = $("#mu-q").value.trim().length; if (!n || n > 1) mpage.wait = setTimeout(doSearch, 250, true); });
   initSort($("#mu-queue"), { row: ".pl-row", grip: ".mu-grip", move: moveSong, redraw: () => renderMusicPage(false, false), busy: on => { mpage.dragging = on; } }); $("#mu-save").onclick = () => openSaveQueue($("#mu-save"));
   $("#mu-back").onclick = goBack;
+  $$("#mu-small-views .seg").forEach(b => b.onclick = () => { setSmallList(b.dataset.list); if (b.dataset.list === "find") $("#mu-q").select(); });
   $$("#mu-kinds .radio-pill").forEach(b => b.onclick = () => setKind(b.dataset.kind));
 }
 

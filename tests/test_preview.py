@@ -358,6 +358,13 @@ def test_only_the_player_in_a_small_window(page, cdp):  # noqa: F811
       out.shell = vis('.mu-ends .small'); music.el.small.click(); await wait(200);
       const b = document.querySelector('#music').getBoundingClientRect(); out.fills = b.left === 0 && b.top === 0 && b.width === innerWidth && b.height === innerHeight;
       out.rest = ['#topbar', '#mixer', '.fold', '.mu-bot'].filter(vis); out.kept = sessionStorage.getItem('hr.small'); out.play = vis('.mu-ctl .big') && vis('.mu-ends .small');
-      document.querySelector('.mu-artist .mu-link').click(); await wait(400);
-      out.back = !smallWindow() && vis('#topbar') && vis('.mu-hero-title') && !sessionStorage.getItem('hr.small'); out.said = said.filter(m => m.startsWith('mini')); return out; })()""", 1280)
-    assert out == {"browser": False, "shell": True, "fills": True, "rest": [], "kept": "1", "play": True, "back": True, "said": ["mini 1", "mini 0"]}
+      out.words = vis('.mu-sl > span') || vis('.mu-sl + .mu-sl'); out.volume = vis('.mumute') && vis('.mu-sl input');
+      music.el.lists.click(); await wait(300); out.queue = vis('#mu-queue .pl-row') && !vis('#mu-q') && !vis('#topbar') && !vis('#page-mixer') && vis('.mu-ctl .big');
+      const [next, find] = document.querySelectorAll('#mu-small-views .seg'); find.click(); await wait(200); out.search = vis('#mu-q') && document.activeElement.id === 'mu-q' && !vis('#mu-queue');
+      const q = document.querySelector('#mu-q'); q.value = 'har'; q.dispatchEvent(new Event('input')); await wait(600); out.found = vis('#mu-browse .pl-row');
+      next.click(); document.querySelector('.mu-artist .mu-link').click(); await wait(400); out.artist = smallWindow() && vis('.mu-hero-title') && !vis('#topbar');
+      music.el.lists.click(); await wait(200); out.folded = !vis('#page-music'); music.el.lists.click(); music.el.small.click(); await wait(200);
+      out.back = !smallWindow() && vis('#topbar') && !document.body.dataset.small && !sessionStorage.getItem('hr.small'); out.said = said.filter(m => m.startsWith('mini')); return out; })()""", 1280)
+    assert out == {"browser": False, "shell": True, "fills": True, "rest": [], "kept": "1", "play": True, "words": False, "volume": True,
+                   "queue": True, "search": True, "found": True, "artist": True, "folded": True, "back": True,
+                   "said": ["mini 1", "mini 2", "mini 1", "mini 2", "mini 0"]}

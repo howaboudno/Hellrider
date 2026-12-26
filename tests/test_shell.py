@@ -239,8 +239,22 @@ def test_only_the_player_small_and_on_top_and_back(shell):
     assert until(lambda: rect(shell.hwnd) == was and on_top() == top), rect(shell.hwnd)
     evaluate(shell.debug_port, "setSmallWindow(true)")                          # it remembers its own place
     assert until(lambda: rect(shell.hwnd) == (small[0] - 60, small[1] - 40, *small[2:]) and on_top()), rect(shell.hwnd)
-    evaluate(shell.debug_port, "setSmallWindow(false)")
+    # the queue folds out upwards here, in the lower half of the screen, and in again
+    x, y, w, h = rect(shell.hwnd)
+    evaluate(shell.debug_port, "setSmallList('next')")
+    assert until(lambda: rect(shell.hwnd)[3] > h + 100), rect(shell.hwnd)
+    out = rect(shell.hwnd)
+    assert (out[0], out[1] + out[3], out[2]) == (x, y + h, w) and out[1] >= 0
+    got = until(lambda: saved() if "mini_list_h" in saved() else None)
+    assert int(got["mini_h"]) == h
+    evaluate(shell.debug_port, "setSmallList('')")
+    assert until(lambda: rect(shell.hwnd) == (x, y, w, h)), rect(shell.hwnd)
+    evaluate(shell.debug_port, "setSmallList('next')")
+    assert until(lambda: rect(shell.hwnd) == out)
+    evaluate(shell.debug_port, "setSmallWindow(false)")                         # whole again from there too
     assert until(lambda: rect(shell.hwnd) == was)
+    got = until(lambda: saved() if saved().get("mini_h") == str(h) else None)
+    assert got and int(got["mini_y"]) == y
 
 
 def test_it_opens_where_it_was_and_never_off_screen(app, tmp_path):

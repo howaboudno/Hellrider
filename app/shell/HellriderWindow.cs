@@ -206,10 +206,12 @@ class Shell : Form
     FormWindowState lastState = FormWindowState.Normal;
     bool quitting;
 
-    // the player alone, small and on top of the others: the page asks for it ("mini 1")
+    // the player alone, small and on top of the others: the page asks for it
     static readonly Size FullLeast = new Size(380, 520);
-    bool mini, miniTop = true, fullTop, fullMaximized;
+    // ("mini 1"), with a list folded out under it ("mini 2"), or whole again ("mini 0")
+    bool mini, miniList, miniUp, miniTop = true, fullTop, fullMaximized;
     Rectangle miniBounds, fullBounds;                       // empty: not known yet
+    int miniLow, listHeight, listGiven;                     // folded in; folded out as the user wants it, and as it got
 
     public Shell()
     {
@@ -305,6 +307,7 @@ class Shell : Form
         }
         else
         {
+            MiniList(false);
             miniBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             miniTop = TopMost;
             mini = false;
@@ -317,6 +320,38 @@ class Shell : Form
         }
         CheckMenuItem(GetSystemMenu(Handle, false), CMD_ON_TOP, TopMost ? MF_CHECKED : 0);
         Save();
+    }
+
+    // The list folds out to where there is room: down from a window in the upper
+    // half of the screen, up from one in the lower half.
+    void MiniList(bool open)
+    {
+        if (!mini || open == miniList) return;
+        if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+        Rectangle r = Bounds;
+        if (open)
+        {
+            Rectangle work = Screen.FromHandle(Handle).WorkingArea;
+            miniUp = r.Top + r.Height / 2 > work.Top + work.Height / 2;
+            miniLow = r.Height;
+            int room = miniUp ? r.Bottom - work.Top : work.Bottom - r.Top;
+            int want = listHeight > 0 ? listHeight : (int)(680 * Scale());
+            int h = Math.Max(r.Height, Math.Min(want, room));
+            miniList = true;
+            Bounds = new Rectangle(r.X, miniUp ? r.Bottom - h : r.Y, r.Width, h);
+            listGiven = Bounds.Height;
+        }
+        else
+        {
+            if (r.Height != listGiven) listHeight = r.Height;               // dragged to another height
+            miniList = false;
+            Bounds = Folded(r);
+        }
+    }
+
+    Rectangle Folded(Rectangle r)
+    {
+        return new Rectangle(r.X, miniUp ? r.Bottom - miniLow : r.Y, r.Width, miniLow);
     }
 
     // the title bar can be taken hold of on a monitor that is there
@@ -467,7 +502,8 @@ class Shell : Form
             {
                 string said = e.TryGetWebMessageAsString();
                 int rgb;
-                if (said == "mini 1" || said == "mini 0") Mini(said == "mini 1");
+                if (said == "mini 0") Mini(false);
+                else if (said == "mini 1" || said == "mini 2") { Mini(true); MiniList(said == "mini 2"); }
                 if (said != null && said.Length == 15 && said.StartsWith("caption #", StringComparison.Ordinal)
                     && int.TryParse(said.Substring(9), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb))
                     Caption(Color.FromArgb(rgb >> 16, (rgb >> 8) & 255, rgb & 255));
@@ -561,6 +597,7 @@ class Shell : Form
         if (Number(s, "maximized", 0) != 0) WindowState = FormWindowState.Maximized;
         lastState = WindowState;
         miniTop = Number(s, "mini_on_top", 1) != 0;
+        listHeight = Number(s, "mini_list_h", 0);
         miniBounds = new Rectangle(Number(s, "mini_x", 0), Number(s, "mini_y", 0), Number(s, "mini_w", 0), Number(s, "mini_h", 0));
     }
 
@@ -568,7 +605,8 @@ class Shell : Form
     {
         Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         if (r.Width <= 0 || r.Height <= 0) return;
-        Rectangle small = mini ? r : miniBounds;
+        Rectangle small = !mini ? miniBounds : miniList ? Folded(r) : r;
+        int list = miniList && r.Height != listGiven ? r.Height : listHeight;
         bool top = mini ? fullTop : TopMost, maximized = mini ? fullMaximized : lastState == FormWindowState.Maximized;
         if (mini) r = fullBounds;
         string text = string.Format(CultureInfo.InvariantCulture,
@@ -576,8 +614,8 @@ class Shell : Form
             r.X, r.Y, r.Width, r.Height, maximized ? 1 : 0, top ? 1 : 0);
         if (small.Width > 0)
             text += string.Format(CultureInfo.InvariantCulture,
-                "mini_x={0}\r\nmini_y={1}\r\nmini_w={2}\r\nmini_h={3}\r\nmini_on_top={4}\r\n",
-                small.X, small.Y, small.Width, small.Height, (mini ? TopMost : miniTop) ? 1 : 0);
+                "mini_x={0}\r\nmini_y={1}\r\nmini_w={2}\r\nmini_h={3}\r\nmini_on_top={4}\r\nmini_list_h={5}\r\n",
+                small.X, small.Y, small.Width, small.Height, (mini ? TopMost : miniTop) ? 1 : 0, list);
         try
         {
             string fresh = statePath + ".new";

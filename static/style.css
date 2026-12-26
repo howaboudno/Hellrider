@@ -1296,30 +1296,45 @@ body.no-voice .tb-row2 { display: none; }
 @media (max-width: 560px) { .rt-step { flex-wrap: wrap; } .rt-tools { margin-left: auto; } .rt-main { flex-basis: calc(100% - 84px); } }
 
 /* ---- the small window: Hellrider's own window as nothing but the player, on top of the others.
-   Low: one block. Drag it higher: the cover grows. Lower than it opens: the volume goes first, then the time. */
+   Low: one block. Drag it higher: the cover grows. Lower than it opens: the volume goes first, then the time.
+   data-small="next" or "find": the queue or the search folded out under it, the very lists of the Music tab. */
+#mu-small-views, .mu-ends .lists { display: none; }
 body.small-window { overflow: hidden; background: var(--card); }
-body.small-window > :not(#music, #toasts, .pop) { display: none !important; }
-body.small-window #music { inset: 0; width: auto; max-width: none; transform: none; padding: 8px 14px 10px; border-radius: 0; box-shadow: none; justify-content: center; overflow: hidden;
+body.small-window > :not(#music, #toasts, .pop, #content) { display: none !important; }
+body.small-window:not([data-small]) #content { display: none; }
+body.small-window:not([data-small]) #music { bottom: 0; container: player / size; }
+body.small-window #music { inset: 0 0 auto; width: auto; max-width: none; transform: none; padding: 8px 14px 10px; border-radius: 0; box-shadow: none; justify-content: center; overflow: hidden;
   & .mu-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 4px; flex: none; }
   & .mu-top { display: flex; } & .mu-open { flex: 1; flex-direction: row; gap: 12px; padding: 0; text-align: left; }
   & .mu-art { width: 54px; height: 54px; border-radius: 16px; } & .mu-art img { width: 100%; height: 100%; object-fit: cover; }
-  & .mu-meta { max-width: none; } & .mu-title { font-size: 15px; } & .mu-artist { font-size: 13px; }
-  & :is(.add-btn, .mix-btn, .mu-bot, .fold, .mu-duck, .mu-sl + .mu-sl) { display: none; }
-  & .mu-ends { grid-column: 2; grid-row: 1; } & .mu-top .icon-btn, & .mu-ends .icon-btn { width: 38px; height: 38px; }
+  & .mu-meta { max-width: none; } & .mu-title { font-size: 15px; } & .mu-artist { display: block; white-space: nowrap; font-size: 13px; }
+  & :is(.add-btn, .mix-btn, .mu-bot, .fold, .mu-duck, .mu-sl + .mu-sl, .mu-sl > span:first-child) { display: none; }
+  & .mu-ends { grid-column: 2; grid-row: 1; } & .mu-ends .lists { display: grid; } & .mu-ends .lists.on { color: var(--tint); }
+  & .mu-top .icon-btn, & .mu-ends .icon-btn { width: 36px; height: 36px; }
   & .mu-mid, & .mu-side { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; }
   & .mu-ctl { gap: 8px; margin: 0; } & .mu-ctl .icon-btn { width: 38px; height: 38px; } & .mu-ctl .big { width: 44px; height: 44px; }
-  & .mu-sliders { flex: 1; } & .mu-sl { grid-template-columns: auto minmax(0, 1fr) 40px; font-size: 12.5px; } & .mu-side .icon-btn { width: 34px; height: 34px; }
+  & .mu-side .icon-btn { order: -1; width: 38px; height: 34px; } & .mu-sliders { flex: 1; } & .mu-sl { grid-template-columns: minmax(0, 1fr) 38px; gap: 10px; font-size: 12px; }
   & .mu-note { flex: none; max-height: 34px; overflow: hidden; font-size: 12px; justify-content: flex-start; text-align: left; }
 }
 body.small-window.offline #music::before { content: "Hellrider does not answer. Reconnecting…"; font-size: 12.5px; color: var(--err); text-align: center; }
 body.small-window #toasts { inset: auto 8px 8px; width: auto; }
 body.small-window .pop { max-width: calc(100vw - 24px); max-height: calc(100vh - 16px); overflow: auto; }
-@media (max-height: 184px) { body.small-window #music .mu-side { display: none; } }
-@media (max-height: 150px) { body.small-window #music .mu-time { display: none; } }
-@media (min-height: 330px) {
-  body.small-window #music { padding-bottom: 18px;
+@container player (max-height: 165px) { body.small-window #music .mu-side { display: none; } }
+@container player (max-height: 131px) { body.small-window #music .mu-time { display: none; } }
+@container player (min-height: 312px) {
+  body.small-window #music {
     & .mu-row { gap: 12px 4px; } & .mu-top { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-    & .mu-open { display: contents; } & .mu-art { grid-column: 1 / -1; justify-self: center; width: min(100vw - 100px, 100vh - 236px); height: min(100vw - 100px, 100vh - 236px); border-radius: 26px; }
+    & .mu-open { display: contents; } & .mu-art { grid-column: 1 / -1; justify-self: center; width: min(100cqw - 84px, 100cqh - 210px); height: min(100cqw - 84px, 100cqh - 210px); border-radius: 26px; }
     & .mu-title { font-size: 18px; } & .mu-artist { font-size: 14px; }
-    & .mu-ends { position: absolute; top: 8px; right: 8px; } }
+    & .mu-ends { position: absolute; top: 8px; right: 6px; flex-direction: column-reverse; } }
 }
+body.small-window[data-small] #content { position: fixed; inset: calc(var(--player-h) - 15px) 0 0; display: flex; max-width: none; margin: 0; padding: 0;
+  & > .apppage:not(#page-music), & #mu-views, & .mu-next .panel-head { display: none; }
+  & #page-music { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 0 8px 8px; background: var(--card); }
+  & #mu-small-views { display: flex; gap: 8px; padding: 2px 6px; } & #mu-small-views .seg { min-height: 36px; font-size: 14px; }
+  & #page-music > .panel { flex: 1; min-height: 0; margin: 0; flex-direction: column; background: none; box-shadow: none; border-radius: 0; }
+  & .mu-find { padding: 4px 6px 8px; } & .mu-find .mini-pill { display: none; }
+  & .page-body { flex: 1; min-height: 0; padding: 0; } & .mu-browse, & #mu-queue { flex: 1; min-height: 0; max-height: none; margin: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+body.small-window[data-small] #content #page-music > .panel { display: none; }
+body.small-window[data-small="next"] #content #page-music > .panel.mu-next, body.small-window[data-small="find"] #content #page-music > .panel:not(.mu-next) { display: flex; }
