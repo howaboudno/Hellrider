@@ -137,6 +137,13 @@ def test_no_version_goes_while_the_one_in_use_is_missing(pc):
     assert leftovers.tidy_versions(pc.home) == []
 
 
+def test_no_version_goes_during_a_download(pc):
+    (pc.home / "data" / "update-download").mkdir()
+    with pytest.raises(OSError):
+        leftovers.tidy_versions(pc.home)
+    assert len(list((pc.home / "versions").iterdir())) == 3 and len(list((pc.home / "runtime").iterdir())) == 3
+
+
 def test_once_per_version_and_again_when_it_failed(pc, monkeypatch):
     ran = []
     monkeypatch.setattr(leftovers, "tidy_apps_list", lambda v: None)
@@ -144,13 +151,14 @@ def test_once_per_version_and_again_when_it_failed(pc, monkeypatch):
     monkeypatch.setattr(leftovers, "tidy_entries", lambda *a: ran.append(a))
     (pc.home / "data" / "settings.json").write_text('{"mine": 2}')
     assert leftovers.tidy(True, None) is True and leftovers.tidy(True, None) is False and len(ran) == 1
+    assert leftovers.tidy(True, None, again=True) is True and len(ran) == 2, "Setup always does it"
     monkeypatch.setattr(paths, "build", lambda: {"channel": "stable", "build": 4, "version": "4.4"})
 
     def fails(*a):
         ran.append(a)
         raise OSError("no")
     monkeypatch.setattr(leftovers, "tidy_entries", fails)
-    assert leftovers.tidy(True, None) is False and leftovers.tidy(True, None) is False and len(ran) == 3
+    assert leftovers.tidy(True, None) is False and leftovers.tidy(True, None) is False and len(ran) == 4
     assert (pc.home / "data" / "settings.json").read_text() == '{"mine": 2}'
 
 

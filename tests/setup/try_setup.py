@@ -219,7 +219,7 @@ def main():
     (old / "data" / "webview").mkdir()
     (old / "data" / "webview" / "cache").write_text("x")
     (old / "data" / "sounds" / "roar.wav").write_bytes(b"RIFF")
-    (old / "data" / "settings.json").write_text(json.dumps({"port": PORT, "hotkeys": {"enabled": False}, "discord": {"token": TOKEN}}))
+    (old / "data" / "settings.json").write_text(json.dumps({"port": PORT, "autostart": not TEST, "hotkeys": {"enabled": False}, "discord": {"token": TOKEN}}))
     setup = DIST / ("Hellrider-Test-Setup.exe" if TEST else "Hellrider-Setup.exe")
     quiet = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOSTART"]
 
@@ -252,7 +252,8 @@ def main():
     assert not (HOME / "data" / "webview").exists()
     assert json.loads((HOME / "data" / "settings.json").read_text())["port"] == PORT
     assert icon.exists() == TEST, "the older one's icon: Setup removes it, a test version leaves it"
-    assert task() == (before if TEST else ""), task()
+    # "Start with Windows" was on in the old one: now it is this one that starts
+    assert task().lower() == (before if TEST else str(HOME / "Hellrider.exe")).lower(), task()
     icon.unlink(missing_ok=True)
 
     step("the preview")

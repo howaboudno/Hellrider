@@ -172,6 +172,8 @@ def tidy_entries(autostart: bool, apply_autostart, where: dict | None = None, ta
 def tidy_versions(home: Path) -> list[str]:
     """Keep the version in use and the one before it (to go back to), with the
     Python each needs. An update does this too; Setup only ever added."""
+    if (home / "data" / "update-download").exists():      # its new folders are not in current.txt yet
+        raise OSError("an update is being downloaded")
     program, runtime = (home / "current.txt").read_text(encoding="utf-8").split()
     if not (home / "versions" / program).is_dir():
         return []
@@ -209,15 +211,16 @@ def tidy_apps_list(version: str) -> None:
                 continue                             # no such value, or not ours to open
 
 
-def tidy(autostart: bool, apply_autostart) -> bool:
-    """Once per version. -> whether it ran and all of it worked."""
+def tidy(autostart: bool, apply_autostart, again: bool = False) -> bool:
+    """Once per version; `again`: also when this version did it before.
+    -> whether it ran and all of it worked."""
     if not (paths.INSTALLED and paths.is_real() and (paths.HOME / "Hellrider.exe").exists()):
         return False
     info = paths.build()
     now = f"{info.get('channel')}-b{info.get('build')}"
     mark = paths.DATA / DONE
     try:
-        if mark.read_text(encoding="utf-8").strip() == now:
+        if not again and mark.read_text(encoding="utf-8").strip() == now:
             return False
     except (OSError, ValueError):
         pass
@@ -246,7 +249,7 @@ def main() -> int:
         autostart = bool(json.loads(paths.SETTINGS_JSON.read_text(encoding="utf-8")).get("autostart"))
     except (OSError, ValueError, AttributeError):
         autostart = False                            # a fresh start
-    tidy(autostart, app_main.apply_autostart)
+    tidy(autostart, app_main.apply_autostart, again=True)    # an uninstall leaves data/, and the mark in it
     return 0
 
 
