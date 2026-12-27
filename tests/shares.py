@@ -15,12 +15,13 @@ HERE = Path(__file__).resolve().parent
 
 # rounded, on GitHub's Windows PC; refresh with --times when one share lags
 SECONDS = {
-    "test_ui": 77, "test_preview": 63, "test_player": 32, "test_player_page": 29,
-    "test_deck_music": 28, "test_presets": 18, "test_hue": 18, "test_together": 15,
-    "test_guard": 14, "test_net": 13, "test_update": 14, "test_restart": 12,
-    "test_shell": 30, "test_ytmusic_play": 9, "test_ytlibrary_page": 7,
+    "test_ui": 78, "test_preview": 64, "test_deck_music": 45, "test_player_page": 39,
+    "test_player": 33, "test_guard": 27, "test_update": 25, "test_presets": 25,
+    "test_together": 23, "test_hue": 23, "test_net": 20, "test_phones": 17,
+    "test_shell": 14, "test_restart": 11, "test_ytmusic_play": 9, "test_deck_live": 8,
+    "test_ytlibrary_page": 8, "test_eq": 8, "test_single": 7, "test_discord_plugin": 6,
 }
-OTHER = 5
+OTHER = 2
 
 
 def shares(count: int) -> list[list[str]]:

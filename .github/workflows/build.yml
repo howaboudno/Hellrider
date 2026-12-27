@@ -80,7 +80,7 @@ jobs:
         run: |
           $files = python tests/shares.py ${{ matrix.share }} 4
           if ($LASTEXITCODE -or -not $files) { exit 1 }
-          python -m pytest $files -q -p no:cacheprovider --durations=10 -o faulthandler_timeout=150 --junitxml=times.xml
+          python -m pytest $files -q -rs -p no:cacheprovider --durations=10 -o faulthandler_timeout=150 --junitxml=times.xml
         env: { PYTHONUTF8: "1" }
       - name: Seconds per file
         if: ${{ !cancelled() }}

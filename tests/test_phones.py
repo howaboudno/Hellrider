@@ -84,9 +84,13 @@ def app():
 
 
 def qr(app):
-    r = pc(app, "/api/phones/pair", {})
-    if not r.get("ok"):
-        pytest.skip(r.get("error", ""))              # no network on this machine
+    until = time.monotonic() + 20                    # Windows can hold a port that was just closed for a moment
+    while not (r := pc(app, "/api/phones/pair", {})).get("ok"):
+        if "home network" in r.get("error", ""):
+            pytest.skip(r["error"])
+        assert time.monotonic() < until, r
+        print("asked again:", r)
+        time.sleep(1)
     assert wait_port(app.port + 1)
     return r["pairing"]["url"]
 
