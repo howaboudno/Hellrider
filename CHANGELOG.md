@@ -3,6 +3,17 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.16.1 — 2026-12-27 — An older Hellrider no longer comes back
+
+- **Fixed: after a restart of the PC an old Hellrider could start.** Setup took over *Start with
+  Windows* from the version you had, but Windows went on starting that old one.
+- Setup, and every new version once, now cleans up after older ones: what started or opened
+  an older Hellrider (Windows start, desktop, Start menu, taskbar) opens this one or goes. Of the
+  installed versions, this one and the one before it stay, so an update can still be undone.
+- Your settings, voices, sounds and backups are not touched, and neither are a test version or
+  the folder of an old unzipped Hellrider: nothing starts that any more, so delete it when you like.
+- Windows' list of apps shows the version you really have.
+
 ## v4.16.0 — 2026-12-27 — A queue that follows the music
 
 - **Queue**: the song that plays is always at the top of Up next. Scroll up for what you heard

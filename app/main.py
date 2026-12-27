@@ -471,6 +471,10 @@ def main():
         tidy_pins = threading.Timer(10.0, pins.repair)      # not while everything starts
         tidy_pins.daemon = True
         tidy_pins.start()
+        from . import leftovers                             # after the update has checked this version and tidied up
+        tidy_old = threading.Timer(40.0, lambda: leftovers.tidy(bool(engine.settings.get("autostart")), apply_autostart))
+        tidy_old.daemon = True
+        tidy_old.start()
     (paths.DATA / "qr.png").unlink(missing_ok=True)      # the phone's address, up to 4.2
 
     from . import window as appwindow

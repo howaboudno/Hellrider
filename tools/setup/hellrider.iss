@@ -160,6 +160,10 @@ begin
       SuppressibleMsgBox('Your voices, sounds and settings could not be copied. Hellrider starts without them; the old folder is as it was.',
         mbError, MB_OK, IDOK);
   end;
+  // what started an older Hellrider starts this one, before anything can boot the old one again (app/leftovers.py)
+  WizardForm.StatusLabel.Caption := 'Tidying up after older versions ...';
+  Exec(ExpandConstant('{app}\runtime\{#Runtime}\python.exe'), '-m app.leftovers',
+       ExpandConstant('{app}\versions\{#Program}'), SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

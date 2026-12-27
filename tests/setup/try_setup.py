@@ -233,6 +233,16 @@ def main():
     before = "C:\\Windows\\System32\\cmd.exe"
     ps(f"Register-ScheduledTask -TaskName Hellrider -Force -Action (New-ScheduledTaskAction -Execute '{before}')")
 
+    (old / "tools").mkdir()                       # what opened and started the older one (app/leftovers.py)
+    (old / "run.bat").write_text("")
+    icon = Path(ps("[Environment]::GetFolderPath('Desktop')")) / "Old one.lnk"
+    ps(f"$l = (New-Object -ComObject WScript.Shell).CreateShortcut('{icon}'); $l.TargetPath = '{old}\\run.bat'; $l.Save()")
+    assert icon.exists()
+    if not TEST:
+        ps("Register-ScheduledTask -TaskName Hellrider -Force -Action (New-ScheduledTaskAction -Execute 'pythonw.exe' "
+           f"-Argument '\"{old}\\tools\\boot.pyw\"')")
+        assert task() == "pythonw.exe", task()
+
     step("install")
     t0 = time.monotonic()
     subprocess.run([str(setup), *quiet, f"/FROM={old}",
@@ -241,6 +251,9 @@ def main():
     assert (HOME / "data" / "sounds" / "roar.wav").exists(), (tmp / "setup.log").read_text(errors="replace")[-3000:]
     assert not (HOME / "data" / "webview").exists()
     assert json.loads((HOME / "data" / "settings.json").read_text())["port"] == PORT
+    assert icon.exists() == TEST, "the older one's icon: Setup removes it, a test version leaves it"
+    assert task() == (before if TEST else ""), task()
+    icon.unlink(missing_ok=True)
 
     step("the preview")
     menu = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
