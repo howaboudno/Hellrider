@@ -3,6 +3,18 @@
 Versions are git tags; `tools\rollback.bat` restores the program files of
 any of them (your `data\` is never touched).
 
+## v4.16.0 — 2026-12-27 — A queue that follows the music
+
+- **Queue**: the song that plays is always at the top of Up next. Scroll up for what you heard
+  before it, down for what comes. While you look around yourself it stays where you are, and
+  follows again at the next song.
+- **Small player**: a robot icon lets the music bot join your voice channel or leave it. It is
+  coloured while the bot is in a channel.
+- **Volume apart from the GoXLR**: the music volume in Hellrider and the GoXLR's Music fader no
+  longer move together. Set the one in Hellrider so that the fader all the way up is as loud as
+  you ever want it, then use the fader. It starts at 100 %, so nothing changes until you turn it.
+  The deck's music knob and the hotkeys move the volume in Hellrider. Discord hears no difference.
+
 ## v4.15.1 — 2026-12-26 — Only the player, and on to the artist
 
 - **Small window**: the new button at the right end of the player turns Hellrider's window into

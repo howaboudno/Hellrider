@@ -53,8 +53,9 @@ Per-voice crossfades, intensity, colours etc. are in `presets_user.json`.
 
 | key | default | range / values | notes |
 |---|---|---|---|
-| `level` | `60` | 0 … 100 | *You hear*, for a PC without a GoXLR Music channel |
-| `muted` | `false` | | the same, muted |
+| `level` | `60` | 0 … 100 | *You hear*: how loud Hellrider plays the music to you |
+| `muted` | `false` | | the same, muted, for a PC without a GoXLR Music channel |
+| `apart` | `false` | | `level` counts on a GoXLR channel too; set by the first change. Until then it plays at 100 % there |
 | `duck_enabled` | `true` | | |
 | `duck_db` | `-8.0` | −30 … 0 | how far the music dips under the voice |
 | `duck_threshold_db` | `-42.0` | −70 … −10 | voice RMS that counts as speaking |

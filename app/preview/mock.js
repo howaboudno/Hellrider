@@ -114,7 +114,7 @@
     { id: "c1", name: "Living room", bitrate: 96000, members: [you, { id: "u2", name: "Friend A" }, { id: "u3", name: "Friend B" }] },
     { id: "c2", name: "Game night", bitrate: 64000, members: [] }] }];
   const bot = Object.assign(copy(R.music.bot), { configured: true, enabled: true, status: "joined", user: "Sample Bot", guilds, parked: false, channel_id: "c1" });
-  const play = { queue: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => SONGS[i].id), at: 0, playing: true, from: 73, since: now(), repeat: 0 };
+  const play = { queue: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => SONGS[i].id), at: 0, playing: true, from: 73, since: now(), repeat: 0, level: 52 };
   const likes = new Map([[SONGS[0].id, true], [SONGS[3].id, true], [SONGS[7].id, true]]);
   const recent = [2, 5, 0, 9, 10, 4, 7, 1, 6, 11].map(i => SONGS[i].id);
 
@@ -135,14 +135,15 @@
     Object.assign(bot, { gain_db: S.settings.discord.gain_db, bitrate_kbps: S.settings.discord.bitrate_kbps, channel_id: S.settings.discord.channel_id, follow_user_id: S.settings.discord.follow_user_id });
     return { ...M, bot, playlists: PLAYLISTS.map(({ songs, ...p }) => p),
       track: s ? { id: s.id, title: s.title, artist: s.artist, album: s.album, artists: [{ name: s.artist, id: slug(s.artist) }], album_id: slug(s.album), duration: s.duration, thumb: s.thumb, like: likes.get(s.id) ? 2 : 1 } : null,
-      player: { ...M.player, playing: play.playing, state: play.playing ? 1 : 0, progress: position(), volume: percent("Music"), muted: !!(faderOf("Music") || {}).muted, on: "Music", repeat: play.repeat },
+      player: { ...M.player, playing: play.playing, state: play.playing ? 1 : 0, progress: position(), volume: play.level, muted: !!(faderOf("Music") || {}).muted, on: "Music", fader: percent("Music"), repeat: play.repeat },
       queue: { index: play.at, items: play.queue.map((id, i) => { const x = song(id); return { i, title: x.title, author: x.artist, duration: time(x.duration), videoId: id, selected: i === play.at }; }) } };
   }
   const faderOf = channel => Object.values(P.faders).find(f => f.channel === channel);
   const percent = channel => Math.round(P.volumes[channel] * 100 / 255);
+  function setPlayerLevel(v) { play.level = Math.round(clamp(Number(v) || 0, 0, 100)); APPS[0].volume = play.level; pushMusic(); }       // apart from the fader
   function setChannel(channel, value) {
     P.volumes[channel] = value; const f = faderOf(channel); if (f) f.volume = value;
-    if (channel === "Music") { APPS[0].volume = percent("Music"); pushMusic(); }
+    if (channel === "Music") pushMusic();
   }
   function muteMusic(on) { const f = faderOf("Music"); if (f) f.muted = on ?? !f.muted ? "All" : null; else setChannel("Music", on ?? percent("Music") ? 0 : 128); APPS[0].mute = !!(f && f.muted); pushPanel(); }
   function stateData() {
@@ -167,7 +168,7 @@
   const event = (kind, label, detail = "") => events.push({ t: Date.now() / 1000, kind, label, detail });
 
   function setApp(a, b) {
-    if (a.exe === "hellrider-music" && "volume" in b) setChannel("Music", Math.round(b.volume * 2.55));
+    if (a.exe === "hellrider-music" && "volume" in b) setPlayerLevel(b.volume);
     if (a.exe === "hellrider-music" && "mute" in b) muteMusic(b.mute);
     for (const k of ["volume", "mute"]) if (k in b) a[k] = b[k];
     for (const [k, kind, shown] of [["output", "playback", "device"], ["input", "recording", "recording"]]) if (k in b) {
@@ -251,7 +252,7 @@
   const PLAYER = {
     playPause: () => { setPosition(position()); play.playing = !play.playing; }, play: () => { setPosition(position()); play.playing = true; }, pause: () => { setPosition(position()); play.playing = false; },
     next: () => step(1), previous: () => { if (position() > 5) setPosition(0); else step(-1); }, seekTo: v => setPosition(Number(v) || 0),
-    setVolume: v => { setChannel("Music", Math.round(clamp(Number(v) || 0, 0, 100) * 2.55)); pushPanel(); }, toggleMute: () => muteMusic(), mute: () => muteMusic(true), unmute: () => muteMusic(false), repeatMode: v => { play.repeat = Number(v) || 0; },
+    setVolume: v => setPlayerLevel(v), toggleMute: () => muteMusic(), mute: () => muteMusic(true), unmute: () => muteMusic(false), repeatMode: v => { play.repeat = Number(v) || 0; },
     playQueueIndex: i => { play.at = clamp(Number(i) || 0, 0, play.queue.length - 1); play.playing = true; setPosition(0); heard(); },
     shuffle: () => { const [on] = play.queue.splice(play.at, 1); play.queue = [on, ...play.queue.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1])]; play.at = 0; },
   };

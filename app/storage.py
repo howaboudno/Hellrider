@@ -69,7 +69,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "hold_ms": 120.0, "release_ms": 150.0, "floor_db": -80.0,
     },
     "music": {                  # YouTube Music -> the music bot (engine/music.py, player.py)
-        "level": 60, "muted": False,      # the user's own, where no GoXLR channel is it (ownlevel.py)
+        "level": 60, "muted": False, "apart": False,      # how loud the user hears it (ownlevel.py)
         "duck_enabled": True, "duck_db": -8.0, "duck_threshold_db": -42.0,
     },
     "discord": {                # music bot (discordbot.py)

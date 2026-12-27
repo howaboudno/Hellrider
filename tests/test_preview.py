@@ -145,7 +145,7 @@ def test_controls_respond(page, cdp):  # noqa: F811
       slide(document.querySelector('.mx-row[data-exe="discord.exe"] input[type=range]'), 33); await wait(200); r.app = mx.data.sessions[1].volume;
       await api('/api/mixer/session', 'PUT', { pid: mx.data.sessions[3].pid, output: 'p-music' }); await wait(60); r.route = mx.data.sessions[3].channel;
       setAppTab('goxlr'); await wait(200);
-      await gxDo('volume', { channel: 'Music', value: 255 }); await wait(150); r.fader = music.data.player.volume; r.percent = state.engine.goxlr.levels.Music[0];
+      await gxDo('volume', { channel: 'Music', value: 255 }); await wait(150); r.fader = music.data.player.fader; r.apart = music.data.player.volume; r.percent = state.engine.goxlr.levels.Music[0];
       await gxDo('route', { input: 'Music', output: 'ChatMic', on: true }); await wait(150); r.routing = gx.d.routing.Music.ChatMic;
       setAppTab('hellrider'); await api('/api/preset/goblin/activate', 'POST'); await wait(60); r.voice = document.querySelector('#hears-text').textContent;
       await api('/api/sound/camp-fire/play', 'POST', {}); await wait(250); r.playing = document.querySelectorAll('.np-row').length;
@@ -156,7 +156,7 @@ def test_controls_respond(page, cdp):  # noqa: F811
       r.unknown = HR_PREVIEW.unknown;
       return r;
     })()""")
-    assert out == {"volume": 12, "next": True, "app": 33, "route": "Music", "fader": 100, "percent": 100, "routing": True, "voice": "Goblin",
+    assert out == {"volume": 12, "next": True, "app": 33, "route": "Music", "fader": 100, "apart": 12, "percent": 100, "routing": True, "voice": "Goblin",
                    "playing": 1, "stopped": 0, "gone": 1, "back": True, "found": 2, "unknown": []}
 
 
@@ -359,12 +359,30 @@ def test_only_the_player_in_a_small_window(page, cdp):  # noqa: F811
       const b = document.querySelector('#music').getBoundingClientRect(); out.fills = b.left === 0 && b.top === 0 && b.width === innerWidth && b.height === innerHeight;
       out.rest = ['#topbar', '#mixer', '.fold', '.mu-bot'].filter(vis); out.kept = sessionStorage.getItem('hr.small'); out.play = vis('.mu-ctl .big') && vis('.mu-ends .small');
       out.words = vis('.mu-sl > span') || vis('.mu-sl + .mu-sl'); out.volume = vis('.mumute') && vis('.mu-sl input');
-      music.el.lists.click(); await wait(300); out.queue = vis('#mu-queue .pl-row') && !vis('#mu-q') && !vis('#topbar') && !vis('#page-mixer') && vis('.mu-ctl .big');
+      music.el.lists.click(); await wait(300); out.bot = vis('.bot-icon.on'); document.querySelector('.bot-icon').click(); await wait(300); out.left = vis('.bot-icon:not(.on)'); document.querySelector('.bot-icon').click(); await wait(300); out.joined = vis('.bot-icon.on'); out.queue = vis('#mu-queue .pl-row') && !vis('#mu-q') && !vis('#topbar') && !vis('#page-mixer') && vis('.mu-ctl .big');
       const [next, find] = document.querySelectorAll('#mu-small-views .seg'); find.click(); await wait(200); out.search = vis('#mu-q') && document.activeElement.id === 'mu-q' && !vis('#mu-queue');
       const q = document.querySelector('#mu-q'); q.value = 'har'; q.dispatchEvent(new Event('input')); await wait(600); out.found = vis('#mu-browse .pl-row');
       next.click(); document.querySelector('.mu-artist .mu-link').click(); await wait(400); out.artist = smallWindow() && vis('.mu-hero-title') && !vis('#topbar');
       music.el.lists.click(); await wait(200); out.folded = !vis('#page-music'); music.el.lists.click(); music.el.small.click(); await wait(200);
       out.back = !smallWindow() && vis('#topbar') && !document.body.dataset.small && !sessionStorage.getItem('hr.small'); out.said = said.filter(m => m.startsWith('mini')); return out; })()""", 1280)
     assert out == {"browser": False, "shell": True, "fills": True, "rest": [], "kept": "1", "play": True, "words": False, "volume": True,
-                   "queue": True, "search": True, "found": True, "artist": True, "folded": True, "back": True,
+                   "bot": True, "left": True, "joined": True, "queue": True, "search": True, "found": True, "artist": True, "folded": True, "back": True,
                    "said": ["mini 1", "mini 2", "mini 1", "mini 2", "mini 0"]}
+
+
+@browser
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_queue_follows_the_song(page, cdp, width):  # noqa: F811
+    out = look(cdp, page, """(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), q = document.querySelector('#mu-queue'), n = music.data.queue.items.length;
+      const until = async fn => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < 4000) await wait(50); return !!fn(); };
+      const top = () => { const s = q.querySelector('.now'); return Math.abs(s.getBoundingClientRect().top - q.getBoundingClientRect().top) < 12; }, plays = i => mcmd('playQueueIndex', i), at = i => () => music.data.queue.index === i && top();
+      setAppTab('music'); setPlayerView('next'); await wait(300); const out = {};
+      await plays(4); out.middle = await until(at(4)); out.past = q.querySelectorAll('.past').length;
+      await plays(n - 1); out.last = await until(at(n - 1));                       // also with nothing under it
+      q.dispatchEvent(new WheelEvent('wheel', { bubbles: true })); q.scrollTo({ top: 0, behavior: 'instant' }); await wait(100);
+      out.before = q.querySelector('.pl-row').getBoundingClientRect().bottom > q.getBoundingClientRect().top;     // what was heard, a scroll up
+      await plays(5); await wait(900); out.left_alone = q.scrollTop === 0;
+      mpage.away = 1 - LOOKING_MS; followQueue(false); out.again = await until(at(5));
+      setAppTab('mixer'); await plays(7); await wait(200); setAppTab('music'); out.back = await until(at(7)); return out; })()""", width)
+    assert out == {"middle": True, "past": 4, "last": True, "before": True, "left_alone": True, "again": True, "back": True}, out

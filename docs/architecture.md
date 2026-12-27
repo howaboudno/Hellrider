@@ -353,7 +353,7 @@ only.
 `engine/music.py` — `MusicTap`, `engine/proctap.py` — `ProcessTap`,
 `ownlevel.py` — `OwnLevel`.
 
-The player plays at a fixed 100 % on the GoXLR's Music channel. `ProcessTap`
+The player plays on the GoXLR's Music channel. `ProcessTap`
 is WASAPI **process loopback** (`ActivateAudioInterfaceAsync` on
 `VAD\Process_Loopback`, plain ctypes): Windows hands over what one process
 plays, before the device's own volume. So the bot hears the player alone, and
@@ -372,11 +372,12 @@ crossfaded away or in. `duck(voice)` runs in the broadcast callback and only
 follows the voice (threshold `duck_threshold_db`, 30 ms attack, 350 ms hold,
 0.9 s release, floor `duck_db`); the dip is applied when the bot reads.
 
-**The user's own level** is the volume of the GoXLR's Music channel
-(`OwnLevel`, through `goxlr.py` or `goxlr_native/link.py`). Where there is no
-such channel the page plays at that level itself (`level` in
-`shell/player.js`) and the tap undoes it (`undo_level`), waiting a quarter of
-a second before it turns the bot's copy up, so nobody gets a blast.
+**The user's own level** (`OwnLevel`) is the page's (`level` in
+`shell/player.js`), apart from the fader of the GoXLR's Music channel, which
+comes on top. The tap undoes it (`undo_level`), waiting a quarter of a second
+before it turns the bot's copy up, so nobody gets a blast; the level slides
+1 dB at a time, so the dip meanwhile stays small. Mute is the GoXLR channel's,
+through `goxlr.py` or `goxlr_native/link.py`, and the page's without one.
 
 **The EQ** (`equalizer.py`, `engine/eq.py`, `shell/player.js`) is ten Web Audio
 peaking filters behind the player's sound, made only once an EQ is switched

@@ -132,7 +132,7 @@ def fake():
         full = heard()[0]
         tell("the slider in Windows goes back to full, or the bot would hear less", abs(full / max(rms, 1e-9) - 1) < 0.05, f"{full / max(rms, 1e-9):.3f}")
         mixer.set_volume(row["pid"], 40)
-        tell("and the Mixer sets the user's own level", until(lambda: (in_mixer() or {}).get("volume") == 40, 5) and player.level == 0.4, str(player.level))
+        tell("and the Mixer sets the user's own level", until(lambda: (in_mixer() or {}).get("volume") == 40 and player.level == 0.4, 5), str(player.level))
         out = mixer.listening
         tell("what the user listens on is known", bool(out and out["name"] and 0 <= out["volume"] <= 100), str(out))
         mixer.set_device_volume(out["id"], 37)

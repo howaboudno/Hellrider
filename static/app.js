@@ -1624,7 +1624,7 @@ async function settingsMusic(c, section) {
   const hsec = section("What you hear");
   const you = (md && md.ytm && md.ytm.player) || {};
   hsec.appendChild(el("div", "set-note", you.on
-    ? `The music plays on the GoXLR's ${you.on} channel, at ${you.volume} %${you.muted ? ", muted" : ""}. Its fader, “You hear” in the player and the deck's music knob are the same volume. After a change on screen the fader takes over again once you move it past the new level.`
+    ? `Two volumes, one after the other: “You hear” in the player, now ${you.volume} %, and the GoXLR's ${you.on} fader, now ${you.fader} %. Set “You hear” so that the fader all the way up is as loud as you ever want it. The deck's music knob, the hotkeys and the music's row in the Mixer move “You hear” too.${you.muted ? " The music is muted now." : ""}`
     : "The music does not play on a GoXLR channel now, so “You hear” in the player sets the volume. The device is chosen in the Mixer."));
   hsec.appendChild(el("div", "set-note", "The bot records only the player, before your volume. Whatever you set or mute, the listeners hear the music at the bot's own level."));
   const tap = state.engine.music_tap || {};

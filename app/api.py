@@ -1594,8 +1594,8 @@ def create_app(engine, extras: dict) -> Guard:
                  seq: str | None = None, n: int | None = None, pt: float | None = None):
         """A knob: ?delta=+1 / ?to=-6. Answers with the new value.
 
-        `music` is "You hear" from the player, in percent: the volume of the
-        GoXLR channel the music plays on (app/ownlevel.py).
+        `music` is "You hear" from the player, in percent: the player's
+        own level, apart from the GoXLR's fader (app/ownlevel.py).
 
         seq / n / pt are the deck plugin's: which detents this request
         carries, how many, and when (ms since 1970) the first was turned -

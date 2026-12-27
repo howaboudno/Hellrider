@@ -631,7 +631,7 @@ class HostedMusic(ytmusic.YTMusic):
             s_out = self.output
         if self.own is not None:
             own = self.own.get()
-            s["player"].update(volume=own["volume"], muted=own["muted"], on=own["on"])
+            s["player"].update(volume=own["volume"], muted=own["muted"], on=own["on"], fader=own["fader"])
         s.update(signed_in=self.signed_in, status=self.player.status, output=s_out, notice=self.notice, refused=self.refused)
         return s
 

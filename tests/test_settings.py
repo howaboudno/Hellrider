@@ -14,7 +14,7 @@ from app import discordbot, goxlr, launcher
 def test_default_settings_match_module_defaults():
     d = storage.DEFAULT_SETTINGS
     assert d["gate"] == gate.DEFAULTS
-    assert {k: v for k, v in d["music"].items() if k not in ("level", "muted")} == music.DEFAULTS
+    assert {k: v for k, v in d["music"].items() if k not in ("level", "muted", "apart")} == music.DEFAULTS
     assert d["discord"] == discordbot.DEFAULTS
     assert d["goxlr"] == goxlr.DEFAULTS
     assert d["launcher"] == launcher.DEFAULTS

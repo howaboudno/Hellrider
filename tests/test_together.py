@@ -178,7 +178,7 @@ def test_volume_from_the_deck_the_page_and_the_goxlr(app, goxlr):
     from_the_top(app)
     assert app.ask("/trigger/volume/music?to=40")[0] == 200
     assert app.until(lambda y: y["player"]["volume"] == 40)
-    assert goxlr.sets["levels/volumes/Music"] == 102        # the GoXLR's Music channel, not the player's own volume
+    assert "levels/volumes/Music" not in goxlr.sets         # the player's own volume, apart from the GoXLR's fader
     for _ in range(10):                                     # a fast knob: nothing lost
         app.ask("/trigger/volume/music?delta=1")
     assert app.until(lambda y: y["player"]["volume"] == 50)
@@ -186,7 +186,7 @@ def test_volume_from_the_deck_the_page_and_the_goxlr(app, goxlr):
     assert app.until(lambda y: y["player"]["volume"] == 33)
     assert goxlr.clients, "Hellrider did not find the GoXLR"
     goxlr.patch("levels/volumes/Music", 255)
-    assert app.until(lambda y: y["player"]["volume"] == 100)
+    assert app.until(lambda y: y["player"]["fader"] == 100 and y["player"]["volume"] == 33)
     goxlr.patch("fader_status/C/mute_state", "MutedToAll")
     assert app.until(lambda y: y["player"]["muted"])
     goxlr.patch("fader_status/C/mute_state", "Unmuted")

@@ -26,6 +26,7 @@ const MU = {
   person: stroke("M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M5 20c.6-3.4 3.3-5 7-5s6.4 1.6 7 5"),
   disc: stroke("M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z M12 9.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"),
   small: stroke("M20 10V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h4 M13.5 13.5H20V19h-6.5z"),
+  bot: stroke("M12 8V4H8 M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M2 14h2 M20 14h2 M15 13v2 M9 13v2"),
   whole: stroke("M14.5 5H20v5.5 M20 5l-6.5 6.5 M9.5 19H4v-5.5 M4 19l6.5-6.5"),
 };
 
@@ -379,11 +380,12 @@ function buildPlayer(box) {
   bot.onclick = () => botJoinLeave();
   const small = iconBtn("small", MU.small, "", () => setSmallWindow(!smallWindow()));
   const lists = iconBtn("lists", UI.list, "", () => setSmallList(smallList() ? "" : "next"));       // in the small window only
-  const ends = el("div", "mu-ends"); if (window.hellriderShell) ends.append(lists, small); ends.append(fold);
+  const botIcon = iconBtn("bot-icon", MU.bot, "", () => botJoinLeave());                                   // there too: the bot button as an icon
+  const ends = el("div", "mu-ends"); if (window.hellriderShell) ends.append(botIcon, lists, small); ends.append(fold);
   row.append(top, mid, side, bot, ends);
   const note = el("div", "mu-note hidden");
   box.append(note, row);
-  music.el = { row, art, title, artist, like, add, mix, t0, t1, seek, pp, rep, vr, vv, vFill, dr, dv, dFill, duck, note, mute, vol, fold, small, lists, bot, botCap, botAct };
+  music.el = { row, art, title, artist, like, add, mix, t0, t1, seek, pp, rep, vr, vv, vFill, dr, dv, dFill, duck, note, mute, vol, fold, small, lists, botIcon, bot, botCap, botAct };
   new ResizeObserver(syncPlayerHeight).observe(box);
 }
 function playPause() {
@@ -462,7 +464,7 @@ function renderMusic() {
   e.mute.classList.toggle("on", !!pl.muted); swapIcon(e.mute, !smallWindow() ? UI.ear : pl.muted ? UI.volOff : UI.vol);       // small: in place of "You hear"
   const mt = pl.muted ? "Muted for you, Discord still hears it. Tap to unmute" : "Mute the music for you. Discord keeps hearing it"; e.mute.title = mt; e.mute.setAttribute("aria-label", mt);
   if (!music.seeking && pl.volume != null && document.activeElement !== e.vr) { e.vr.value = pl.volume; e.vv.textContent = pl.muted ? "muted" : pl.volume; e.vFill(); }
-  e.vol.title = pl.on ? `The GoXLR's ${pl.on} channel: the same volume as its fader. Discord does not change` : "How loud you hear the music. Discord does not change";
+  e.vol.title = pl.on ? `How loud Hellrider plays the music. The GoXLR's ${pl.on} fader comes on top, now ${pl.fader} %. Discord does not change` : "How loud you hear the music. Discord does not change";
   const dc = (state.engine && state.engine.settings.discord) || {};
   if (document.activeElement !== e.dr) { e.dr.value = dc.gain_db ?? 0; e.dv.textContent = `${e.dr.value > 0 ? "+" : ""}${e.dr.value} dB`; e.dFill(); }
   e.duck.classList.toggle("hidden", !ms.duck_enabled || !(d.bot && d.bot.status === "joined"));
@@ -474,16 +476,17 @@ function renderMusic() {
 function paintBotButton() {
   const e = music.el; if (!e) return;
   const bot = music.data && music.data.bot, busy = music.botBusy;
-  e.bot.classList.toggle("hidden", !bot || !bot.configured);
+  for (const b of [e.bot, e.botIcon]) b.classList.toggle("hidden", !bot || !bot.configured);
   if (!bot || !bot.configured) return;
   const inside = bot.status === "joined" && !!bot.joined;
   e.bot.classList.toggle("primary", !inside && !busy);
-  e.bot.disabled = !!busy || bot.status === "starting";
+  e.bot.disabled = e.botIcon.disabled = !!busy || bot.status === "starting";
+  e.botIcon.classList.toggle("on", inside); e.botIcon.setAttribute("aria-pressed", inside);
   e.botAct.textContent = busy === "join" ? "Joining…" : busy === "leave" ? "Leaving…" : bot.status === "starting" ? "Starting…" : inside ? "Leave" : "Join";
   e.botCap.textContent = inside ? `in ${bot.joined.channel}` : "music bot";
   const tip = inside ? `The music bot leaves ${bot.joined.channel} — Discord stops hearing the music`
     : "The music bot joins the voice channel you are in (or its home channel) — then Discord hears the music";
-  e.bot.title = tip; e.bot.setAttribute("aria-label", tip);
+  for (const b of [e.bot, e.botIcon]) { b.title = tip; b.setAttribute("aria-label", tip); }
 }
 async function botJoinLeave() {
   const bot = music.data && music.data.bot;
@@ -730,20 +733,46 @@ async function renderMusicPage(full, trackChanged) {
   const own = d.queue && d.queue.own != null ? d.queue.own : items.length;
   const sig = JSON.stringify([own, items.map(i => [i.videoId, i.selected, i.title])]);
   if (sig !== mpage.sig.queue && !mpage.dragging) {
-    const first = mpage.sig.queue === undefined;
     mpage.sig.queue = sig;
     const q = $("#mu-queue"), at = q.scrollTop; q.textContent = "";
     if (!items.length) q.appendChild(el("div", "set-note", "The queue is empty. Play a song, or start a mix from one."));
-    items.forEach((it, i) => { if (i === own) q.appendChild(el("div", "set-note mu-auto", "After that, chosen by YouTube Music:")); q.appendChild(queueRow(it)); });
+    const now = items.findIndex(i => i.selected); q.classList.toggle("songs", !!items.length);
+    items.forEach((it, i) => { if (i === own) q.appendChild(el("div", "set-note mu-auto", "After that, chosen by YouTube Music:")); q.appendChild(queueRow(it, i < now)); });
+    q.appendChild(el("div", "mu-end")); fillQueue();
     $("#mu-save").classList.toggle("hidden", !items.length);
     q.scrollTop = at;
-    const sel = q.querySelector(".now"); if (sel && first) q.scrollTop = Math.max(0, sel.offsetTop - q.firstElementChild.offsetTop - q.clientHeight / 3);
+    const playing = now < 0 ? "" : items[now].videoId;
+    if (playing !== mpage.playing) { const first = mpage.playing === undefined; mpage.playing = playing; followQueue(!first); }
     loadLikes(items.map(i => i.videoId));
   }
   markPlaying();
 }
-function queueRow(it) {
-  const row = el("div", "pl-row" + (it.selected ? " sel now" : "")); row.setAttribute("role", "button"); row.tabIndex = 0; row.title = "Play";
+/* The queue follows the music: the song that plays is at the top, what was before it a scroll up. While you
+   look around yourself it waits until you have let go of it for a moment. */
+const LOOKING_MS = 6000;
+function fillQueue() {                                          // room under the last song, so that it can be at the top too
+  const q = $("#mu-queue"), sel = q.querySelector(".now"), end = q.querySelector(".mu-end"); if (!end) return;
+  end.style.height = sel ? `${Math.max(0, q.clientHeight - (end.offsetTop - sel.offsetTop))}px` : "";
+}
+function followQueue(smooth) {
+  clearTimeout(mpage.follow);
+  const left = mpage.dragging ? LOOKING_MS : mpage.away ? mpage.away + LOOKING_MS - performance.now() : 0;
+  if (left > 0) { mpage.follow = setTimeout(followQueue, left, smooth); return; }
+  const q = $("#mu-queue"), sel = q.querySelector(".now"); mpage.away = 0;
+  if (!sel || !q.clientHeight) return;
+  fillQueue();
+  q.scrollTo({ top: sel.offsetTop - q.firstElementChild.offsetTop, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
+}
+function initFollow(q) {
+  const away = () => { mpage.away = performance.now(); };
+  q.addEventListener("wheel", away, { passive: true }); q.addEventListener("touchmove", away, { passive: true });
+  q.addEventListener("pointerdown", e => { if (e.target === q) away(); });                       // its scroll bar
+  q.addEventListener("keydown", e => { if (/^(Arrow|Page|Home|End|Tab)/.test(e.key)) away(); });
+  let was = 0;                                                  // it comes into view, or gets another height
+  new ResizeObserver(() => { const h = q.clientHeight; if (h === was) return; if (!was) mpage.away = 0; was = h; if (h && !mpage.away) followQueue(false); else fillQueue(); }).observe(q);
+}
+function queueRow(it, past) {
+  const row = el("div", "pl-row" + (it.selected ? " sel now" : past ? " past" : "")); row.setAttribute("role", "button"); row.tabIndex = 0; row.title = "Play";
   const wrap = el("div", "mu-meta"); wrap.append(el("div", "pl-title", it.title || "—"), el("div", "pl-sub", it.author || ""));
   const tools = el("div", "pl-tools"), like = likeButton(it.videoId); like.classList.add("extra");
   const song = { type: "song", videoId: it.videoId, title: it.title, subtitle: it.author };
@@ -827,7 +856,7 @@ function initMusic() {
   $("#mu-q").addEventListener("search", () => { if (!$("#mu-q").value) doSearch(); });
   $("#mu-q").addEventListener("input", () => { clearTimeout(mpage.wait); const n = $("#mu-q").value.trim().length; if (!n || n > 1) mpage.wait = setTimeout(doSearch, 250, true); });
   initSort($("#mu-queue"), { row: ".pl-row", grip: ".mu-grip", move: moveSong, redraw: () => renderMusicPage(false, false), busy: on => { mpage.dragging = on; } }); $("#mu-save").onclick = () => openSaveQueue($("#mu-save"));
-  $("#mu-back").onclick = goBack;
+  $("#mu-back").onclick = goBack; initFollow($("#mu-queue"));
   $$("#mu-small-views .seg").forEach(b => b.onclick = () => { setSmallList(b.dataset.list); if (b.dataset.list === "find") $("#mu-q").select(); });
   $$("#mu-kinds .radio-pill").forEach(b => b.onclick = () => setKind(b.dataset.kind));
 }

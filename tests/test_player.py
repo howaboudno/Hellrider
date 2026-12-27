@@ -238,31 +238,38 @@ def test_the_users_own_level(desk):
     own = m.own = OwnLevel(p, lambda: tap, {"level": 30}, gx)
     own.keep()
     sent = lambda: [o["data"] for o in orders(desk) if o["cmd"] == "level"]
-    assert m.snapshot()["player"]["on"] == "Music" and m.snapshot()["player"]["volume"] == 40
-    assert m.command("setVolume", 65) is None and gx.levels["Music"] == [65, False]      # the GoXLR's, not the page's
-    assert m.command("mute") is None and m.snapshot()["player"]["muted"] and m.command("toggleMute") is None
-    assert gx.levels["Music"] == [65, False] and tap.comp == 1.0 and set(sent()) == {1.0}
+    # an install from before 4.16: full, as it was, until the user turns it
+    now = m.snapshot()["player"]
+    assert (now["on"], now["volume"], now["fader"]) == ("Music", 100, 40) and until(lambda: set(sent()) == {1.0}) and not own.saved()["apart"]
+    assert m.command("setVolume", 65) is None and gx.levels["Music"] == [40, False]      # the player's, the fader stays where it is
+    assert until(lambda: sent()[-1] == .65) and own.saved() == {"level": 65, "muted": False, "apart": True}
+    steps = sent()
+    assert all(a / b < 1.13 for a, b in zip(steps, steps[1:]))                           # it slides: no hole for the listeners
+    assert m.command("mute") is None and m.snapshot()["player"]["muted"] and gx.levels["Music"][1] and m.command("toggleMute") is None
+    assert gx.levels["Music"] == [40, False] and sent()[-1] == .65                       # the GoXLR mutes, the listeners notice nothing
+    gx.levels["Music"][0] = 80                                                           # the fader by hand: the player stays
+    assert (m.snapshot()["player"]["volume"], m.snapshot()["player"]["fader"]) == (65, 80)
     gx.on_fader = False                                       # no mute button: down to nothing, and back to where it was
     assert m.command("mute") is None and gx.levels["Music"][0] == 0 and m.snapshot()["player"]["muted"]
-    assert m.command("unmute") is None and gx.levels["Music"][0] == 65
+    assert m.command("unmute") is None and gx.levels["Music"][0] == 80
     p.choose("Game (TC-HELICON GoXLR Mini)")                  # moved in the Mixer: that channel's fader now
-    assert own.get() == {"volume": 70, "muted": False, "on": "Game"}
+    assert own.get() == {"volume": 65, "muted": False, "on": "Game", "fader": 70}
     p.choose("Speakers (Realtek)")
     own.keep()
-    assert own.get() == {"volume": 30, "muted": False, "on": ""} and until(lambda: sent()[-1] == .3)
+    assert own.get() == {"volume": 65, "muted": False, "on": "", "fader": None}
     m.command("setVolume", 2)
-    assert until(lambda: sent()[-1] == .02) and round(tap.comp) == 50 and own.saved() == {"level": 2, "muted": False}
+    assert until(lambda: sent()[-1] == .02) and round(tap.comp) == 50 and own.saved() == {"level": 2, "muted": False, "apart": True}
     m.command("mute")
     assert until(lambda: sent()[-1] == 1e-4) and own.get()["muted"]      # inaudible, and still whole for the listeners
     m.command("volumeUp")
-    assert own.get() == {"volume": 12, "muted": False, "on": ""}
+    assert own.get() == {"volume": 12, "muted": False, "on": "", "fader": None}
     p.choose("")
     gx.connected = False                                      # the GoXLR is gone: Windows' default device plays it
     own.keep()
     assert own.get()["on"] == ""
     gx.connected = True
     own.keep()
-    assert until(lambda: sent()[-1] == 1.0) and own.get()["on"] == "Music"
+    assert until(lambda: sent()[-1] == .12) and own.get()["on"] == "Music"
     p.missing = True
     assert own.get()["on"] == ""
 

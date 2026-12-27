@@ -230,8 +230,8 @@ then:
   playlists or a new one, **Start a mix** plays a mix made from it;
 - **shuffle, previous, play / pause, next, repeat**, and the position in the
   song (drag to seek);
-- **You hear** — the GoXLR's Music channel: the same level as its fader. It
-  never changes what the players get, and neither does its mute button;
+- **You hear** — how loud Hellrider plays the music to you. The GoXLR's Music
+  fader comes on top. It never changes what the players get, and neither does its mute button;
 - **Discord** — how loud the music bot plays in Discord (−40…+12 dB; the
   same value as Settings → Music → *Music level in Discord*);
 - the **duck** lamp lights while your voice pushes the music down;
@@ -496,7 +496,7 @@ The gear opens the settings sheet; the tabs at its top are:
   64…512 kbps); **Bot token** + *Save token*; **Restart the bot**,
   **Stop / Start the bot** (the switch the routines flip) and **Restart
   Hellrider**.
-- **What you hear** — the level and mute of the GoXLR's Music channel.
+- **What you hear** — the two volumes: *You hear*, and the GoXLR's Music fader.
 - **EQ** — changes the sound of the music for you alone. Pick a preset, or
   **Add preset**: move the ten bands (you hear it at once), give it a name,
   **Save**. Your own can be changed and deleted, the standard ones not.

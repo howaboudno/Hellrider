@@ -1091,9 +1091,9 @@ html[data-text="large"] .music { width: min(1320px, calc(100vw / 1.14 - 28px)); 
 
 #page-music { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
 .mu-find { gap: 8px; padding-bottom: 12px; } .mu-search { flex: 1; min-width: 0; } .mu-search input { min-width: 0; }
-.mu-browse, #mu-queue { max-height: calc(100dvh - var(--tb-h) - var(--player-h, 0px) - 150px); min-height: 220px; overflow: auto; overscroll-behavior: contain; }
-html[data-text="large"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 1.14 - var(--tb-h) - var(--player-h, 0px) - 150px); }
-html[data-text="larger"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 1.3 - var(--tb-h) - var(--player-h, 0px) - 150px); }
+.mu-browse, #mu-queue { max-height: calc(100dvh - var(--tb-h) - var(--player-h, 0px) - var(--off, 150px)); min-height: 220px; overflow: auto; overscroll-behavior: contain; }
+html[data-text="large"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 1.14 - var(--tb-h) - var(--player-h, 0px) - var(--off, 150px)); }
+html[data-text="larger"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 1.3 - var(--tb-h) - var(--player-h, 0px) - var(--off, 150px)); }
 #mu-kinds:not(.hidden) { margin-bottom: 10px; } @media (min-width: 900px) { #mu-kinds:not(.hidden) + .mu-browse { margin-bottom: 0; max-height: calc(100dvh - var(--tb-h) - var(--player-h, 0px) - 206px); } }
 .mu-browse { display: flex; flex-direction: column; gap: 10px; } .mu-browse > * { flex: none; }
 .mu-browse .pl-list { max-height: none; overflow: visible; }
@@ -1111,6 +1111,8 @@ html[data-text="larger"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 
 #mu-filter { margin: 4px 6px 0; }
 #mu-save { margin-left: auto; min-height: 36px; }
 .mu-auto { padding: 12px 8px 4px; }
+#mu-queue.songs { height: 100dvh; } .mu-end { flex: none; }      /* as high as it may be: the song that plays is at its top */
+.pl-row.past:not(:hover, :focus-within) :is(.pl-title, .pl-sub, .pl-dur) { opacity: .6; }
 .mu-grip { flex: none; display: grid; place-items: center end; width: 26px; align-self: stretch; cursor: grab; color: var(--dim); touch-action: none; } .mu-grip > * { grid-area: 1 / 1; }
 .mu-grip svg { opacity: 0; }
 .sorting { user-select: none; } .sorting .pl-row { transition: transform var(--fast); } .sorting .pl-row.lifted { transition: none; z-index: 5; cursor: grabbing; box-shadow: 0 10px 28px rgb(0 0 0 / .45); }
@@ -1130,7 +1132,7 @@ html[data-text="larger"] :is(.mu-browse, #mu-queue) { max-height: calc(100dvh / 
 @media (max-width: 899px) {
   .mu-grip svg { opacity: 1; } .mu-grip .pl-n { display: none; }
   .pl-tools .icon-btn.extra { display: none; }                /* all of it is in "more" */
-  .mu-browse, #mu-queue { max-height: none; min-height: 0; overflow: visible; }
+  .mu-browse { max-height: none; min-height: 0; overflow: visible; } #mu-queue { --off: 190px; }
   .mu-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 8px; padding: 2px 0 8px; }
   .mu-hero .pl-art { width: 76px; height: 76px; border-radius: 20px; }
 }
@@ -1298,7 +1300,7 @@ body.no-voice .tb-row2 { display: none; }
 /* ---- the small window: Hellrider's own window as nothing but the player, on top of the others.
    Low: one block. Drag it higher: the cover grows. Lower than it opens: the volume goes first, then the time.
    data-small="next" or "find": the queue or the search folded out under it, the very lists of the Music tab. */
-#mu-small-views, .mu-ends .lists { display: none; }
+#mu-small-views, .mu-ends :is(.lists, .bot-icon) { display: none; }
 body.small-window { overflow: hidden; background: var(--card); }
 body.small-window > :not(#music, #toasts, .pop, #content) { display: none !important; }
 body.small-window:not([data-small]) #content { display: none; }
@@ -1309,7 +1311,7 @@ body.small-window #music { inset: 0 0 auto; width: auto; max-width: none; transf
   & .mu-art { width: 54px; height: 54px; border-radius: 16px; } & .mu-art img { width: 100%; height: 100%; object-fit: cover; }
   & .mu-meta { max-width: none; } & .mu-title { font-size: 15px; } & .mu-artist { display: block; white-space: nowrap; font-size: 13px; }
   & :is(.add-btn, .mix-btn, .mu-bot, .fold, .mu-duck, .mu-sl + .mu-sl, .mu-sl > span:first-child) { display: none; }
-  & .mu-ends { grid-column: 2; grid-row: 1; } & .mu-ends .lists { display: grid; } & .mu-ends .lists.on { color: var(--tint); }
+  & .mu-ends { grid-column: 2; grid-row: 1; } & .mu-ends :is(.lists, .bot-icon):not(.hidden) { display: grid; } & .mu-ends :is(.lists, .bot-icon).on { color: var(--tint); }
   & .mu-top .icon-btn, & .mu-ends .icon-btn { width: 36px; height: 36px; }
   & .mu-mid, & .mu-side { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; }
   & .mu-ctl { gap: 8px; margin: 0; } & .mu-ctl .icon-btn { width: 38px; height: 38px; } & .mu-ctl .big { width: 44px; height: 44px; }

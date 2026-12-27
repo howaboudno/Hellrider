@@ -126,8 +126,9 @@ music drops 8 dB whenever you speak and comes back about a second later.
 
 ### Your volume vs. Discord's
 
-The player always plays at 100 %, and Hellrider records it before the GoXLR's
-fader. So the **You hear** slider, the GoXLR's Music fader and its mute button
+**You hear** is how loud Hellrider plays the music, and the GoXLR's Music fader
+comes on top of it. Set *You hear* so that the fader all the way up is as loud as
+you ever want it, and use the fader from day to day. Both, and the mute button,
 change what *you* hear and nothing else. **Discord** (Settings → Music →
 Music level in Discord) is the knob for the players.
 
