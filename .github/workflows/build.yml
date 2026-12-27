@@ -22,9 +22,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Publishing the very commit that already passed here does not test it again.
+  # A commit's id covers every file in it, this one too. Any doubt: test.
+  earlier:
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARES: "4"
+        run: |
+          passed=false
+          since=$(date -u -d "14 days ago" +%Y-%m-%dT%H:%M:%SZ)
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=20" \
+            --jq ".workflow_runs[] | select(.head_sha == \"$GITHUB_SHA\" and .created_at > \"$since\") | .id") || runs=""
+          for run in $runs; do
+            good=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | startswith("test (")) and .conclusion == "success")] | length') || good=0
+            if [ "$good" = "$SHARES" ]; then
+              passed=true
+              echo "All tests passed on this commit in run $run" | tee -a "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
+  # the test files divided over several PCs; tests/shares.py says which go where
   test:
+    needs: earlier
+    if: ${{ !cancelled() && needs.earlier.outputs.passed != 'true' }}
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with: { persist-credentials: false }
@@ -37,8 +75,16 @@ jobs:
       - name: A desktop the size of a real one
         shell: powershell
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - run: python -m pytest tests -q -p no:cacheprovider --ignore=tests/setup --durations=10 -o faulthandler_timeout=150
+      - name: Tests
+        shell: pwsh
+        run: |
+          $files = python tests/shares.py ${{ matrix.share }} 4
+          if ($LASTEXITCODE -or -not $files) { exit 1 }
+          python -m pytest $files -q -p no:cacheprovider --durations=10 -o faulthandler_timeout=150 --junitxml=times.xml
         env: { PYTHONUTF8: "1" }
+      - name: Seconds per file
+        if: ${{ !cancelled() }}
+        run: python tests/shares.py --times times.xml
 
   build:
     runs-on: windows-latest
@@ -87,7 +133,11 @@ jobs:
             dist/notes.md
 
   release:
-    needs: [test, build]
+    needs: [earlier, test, build]
+    # skipped tests only count when `earlier` found them passed
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' && (needs.test.result == 'success'
+      || (needs.test.result == 'skipped' && needs.earlier.outputs.passed == 'true')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

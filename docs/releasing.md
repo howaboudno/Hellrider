@@ -1,7 +1,8 @@
 # Making a release
 
-GitHub Actions (`.github/workflows/build.yml`) does all of it on a Windows
-machine: runs the tests, bundles Python and the libraries, builds the setup
+GitHub Actions (`.github/workflows/build.yml`) does all of it on Windows
+machines, side by side: four of them share the tests (`tests/shares.py` divides
+the files), another one bundles Python and the libraries, builds the setup
 program, then installs, updates, breaks, rolls back and uninstalls it for real
 (`tests/setup/try_setup.py`). Nothing goes online if one of those fails.
 
@@ -17,6 +18,8 @@ changed on top of `CHANGELOG.md` (the Update button shows that part), then on
 GitHub: **Actions > Build Hellrider > Run workflow**, choose the branch, tick
 **Publish**. An installed Hellrider offers it within a day, or when its user presses *Check for updates*
 (4.2.1 and older also look by themselves, every 12 hours).
+If that exact commit passed all its tests as a test version in the last 14 days,
+they are not run again; the build and the install trial always are.
 
 **Libraries.** `tools/setup/requirements-lock.txt` holds the exact versions.
 When it changes, the update includes the new bundle (about 100 MB instead of
